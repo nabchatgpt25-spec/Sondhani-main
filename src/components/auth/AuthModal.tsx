@@ -1,5 +1,16 @@
 import React, { useState } from 'react';
-import { X, Lock, Mail, User, Droplet, MapPin, Phone, ShieldCheck, Loader2 } from 'lucide-react';
+import {
+  X,
+  Lock,
+  Mail,
+  User,
+  Droplet,
+  MapPin,
+  Phone,
+  ShieldCheck,
+  Loader2,
+  CheckCircle2,
+} from 'lucide-react';
 import { AuthUser, BloodGroup, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 
@@ -16,7 +27,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   bootstrapNeedsSuperAdmin,
   onAuthSuccess,
 }) => {
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -27,15 +38,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [claimSuperAdmin, setClaimSuperAdmin] = useState(bootstrapNeedsSuperAdmin);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setInfoMessage(null);
     setLoading(true);
 
     try {
+      if (mode === 'forgot') {
+        const res = await fetch('/api/auth/forgot-password', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim() }),
+        });
+        const data = await res.json().catch(() => ({}));
+        setLoading(false);
+        if (!res.ok) {
+          setError(data?.error || 'Unable to process password reset request.');
+          return;
+        }
+        setInfoMessage(
+          data?.message || 'If an account matches that email, password reset instructions have been sent.'
+        );
+        return;
+      }
+
       const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
       const payload =
         mode === 'login'
@@ -53,6 +84,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
       const res = await fetch(endpoint, {
         method: 'POST',
+        credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
       });
@@ -103,7 +135,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </div>
           <div>
             <h2 className="text-lg font-bold tracking-tight">Sondhani SZMC Account</h2>
-            <p className="text-xs opacity-70">Email & password authentication via Supabase</p>
+            <p className="text-xs opacity-70">Email &amp; password authentication via Supabase</p>
           </div>
         </div>
 
@@ -117,6 +149,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             onClick={() => {
               setMode('login');
               setError(null);
+              setInfoMessage(null);
             }}
             className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
               mode === 'login' ? 'theme-accent-bg text-white' : 'opacity-75 hover:opacity-100'
@@ -129,6 +162,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             onClick={() => {
               setMode('signup');
               setError(null);
+              setInfoMessage(null);
             }}
             className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
               mode === 'signup' ? 'theme-accent-bg text-white' : 'opacity-75 hover:opacity-100'
@@ -141,6 +175,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {error && (
           <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-400">
             {error}
+          </div>
+        )}
+
+        {infoMessage && (
+          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-start gap-2">
+            <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{infoMessage}</span>
           </div>
         )}
 
@@ -283,28 +324,45 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
-              Password
-            </label>
-            <div className="relative">
-              <Lock className="w-4 h-4 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="password"
-                required
-                minLength={6}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Minimum 6 characters"
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
+          {mode !== 'forgot' && (
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75">
+                  Password
+                </label>
+                {mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode('forgot');
+                      setError(null);
+                      setInfoMessage(null);
+                    }}
+                    className="text-[11px] text-red-400 hover:underline font-medium"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+              <div className="relative">
+                <Lock className="w-4 h-4 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Minimum 6 characters"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {mode === 'signup' && bootstrapNeedsSuperAdmin && (
             <label
@@ -338,8 +396,28 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             className="w-full py-2.5 rounded-xl theme-accent-gradient text-white font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-60 transition-opacity"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-            <span>{mode === 'login' ? 'Sign In to Sondhani' : 'Create Account'}</span>
+            <span>
+              {mode === 'login'
+                ? 'Sign In to Sondhani'
+                : mode === 'signup'
+                ? 'Create Account'
+                : 'Send Reset Link'}
+            </span>
           </button>
+
+          {mode === 'forgot' && (
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError(null);
+                setInfoMessage(null);
+              }}
+              className="w-full py-2 text-xs opacity-75 hover:opacity-100"
+            >
+              Back to Sign In
+            </button>
+          )}
         </form>
       </div>
     </div>

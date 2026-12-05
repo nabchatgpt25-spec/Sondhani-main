@@ -6,12 +6,14 @@ import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
 interface FooterProps {
   setCurrentTab: (tab: string) => void;
   onOpenEmergencyModal: () => void;
+  onOpenVerifyCert?: () => void;
   siteSettings?: SiteSettings;
 }
 
 export const Footer: React.FC<FooterProps> = ({
   setCurrentTab,
   onOpenEmergencyModal,
+  onOpenVerifyCert,
   siteSettings = DEFAULT_SITE_SETTINGS,
 }) => {
   return (
@@ -93,6 +95,11 @@ export const Footer: React.FC<FooterProps> = ({
                 </button>
               </li>
               <li>
+                <button onClick={() => setCurrentTab('blood_requests')} className="hover:text-red-400 transition-colors">
+                  Active Blood Requests Board
+                </button>
+              </li>
+              <li>
                 <button onClick={() => setCurrentTab('camps')} className="hover:text-red-400 transition-colors">
                   Donation Camps Schedule
                 </button>
@@ -107,6 +114,13 @@ export const Footer: React.FC<FooterProps> = ({
                   Donor Stories & Community Feed
                 </button>
               </li>
+              {onOpenVerifyCert && (
+                <li>
+                  <button onClick={onOpenVerifyCert} className="hover:text-emerald-400 transition-colors text-emerald-400">
+                    Verify Certificate Authenticity
+                  </button>
+                </li>
+              )}
               <li>
                 <button onClick={() => setCurrentTab('admin')} className="hover:text-red-400 transition-colors text-red-400">
                   Admin & Governance Portal

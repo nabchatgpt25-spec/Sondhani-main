@@ -74,6 +74,8 @@ interface AdminDashboardViewProps {
     description: string;
     status: 'upcoming' | 'live' | 'completed';
   }) => Promise<void>;
+  onUpdateCampStatus?: (campId: string, status: 'upcoming' | 'live' | 'completed') => Promise<void>;
+  onVerifyDonor?: (donorId: string, verified: boolean, notes?: string) => Promise<void>;
   onPublishNotice: (notice: {
     title: string;
     message: string;
@@ -117,6 +119,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onRejectDonation,
   onUpdateRequestStatus,
   onCreateCamp,
+  onUpdateCampStatus,
+  onVerifyDonor,
   onPublishNotice,
   onToggleNotice,
   onPreviewSettings,
@@ -131,6 +135,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [verificationNotes, setVerificationNotes] = useState<Record<string, string>>({});
   const [donorSearch, setDonorSearch] = useState('');
+  const [donorVerificationFilter, setDonorVerificationFilter] = useState<'all' | 'unverified' | 'verified'>('all');
+  const [verifyingDonorId, setVerifyingDonorId] = useState<string | null>(null);
 
   // Notice composer form
   const [noticeTitle, setNoticeTitle] = useState('');
@@ -186,6 +192,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const verifiedDonationsCount = allDonations.filter((d) => d.status === 'verified').length;
   const activeDonorsCount = donors.filter((d) => d.availabilityStatus === 'available').length;
   const openRequestsCount = requests.filter((r) => r.status !== 'fulfilled' && r.status !== 'rejected').length;
+  const unverifiedDonors = donors.filter((d) => !d.isVerifiedDonor && d.accountStatus !== 'suspended');
 
   const adminNavItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
     { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
@@ -193,7 +200,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       id: 'verification',
       label: 'Pending Verifications',
       icon: <CheckCircle2 className="w-4 h-4" />,
-      badge: pendingDonations.length,
+      badge: pendingDonations.length + unverifiedDonors.length,
     },
     { id: 'requests', label: 'Blood Requests', icon: <Droplet className="w-4 h-4" /> },
     { id: 'notices', label: 'Official Notices', icon: <Megaphone className="w-4 h-4" /> },
@@ -374,8 +381,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   }}
                 >
                   <div className="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Pending Queue</div>
-                  <div className="text-2xl font-bold text-amber-400 mt-1 tabular-nums">{pendingDonations.length}</div>
-                  <div className="text-[11px] opacity-65 mt-0.5">Awaiting verification</div>
+                  <div className="text-2xl font-bold text-amber-400 mt-1 tabular-nums">
+                    {pendingDonations.length + unverifiedDonors.length}
+                  </div>
+                  <div className="text-[11px] opacity-65 mt-0.5 tabular-nums">
+                    {pendingDonations.length} donations • {unverifiedDonors.length} donors
+                  </div>
                 </div>
                 <div
                   className="p-4 border"
@@ -421,87 +432,162 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
           )}
 
-          {/* 2. PENDING VERIFICATIONS */}
+          {/* 2. PENDING VERIFICATIONS (DONORS + DONATIONS) */}
           {activeTab === 'verification' && (
-            <div className="space-y-3">
-              {pendingDonations.length === 0 ? (
-                <div
-                  className="p-10 border text-center"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    borderRadius: 'var(--radius-card)',
-                  }}
-                >
-                  <CheckCircle2 className="w-9 h-9 text-emerald-400 mx-auto mb-2" />
-                  <h3 className="text-sm font-bold">All Submissions Verified</h3>
-                  <p className="text-xs opacity-70 mt-1">There are no pending donations awaiting review.</p>
+            <div className="space-y-6">
+              {/* Unverified Donor Accounts Queue */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-bold uppercase tracking-wider opacity-80">
+                    New Donor Accounts Awaiting Verification ({unverifiedDonors.length})
+                  </h2>
+                  <span className="text-[11px] opacity-65">Only Admin &amp; Super Admin can verify donors</span>
                 </div>
-              ) : (
-                pendingDonations.map((don) => (
+
+                {unverifiedDonors.length === 0 ? (
                   <div
-                    key={don.id}
-                    className="p-4 border space-y-3"
+                    className="p-6 border text-center text-xs opacity-75"
                     style={{
                       backgroundColor: 'var(--bg-surface)',
                       borderColor: 'var(--border-subtle)',
                       borderRadius: 'var(--radius-card)',
                     }}
                   >
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                      <div>
-                        <span className="font-bold text-sm mr-2">Donation #{don.donationNumber}</span>
-                        <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[10px] font-bold uppercase">
-                          Pending
-                        </span>
-                        <p className="opacity-75 mt-1">
-                          {don.location} • Group: <strong className="text-red-400">{don.bloodGroup}</strong> • Date: {don.date}
+                    All active SZMC donor accounts are currently verified.
+                  </div>
+                ) : (
+                  unverifiedDonors.map((d) => (
+                    <div
+                      key={d.id}
+                      className="p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        borderRadius: 'var(--radius-card)',
+                      }}
+                    >
+                      <div className="space-y-1">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-sm">{d.fullName}</span>
+                          <span className="px-2 py-0.5 rounded bg-red-600/20 text-red-400 font-bold">
+                            {d.bloodGroup}
+                          </span>
+                          <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[10px] font-bold uppercase">
+                            Unverified Donor
+                          </span>
+                        </div>
+                        <p className="opacity-75">
+                          {d.batch} • {d.districtArea} • Joined {d.joinedDate}
+                        </p>
+                        <p className="font-mono text-[11px] opacity-65">
+                          {d.email} {d.phoneNumber ? `• ${d.phoneNumber}` : ''}
                         </p>
                       </div>
-                      <span className="font-mono text-[11px] opacity-70">Donor: {don.donorId}</span>
-                    </div>
 
-                    {don.verificationNotes && (
-                      <div
-                        className="p-2.5 rounded-lg border text-xs opacity-80"
-                        style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-                      >
-                        Notes: {don.verificationNotes}
-                      </div>
-                    )}
-
-                    <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-                      <input
-                        type="text"
-                        placeholder="Add executive verification note..."
-                        value={verificationNotes[don.id] || ''}
-                        onChange={(e) => setVerificationNotes({ ...verificationNotes, [don.id]: e.target.value })}
-                        className="flex-1 px-3 py-2 rounded-lg border text-xs"
-                        style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-                      />
-                      <button
-                        onClick={() =>
-                          onRejectDonation(don.id, verificationNotes[don.id] || 'Verification criteria not met')
-                        }
-                        className="px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-white/5"
-                        style={{ borderColor: 'var(--border-subtle)' }}
-                      >
-                        <XCircle className="w-3.5 h-3.5 text-rose-400" />
-                        <span>Reject</span>
-                      </button>
-                      <button
-                        onClick={() =>
-                          onApproveDonation(don.id, verificationNotes[don.id] || 'Verified by Sondhani Admin Desk')
-                        }
-                        className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Approve & Issue Certificate</span>
-                      </button>
+                      {onVerifyDonor && (
+                        <button
+                          disabled={verifyingDonorId === d.id}
+                          onClick={async () => {
+                            setVerifyingDonorId(d.id);
+                            await onVerifyDonor(d.id, true);
+                            setVerifyingDonorId(null);
+                          }}
+                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>{verifyingDonorId === d.id ? 'Verifying...' : 'Verify SZMC Donor'}</span>
+                        </button>
+                      )}
                     </div>
+                  ))
+                )}
+              </div>
+
+              {/* Pending Donation Submissions Queue */}
+              <div className="space-y-3">
+                <h2 className="text-xs font-bold uppercase tracking-wider opacity-80">
+                  Pending Donation Submissions ({pendingDonations.length})
+                </h2>
+
+                {pendingDonations.length === 0 ? (
+                  <div
+                    className="p-10 border text-center"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-subtle)',
+                      borderRadius: 'var(--radius-card)',
+                    }}
+                  >
+                    <CheckCircle2 className="w-9 h-9 text-emerald-400 mx-auto mb-2" />
+                    <h3 className="text-sm font-bold">All Submissions Verified</h3>
+                    <p className="text-xs opacity-70 mt-1">There are no pending donations awaiting review.</p>
                   </div>
-                ))
-              )}
+                ) : (
+                  pendingDonations.map((don) => (
+                    <div
+                      key={don.id}
+                      className="p-4 border space-y-3"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        borderRadius: 'var(--radius-card)',
+                      }}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                        <div>
+                          <span className="font-bold text-sm mr-2">Donation #{don.donationNumber}</span>
+                          <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[10px] font-bold uppercase">
+                            Pending
+                          </span>
+                          <p className="opacity-75 mt-1">
+                            {don.location} • Group: <strong className="text-red-400">{don.bloodGroup}</strong> • Date: {don.date}
+                          </p>
+                        </div>
+                        <span className="font-mono text-[11px] opacity-70">Donor: {don.donorId}</span>
+                      </div>
+
+                      {don.verificationNotes && (
+                        <div
+                          className="p-2.5 rounded-lg border text-xs opacity-80"
+                          style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                        >
+                          Notes: {don.verificationNotes}
+                        </div>
+                      )}
+
+                      <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
+                        <input
+                          type="text"
+                          placeholder="Add executive verification note..."
+                          value={verificationNotes[don.id] || ''}
+                          onChange={(e) => setVerificationNotes({ ...verificationNotes, [don.id]: e.target.value })}
+                          className="flex-1 px-3 py-2 rounded-lg border text-xs"
+                          style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                        />
+                        <button
+                          onClick={() =>
+                            onRejectDonation(don.id, verificationNotes[don.id] || 'Verification criteria not met')
+                          }
+                          className="px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-white/5"
+                          style={{ borderColor: 'var(--border-subtle)' }}
+                        >
+                          <XCircle className="w-3.5 h-3.5 text-rose-400" />
+                          <span>Reject</span>
+                        </button>
+                        <button
+                          onClick={() =>
+                            onApproveDonation(don.id, verificationNotes[don.id] || 'Verified by Sondhani Admin Desk')
+                          }
+                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Approve & Issue Certificate</span>
+                        </button>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
           )}
 
@@ -778,13 +864,30 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         {c.date} • {c.time} • {c.location}
                       </div>
                     </div>
-                    <div className="text-right shrink-0">
-                      <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] font-bold uppercase">
-                        {c.status}
-                      </span>
-                      <div className="text-[11px] opacity-75 mt-1 tabular-nums">
-                        {c.registeredDonorsCount} Registered
+                    <div className="flex items-center gap-3 shrink-0">
+                      <div className="text-right">
+                        <div className="text-[11px] opacity-75 tabular-nums">
+                          {c.registeredDonorsCount} Registered
+                        </div>
                       </div>
+                      {onUpdateCampStatus ? (
+                        <select
+                          value={c.status}
+                          onChange={(e) =>
+                            onUpdateCampStatus(c.id, e.target.value as 'upcoming' | 'live' | 'completed')
+                          }
+                          className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold"
+                          style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                        >
+                          <option value="upcoming">Upcoming</option>
+                          <option value="live">Live Now</option>
+                          <option value="completed">Completed</option>
+                        </select>
+                      ) : (
+                        <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] font-bold uppercase">
+                          {c.status}
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -792,19 +895,48 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
           )}
 
-          {/* 6. DONORS REGISTRY (READ ONLY FOR ADMIN) */}
+          {/* 6. DONORS REGISTRY & VERIFICATION DESK */}
           {activeTab === 'donors' && (
             <div className="space-y-3">
-              <div className="relative max-w-xs">
-                <Search className="w-3.5 h-3.5 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={donorSearch}
-                  onChange={(e) => setDonorSearch(e.target.value)}
-                  placeholder="Filter donors by name, group, batch..."
-                  className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs"
-                  style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-                />
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="relative max-w-xs w-full">
+                  <Search className="w-3.5 h-3.5 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={donorSearch}
+                    onChange={(e) => setDonorSearch(e.target.value)}
+                    placeholder="Filter donors by name, group, batch..."
+                    className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  {(
+                    [
+                      { id: 'all', label: `All (${donors.length})` },
+                      { id: 'unverified', label: `Pending Verification (${unverifiedDonors.length})` },
+                      { id: 'verified', label: `Verified (${donors.length - unverifiedDonors.length})` },
+                    ] as const
+                  ).map((f) => (
+                    <button
+                      key={f.id}
+                      onClick={() => setDonorVerificationFilter(f.id)}
+                      className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
+                        donorVerificationFilter === f.id
+                          ? 'theme-accent-bg text-white'
+                          : 'border opacity-75 hover:opacity-100'
+                      }`}
+                      style={
+                        donorVerificationFilter === f.id
+                          ? undefined
+                          : { backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }
+                      }
+                    >
+                      {f.label}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               <div
@@ -821,17 +953,21 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <th className="py-3 px-4 font-semibold">Donor</th>
                       <th className="py-3 px-4 font-semibold">Blood Group</th>
                       <th className="py-3 px-4 font-semibold">Batch / Area</th>
+                      <th className="py-3 px-4 font-semibold">Verification</th>
                       <th className="py-3 px-4 font-semibold">Contact</th>
                       <th className="py-3 px-4 font-semibold text-right">Donations</th>
+                      {onVerifyDonor && <th className="py-3 px-4 font-semibold text-right">Action</th>}
                     </tr>
                   </thead>
                   <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
                     {donors
-                      .filter((d) =>
-                        `${d.fullName} ${d.bloodGroup} ${d.batch} ${d.districtArea}`
+                      .filter((d) => {
+                        if (donorVerificationFilter === 'unverified' && d.isVerifiedDonor) return false;
+                        if (donorVerificationFilter === 'verified' && !d.isVerifiedDonor) return false;
+                        return `${d.fullName} ${d.bloodGroup} ${d.batch} ${d.districtArea}`
                           .toLowerCase()
-                          .includes(donorSearch.trim().toLowerCase())
-                      )
+                          .includes(donorSearch.trim().toLowerCase());
+                      })
                       .map((d) => (
                         <tr key={d.id} style={{ borderColor: 'var(--border-subtle)' }}>
                           <td className="py-3 px-4">
@@ -842,10 +978,45 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           <td className="py-3 px-4 opacity-80">
                             {d.batch} • {d.districtArea}
                           </td>
+                          <td className="py-3 px-4">
+                            {d.isVerifiedDonor ? (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold uppercase">
+                                <CheckCircle2 className="w-3 h-3" />
+                                Verified
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-bold uppercase">
+                                Pending
+                              </span>
+                            )}
+                          </td>
                           <td className="py-3 px-4 font-mono text-[11px] opacity-75">
                             {d.phoneNumber || 'Hidden'}
                           </td>
                           <td className="py-3 px-4 text-right font-bold tabular-nums">{d.donationCount}</td>
+                          {onVerifyDonor && (
+                            <td className="py-3 px-4 text-right">
+                              <button
+                                disabled={verifyingDonorId === d.id}
+                                onClick={async () => {
+                                  setVerifyingDonorId(d.id);
+                                  await onVerifyDonor(d.id, !d.isVerifiedDonor);
+                                  setVerifyingDonorId(null);
+                                }}
+                                className={`px-3 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors disabled:opacity-50 ${
+                                  d.isVerifiedDonor
+                                    ? 'border-amber-500/40 text-amber-300 hover:bg-amber-500/10'
+                                    : 'border-emerald-500/40 bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30'
+                                }`}
+                              >
+                                {verifyingDonorId === d.id
+                                  ? 'Updating...'
+                                  : d.isVerifiedDonor
+                                  ? 'Revoke'
+                                  : 'Verify Donor'}
+                              </button>
+                            </td>
+                          )}
                         </tr>
                       ))}
                   </tbody>

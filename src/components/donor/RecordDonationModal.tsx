@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { X, Droplet, Calendar, MapPin, FileCheck2, Info } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { X, Droplet, Calendar, MapPin, Info, Loader2, AlertCircle } from 'lucide-react';
 import { BloodGroup, DonationRecord } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 
@@ -9,7 +9,9 @@ interface RecordDonationModalProps {
   currentDonorId: string;
   currentDonationCount: number;
   donorBloodGroup: BloodGroup;
-  onSubmit: (donation: Omit<DonationRecord, 'id' | 'status' | 'verifiedBy' | 'verifiedDate'>) => void;
+  onSubmit: (
+    donation: Omit<DonationRecord, 'id' | 'status' | 'verifiedBy' | 'verifiedDate'>
+  ) => Promise<{ ok: boolean; error?: string }>;
 }
 
 export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
@@ -24,19 +26,37 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
   const [location, setLocation] = useState('SZMC Blood Center, 1st Floor Hospital Building');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>(donorBloodGroup);
   const [notes, setNotes] = useState('Voluntary donation at SZMC Blood Center for emergency patient.');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen) {
+      setBloodGroup(donorBloodGroup);
+      setDate(new Date().toISOString().split('T')[0]);
+      setError(null);
+      setLoading(false);
+    }
+  }, [isOpen, donorBloodGroup]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit({
+    setError(null);
+    setLoading(true);
+    const res = await onSubmit({
       donorId: currentDonorId,
       donationNumber: currentDonationCount + 1,
       date,
-      location,
+      location: location.trim(),
       bloodGroup,
-      verificationNotes: notes,
+      verificationNotes: notes.trim(),
     });
+    setLoading(false);
+    if (!res.ok) {
+      setError(res.error || 'Unable to submit donation.');
+      return;
+    }
     onClose();
   };
 
@@ -61,6 +81,13 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
             </p>
           </div>
         </div>
+
+        {error && (
+          <div className="mb-4 p-3 rounded-xl bg-red-950/50 border border-red-500/40 text-xs text-red-300 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="p-3.5 rounded-xl bg-neutral-900/60 border border-white/5 flex items-center justify-between text-xs">
@@ -134,7 +161,7 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
           <div className="p-3.5 rounded-xl bg-red-950/20 border border-red-800/30 flex items-start gap-2 text-[11px] text-neutral-300">
             <Info className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             <p>
-              In accordance with Section 15 of Sondhani rules, this entry will have status <strong>Pending Verification</strong> until an authorized Sondhani executive verifies and approves it.
+              In accordance with Sondhani governance rules, this entry remains <strong>Pending Verification</strong> until an authorized Sondhani Admin verifies and approves it.
             </p>
           </div>
 
@@ -148,9 +175,11 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 text-white text-xs font-bold shadow-md shadow-red-700/30"
+              disabled={loading}
+              className="px-5 py-2 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 disabled:opacity-60 text-white text-xs font-bold shadow-md shadow-red-700/30 flex items-center gap-1.5"
             >
-              Submit for Verification
+              {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+              <span>{loading ? 'Submitting...' : 'Submit for Verification'}</span>
             </button>
           </div>
         </form>

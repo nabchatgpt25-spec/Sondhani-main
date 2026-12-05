@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccountStatus,
   Achievement,
@@ -16,21 +16,19 @@ import {
   NoticeSeverity,
   RequestStatus,
   SiteSettings,
+  StatsSummary,
   UserActivityLog,
   UserRole,
 } from './types';
 import {
   DEFAULT_SITE_SETTINGS,
-  INITIAL_ADMIN_AUDIT_LOGS,
   INITIAL_CAMPS,
   INITIAL_CERTIFICATES,
-  INITIAL_DONATION_RECORDS,
   INITIAL_DONORS,
   INITIAL_NOTICES,
   INITIAL_NOTIFICATIONS,
   INITIAL_POSTS,
   INITIAL_REQUESTS,
-  INITIAL_USER_ACTIVITY_LOGS,
 } from './data/mockData';
 
 // Layout & Auth components
@@ -49,7 +47,8 @@ import { JourneySection } from './components/home/JourneySection';
 
 // Blood / Directory components
 import { FindBloodView } from './components/blood/FindBloodView';
-import { RequestBloodModal } from './components/blood/RequestBloodModal';
+import { BloodRequestsView } from './components/blood/BloodRequestsView';
+import { RequestBloodModal, BloodRequestDraft } from './components/blood/RequestBloodModal';
 import { EmergencyDetailModal } from './components/blood/EmergencyDetailModal';
 import { DonorContactModal } from './components/blood/DonorContactModal';
 
@@ -69,28 +68,62 @@ import { CommunityView } from './components/community/CommunityView';
 import { LeaderboardView } from './components/leaderboard/LeaderboardView';
 import { CampsView } from './components/camps/CampsView';
 import { AdminDashboardView } from './components/admin/AdminDashboardView';
+import { LogIn, Search } from 'lucide-react';
+
+const VALID_TABS = new Set([
+  'home',
+  'find_blood',
+  'blood_requests',
+  'camps',
+  'leaderboard',
+  'community',
+  'dashboard',
+  'profile',
+  'admin',
+]);
+
+function normalizeTab(raw: string | null): string {
+  if (!raw) return 'home';
+  if (raw === 'find-blood') return 'find_blood';
+  if (raw === 'emergency_requests') return 'blood_requests';
+  return VALID_TABS.has(raw) ? raw : 'home';
+}
 
 export default function App() {
-  // Navigation & Auth state (access token held exclusively in React memory)
-  const [activeTab, setActiveTab] = useState<string>('home');
+  const initialParams =
+    typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const initialDonorParam = initialParams?.get('donor') || null;
+  const initialCertParam = initialParams?.get('cert') || null;
+  const initialTabParam = initialDonorParam
+    ? 'profile'
+    : normalizeTab(initialParams?.get('tab') || null);
+
+  // Navigation & Auth state (access token in memory + HttpOnly session cookie on server)
+  const [activeTab, setActiveTab] = useState<string>(initialTabParam);
   const [accessToken, setAccessToken] = useState<string | null>(null);
+  const accessTokenRef = useRef<string | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [bootstrapNeedsSuperAdmin, setBootstrapNeedsSuperAdmin] = useState<boolean>(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
-  // Core Data state
+  // Deep-link tracking refs
+  const pendingDonorLinkRef = useRef<string | null>(initialDonorParam);
+  const pendingCertLinkRef = useRef<string | null>(initialCertParam);
+
+  // Core Data state (never spoof a signed-in donor profile for guests)
   const [donors, setDonors] = useState<Donor[]>(INITIAL_DONORS);
-  const [currentDonor, setCurrentDonor] = useState<Donor>(INITIAL_DONORS[0]);
+  const [currentDonor, setCurrentDonor] = useState<Donor | null>(null);
   const [requests, setRequests] = useState<BloodRequest[]>(INITIAL_REQUESTS);
-  const [donationRecords, setDonationRecords] = useState<DonationRecord[]>(INITIAL_DONATION_RECORDS);
+  const [donationRecords, setDonationRecords] = useState<DonationRecord[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>(INITIAL_CERTIFICATES);
   const [posts, setPosts] = useState<CommunityPost[]>(INITIAL_POSTS);
   const [camps, setCamps] = useState<DonationCamp[]>(INITIAL_CAMPS);
   const [notifications, setNotifications] = useState<InternalNotification[]>(INITIAL_NOTIFICATIONS);
   const [notices, setNotices] = useState<Notice[]>(INITIAL_NOTICES);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
-  const [userActivityLogs, setUserActivityLogs] = useState<UserActivityLog[]>(INITIAL_USER_ACTIVITY_LOGS);
-  const [adminAuditLogs, setAdminAuditLogs] = useState<AdminAuditLog[]>(INITIAL_ADMIN_AUDIT_LOGS);
+  const [statsSummary, setStatsSummary] = useState<StatsSummary | undefined>(undefined);
+  const [userActivityLogs, setUserActivityLogs] = useState<UserActivityLog[]>([]);
+  const [adminAuditLogs, setAdminAuditLogs] = useState<AdminAuditLog[]>([]);
 
   // Modals state
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
@@ -100,11 +133,15 @@ export default function App() {
   const [selectedEmergencyRequest, setSelectedEmergencyRequest] = useState<BloodRequest | null>(null);
   const [selectedDonorForContact, setSelectedDonorForContact] = useState<Donor | null>(null);
   const [selectedCertificate, setSelectedCertificate] = useState<Certificate | null>(null);
-  const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(false);
-  const [verifyCertId, setVerifyCertId] = useState('SDN-CERT-2026-000142');
+  const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(Boolean(initialCertParam));
+  const [verifyCertId, setVerifyCertId] = useState(initialCertParam || 'SDN-CERT-2026-000142');
   const [unlockedAchievement, setUnlockedAchievement] = useState<Achievement | null>(null);
   const [inspectedDonor, setInspectedDonor] = useState<Donor | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    accessTokenRef.current = accessToken;
+  }, [accessToken]);
 
   const showToast = useCallback((msg: string) => {
     setToastMessage(msg);
@@ -114,11 +151,44 @@ export default function App() {
   }, []);
 
   const authHeaders = useCallback(
-    (extra: Record<string, string> = {}): Record<string, string> => ({
-      ...extra,
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    }),
-    [accessToken]
+    (extra: Record<string, string> = {}): Record<string, string> => {
+      const tok = accessTokenRef.current;
+      return {
+        ...extra,
+        ...(tok ? { Authorization: `Bearer ${tok}` } : {}),
+      };
+    },
+    []
+  );
+
+  const navigateTab = useCallback(
+    (rawTab: string, options?: { donor?: Donor | null }) => {
+      const targetTab = normalizeTab(rawTab);
+      setActiveTab(targetTab);
+      if (options && 'donor' in options) {
+        setInspectedDonor(options.donor ?? null);
+      } else {
+        setInspectedDonor(null);
+      }
+
+      if (typeof window !== 'undefined') {
+        const url = new URL(window.location.href);
+        url.searchParams.delete('cert');
+        if (options?.donor) {
+          url.searchParams.delete('tab');
+          url.searchParams.set('donor', options.donor.id);
+        } else {
+          url.searchParams.delete('donor');
+          if (targetTab === 'home') {
+            url.searchParams.delete('tab');
+          } else {
+            url.searchParams.set('tab', targetTab);
+          }
+        }
+        window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+      }
+    },
+    []
   );
 
   // Apply live siteSettings CSS custom properties + light/dark mode
@@ -140,23 +210,51 @@ export default function App() {
     root.style.setProperty('--radius-card', `${siteSettings.borderRadius || 16}px`);
   }, [siteSettings]);
 
-  const loadBootstrap = useCallback(async () => {
+  const refreshStats = useCallback(async () => {
     try {
-      const res = await fetch('/api/bootstrap', { headers: authHeaders() });
+      const res = await fetch('/api/stats/summary', { credentials: 'same-origin' });
+      if (!res.ok) return;
+      const summary: StatsSummary = await res.json();
+      setStatsSummary(summary);
+    } catch {
+      // ignore network error
+    }
+  }, []);
+
+  const loadBootstrap = useCallback(async (tokenOverride?: string | null) => {
+    try {
+      const tok = tokenOverride !== undefined ? tokenOverride : accessTokenRef.current;
+      const headers: Record<string, string> = tok ? { Authorization: `Bearer ${tok}` } : {};
+      const res = await fetch('/api/bootstrap', {
+        credentials: 'same-origin',
+        headers,
+      });
       if (!res.ok) return;
       const data = await res.json();
       if (!data || !data.persisted) return;
 
       setBootstrapNeedsSuperAdmin(Boolean(data.bootstrapNeedsSuperAdmin));
-      if (Array.isArray(data.donors) && data.donors.length > 0) {
+
+      if (data.sessionUser && data.sessionDonor) {
+        setAuthUser(data.sessionUser);
+        setCurrentDonor(data.sessionDonor);
+      } else {
+        setAuthUser(null);
+        setCurrentDonor(null);
+      }
+
+      if (Array.isArray(data.donors)) {
         setDonors(data.donors);
-        if (authUser) {
-          const matched = data.donors.find((d: Donor) => d.id === authUser.donorId);
-          if (matched) setCurrentDonor(matched);
-        } else {
-          setCurrentDonor(data.donors[0]);
+        if (pendingDonorLinkRef.current) {
+          const target = data.donors.find((d: Donor) => d.id === pendingDonorLinkRef.current);
+          pendingDonorLinkRef.current = null;
+          if (target) {
+            setInspectedDonor(target);
+            setActiveTab('profile');
+          }
         }
       }
+
       if (Array.isArray(data.requests)) setRequests(data.requests);
       if (Array.isArray(data.donationRecords)) setDonationRecords(data.donationRecords);
       if (Array.isArray(data.certificates)) setCertificates(data.certificates);
@@ -165,16 +263,24 @@ export default function App() {
       if (Array.isArray(data.notifications)) setNotifications(data.notifications);
       if (Array.isArray(data.notices)) setNotices(data.notices);
       if (data.siteSettings) setSiteSettings(data.siteSettings);
+      if (data.statsSummary) setStatsSummary(data.statsSummary);
+
+      if (pendingCertLinkRef.current) {
+        setVerifyCertId(pendingCertLinkRef.current);
+        setIsVerifyModalOpen(true);
+        pendingCertLinkRef.current = null;
+      }
     } catch {
       // Keep local preview defaults if server is unavailable
     }
-  }, [authHeaders, authUser]);
+  }, []);
 
   const loadSuperAdminOverview = useCallback(async () => {
-    if (!accessToken || authUser?.role !== 'super_admin') return;
+    if (authUser?.role !== 'super_admin') return;
     try {
       const res = await fetch('/api/super-admin/overview', {
-        headers: { Authorization: `Bearer ${accessToken}` },
+        credentials: 'same-origin',
+        headers: authHeaders(),
       });
       if (!res.ok) return;
       const data = await res.json();
@@ -189,11 +295,13 @@ export default function App() {
       if (data.siteSettings) setSiteSettings(data.siteSettings);
       if (Array.isArray(data.userActivityLogs)) setUserActivityLogs(data.userActivityLogs);
       if (Array.isArray(data.adminAuditLogs)) setAdminAuditLogs(data.adminAuditLogs);
+      refreshStats();
     } catch {
       // ignore network error
     }
-  }, [accessToken, authUser?.role]);
+  }, [authHeaders, authUser?.role, refreshStats]);
 
+  // Load bootstrap once on mount (including HttpOnly cookie session restoration)
   useEffect(() => {
     loadBootstrap();
   }, [loadBootstrap]);
@@ -205,6 +313,7 @@ export default function App() {
   }, [activeTab, authUser?.role, loadSuperAdminOverview]);
 
   const handleAuthSuccess = (payload: { accessToken: string; user: AuthUser; donor: Donor }) => {
+    accessTokenRef.current = payload.accessToken;
     setAccessToken(payload.accessToken);
     setAuthUser(payload.user);
     setCurrentDonor(payload.donor);
@@ -216,115 +325,186 @@ export default function App() {
       setBootstrapNeedsSuperAdmin(false);
     }
     showToast(`Signed in as ${payload.user.fullName} (${payload.user.role.replace('_', ' ')}).`);
+    loadBootstrap(payload.accessToken);
   };
 
   const handleLogout = async () => {
-    if (accessToken) {
-      fetch('/api/auth/logout', { method: 'POST', headers: authHeaders() }).catch(() => {});
-    }
+    await fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: authHeaders(),
+    }).catch(() => {});
+    accessTokenRef.current = null;
     setAccessToken(null);
     setAuthUser(null);
+    setCurrentDonor(null);
+    setDonationRecords([]);
     setUserActivityLogs([]);
     setAdminAuditLogs([]);
-    if (activeTab === 'admin') setActiveTab('home');
-    showToast('Signed out.');
+    if (activeTab === 'admin' || activeTab === 'dashboard') {
+      navigateTab('home');
+    }
+    showToast('Signed out securely.');
+    loadBootstrap(null);
   };
 
-  // Emergency request banner calculation
+  // Emergency request banner calculation (exclude pending unverified requests)
   const criticalRequest = requests.find(
     (r) => r.urgency === 'critical' && (r.status === 'verified' || r.status === 'active')
   );
 
   // Create Blood Request
   const handleCreateBloodRequest = async (
-    newReq: Omit<BloodRequest, 'id' | 'createdAt' | 'responsesCount'>
-  ) => {
+    newReq: BloodRequestDraft
+  ): Promise<{ ok: boolean; error?: string }> => {
     try {
       const res = await fetch('/api/requests', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ ...newReq, donorId: currentDonor.id }),
+        body: JSON.stringify(newReq),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setRequests((prev) => [data.request, ...prev]);
-        setNotifications((prev) => [data.notification, ...prev]);
-        showToast(`Blood requirement for ${newReq.bloodGroup} broadcasted to SZMC donor network.`);
-        return;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data?.error || 'Unable to submit blood request right now.' };
       }
+      setRequests((prev) => [data.request, ...prev]);
+      if (data.notification) setNotifications((prev) => [data.notification, ...prev]);
+      refreshStats();
+      showToast(`Blood requirement for ${newReq.bloodGroup} logged and queued with SZMC triage.`);
+      return { ok: true };
     } catch {
-      // ignore
+      return { ok: false, error: 'Network error while submitting blood request.' };
     }
-    showToast('Unable to submit blood request right now.');
   };
 
   // Pledge Response to Emergency Request
-  const handlePledgeEmergency = async (requestId: string) => {
+  const handlePledgeEmergency = async (
+    requestId: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!authUser) {
+      setSelectedEmergencyRequest(null);
+      setIsAuthModalOpen(true);
+      showToast('Please sign in to pledge as a blood donor.');
+      return { ok: false, error: 'Please sign in to pledge as a donor.' };
+    }
     try {
       const res = await fetch(`/api/requests/${encodeURIComponent(requestId)}/pledge`, {
         method: 'POST',
+        credentials: 'same-origin',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setRequests((prev) =>
-          prev.map((r) => (r.id === requestId ? { ...r, responsesCount: data.responsesCount } : r))
-        );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data?.error || 'Unable to record emergency pledge.' };
       }
+      setRequests((prev) =>
+        prev.map((r) =>
+          r.id === requestId
+            ? { ...r, responsesCount: data.responsesCount, hasPledged: true }
+            : r
+        )
+      );
+      setSelectedEmergencyRequest((prev) =>
+        prev && prev.id === requestId
+          ? { ...prev, responsesCount: data.responsesCount, hasPledged: true }
+          : prev
+      );
+      showToast('Thank you! Emergency triage desk and the patient attendant have been alerted.');
+      return { ok: true };
     } catch {
-      // ignore
+      return { ok: false, error: 'Network error while recording pledge.' };
     }
-    showToast('Thank you! Emergency triage desk and the patient attendant have been alerted.');
-    setSelectedEmergencyRequest(null);
   };
 
   // Submit Donation (Donor)
   const handleSubmitDonation = async (
     newDonation: Omit<DonationRecord, 'id' | 'status' | 'verifiedBy' | 'verifiedDate'>
-  ) => {
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!authUser) {
+      setIsAuthModalOpen(true);
+      return { ok: false, error: 'Please sign in before logging a donation.' };
+    }
     try {
       const res = await fetch('/api/donations', {
         method: 'POST',
+        credentials: 'same-origin',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify(newDonation),
       });
-      if (res.ok) {
-        const data = await res.json();
-        setDonationRecords((prev) => [data.record, ...prev]);
-        setNotifications((prev) => [data.notification, ...prev]);
-        showToast('Donation submitted for Admin verification.');
-        return;
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data?.error || 'Unable to submit donation right now.' };
       }
+      setDonationRecords((prev) => [data.record, ...prev]);
+      if (data.notification) setNotifications((prev) => [data.notification, ...prev]);
+      showToast('Donation submitted for Admin verification.');
+      return { ok: true };
     } catch {
-      // ignore
+      return { ok: false, error: 'Network error while submitting donation.' };
     }
-    showToast('Unable to submit donation right now.');
+  };
+
+  // Update Donor Profile & Privacy
+  const handleUpdateProfile = async (
+    updates: Partial<Donor>
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!authUser) {
+      setIsAuthModalOpen(true);
+      return { ok: false, error: 'Please sign in to update your profile.' };
+    }
+    try {
+      const res = await fetch('/api/donors/me', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(updates),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        return { ok: false, error: data?.error || 'Failed to update donor profile.' };
+      }
+      setCurrentDonor(data.donor);
+      setDonors((prev) => prev.map((d) => (d.id === data.donor.id ? data.donor : d)));
+      setInspectedDonor((prev) => (prev && prev.id === data.donor.id ? data.donor : prev));
+      refreshStats();
+      showToast('Profile and privacy settings saved.');
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Network error while saving profile.' };
+    }
   };
 
   // Admin: Approve Donation (server-authoritative)
   const handleApproveDonation = async (donationId: string, notes: string) => {
     const res = await fetch(`/api/admin/donations/${encodeURIComponent(donationId)}/approve`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ notes }),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       showToast(data?.error || 'Failed to verify donation.');
       return;
     }
 
-    setDonationRecords((prev) => prev.map((d) => (d.id === donationId ? data.donation : d)));
-    setDonors((prev) => prev.map((d) => (d.id === data.donor.id ? data.donor : d)));
-    if (currentDonor.id === data.donor.id) setCurrentDonor(data.donor);
+    if (data.donation) {
+      setDonationRecords((prev) => prev.map((d) => (d.id === donationId ? data.donation : d)));
+    }
+    if (data.donor) {
+      setDonors((prev) => prev.map((d) => (d.id === data.donor.id ? data.donor : d)));
+      if (currentDonor?.id === data.donor.id) setCurrentDonor(data.donor);
+    }
     if (data.certificate) setCertificates((prev) => [data.certificate, ...prev]);
     if (data.notification) setNotifications((prev) => [data.notification, ...prev]);
 
     if (data.unlockedAchievement) {
       setUnlockedAchievement(data.unlockedAchievement);
-    } else {
+    } else if (data.donor) {
       showToast(`Donation verified! ${data.donor.fullName} now has ${data.donor.donationCount} verified donations.`);
     }
+    refreshStats();
     if (authUser?.role === 'super_admin') loadSuperAdminOverview();
   };
 
@@ -332,6 +512,7 @@ export default function App() {
   const handleRejectDonation = async (donationId: string, reason: string) => {
     const res = await fetch(`/api/admin/donations/${encodeURIComponent(donationId)}/reject`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ reason }),
     });
@@ -355,6 +536,7 @@ export default function App() {
   const handleUpdateRequestStatus = async (requestId: string, status: RequestStatus) => {
     const res = await fetch(`/api/admin/requests/${encodeURIComponent(requestId)}/status`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ status }),
     });
@@ -366,6 +548,7 @@ export default function App() {
     setRequests((prev) =>
       prev.map((r) => (r.id === requestId ? { ...r, status, verifiedBy: authUser?.fullName } : r))
     );
+    refreshStats();
     showToast(`Blood request status updated to ${status}.`);
     if (authUser?.role === 'super_admin') loadSuperAdminOverview();
   };
@@ -382,16 +565,64 @@ export default function App() {
   }) => {
     const res = await fetch('/api/admin/camps', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(campPayload),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       showToast(data?.error || 'Failed to create camp.');
       return;
     }
     setCamps((prev) => [data.camp, ...prev]);
     showToast(`Camp "${data.camp.name}" published.`);
+    if (authUser?.role === 'super_admin') loadSuperAdminOverview();
+  };
+
+  // Admin: Update Camp Status
+  const handleUpdateCampStatus = async (
+    campId: string,
+    status: 'upcoming' | 'live' | 'completed'
+  ) => {
+    const res = await fetch(`/api/admin/camps/${encodeURIComponent(campId)}`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ status }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(data?.error || 'Failed to update camp status.');
+      return;
+    }
+    setCamps((prev) => prev.map((c) => (c.id === campId ? { ...c, status } : c)));
+    showToast(`Camp status updated to ${status}.`);
+    if (authUser?.role === 'super_admin') loadSuperAdminOverview();
+  };
+
+  // Admin & Super Admin Exclusive: Verify or Revoke Donor Account Verification
+  const handleVerifyDonor = async (donorId: string, verified: boolean, notes?: string) => {
+    const res = await fetch(`/api/admin/donors/${encodeURIComponent(donorId)}/verify`, {
+      method: 'PATCH',
+      credentials: 'same-origin',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ verified, notes }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(data?.error || 'Only Admin or Super Admin can verify donors.');
+      return;
+    }
+    if (data.donor) {
+      setDonors((prev) => prev.map((d) => (d.id === donorId ? data.donor : d)));
+      if (currentDonor?.id === donorId) setCurrentDonor(data.donor);
+      if (inspectedDonor?.id === donorId) setInspectedDonor(data.donor);
+    }
+    showToast(
+      verified
+        ? `${data.donor?.fullName || 'Donor'} is now a Verified SZMC Donor.`
+        : `Verification revoked for ${data.donor?.fullName || 'Donor'}.`
+    );
     if (authUser?.role === 'super_admin') loadSuperAdminOverview();
   };
 
@@ -406,10 +637,11 @@ export default function App() {
   }) => {
     const res = await fetch('/api/admin/notices', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(noticePayload),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       showToast(data?.error || 'Failed to publish notice.');
       return;
@@ -424,6 +656,7 @@ export default function App() {
   const handleToggleNotice = async (id: string, isActive: boolean) => {
     const res = await fetch(`/api/admin/notices/${encodeURIComponent(id)}/toggle`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ isActive }),
     });
@@ -439,10 +672,11 @@ export default function App() {
   const handleSaveSiteSettings = async (settings: SiteSettings) => {
     const res = await fetch('/api/super-admin/site-settings', {
       method: 'PUT',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(settings),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       showToast(data?.error || 'Failed to save site appearance settings.');
       return;
@@ -455,9 +689,10 @@ export default function App() {
   const handleResetSiteSettings = async () => {
     const res = await fetch('/api/super-admin/site-settings/reset', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: authHeaders(),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       showToast(data?.error || 'Failed to reset site settings.');
       return;
@@ -471,6 +706,7 @@ export default function App() {
   const handleChangeUserRole = async (donorId: string, role: UserRole) => {
     const res = await fetch(`/api/super-admin/users/${encodeURIComponent(donorId)}/role`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ role }),
     });
@@ -487,6 +723,7 @@ export default function App() {
   const handleChangeUserStatus = async (donorId: string, accountStatus: AccountStatus) => {
     const res = await fetch(`/api/super-admin/users/${encodeURIComponent(donorId)}/status`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ accountStatus }),
     });
@@ -497,6 +734,7 @@ export default function App() {
     }
     setDonors((prev) => prev.map((d) => (d.id === donorId ? { ...d, accountStatus } : d)));
     showToast(`Account ${accountStatus}.`);
+    refreshStats();
     loadSuperAdminOverview();
   };
 
@@ -509,10 +747,11 @@ export default function App() {
   }) => {
     const res = await fetch('/api/super-admin/notifications/broadcast', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(payload),
     });
-    const data = await res.json();
+    const data = await res.json().catch(() => ({}));
     if (!res.ok) {
       showToast(data?.error || 'Failed to broadcast notification.');
       return;
@@ -526,6 +765,7 @@ export default function App() {
   const handleEditRecord = async (table: string, id: string, updates: Record<string, unknown>) => {
     const res = await fetch(`/api/super-admin/records/${encodeURIComponent(table)}/${encodeURIComponent(id)}`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(updates),
     });
@@ -535,12 +775,14 @@ export default function App() {
       return;
     }
     showToast(`Updated record ${id} in ${table}.`);
+    refreshStats();
     loadSuperAdminOverview();
   };
 
   const handleDeleteRecord = async (table: string, id: string) => {
     const res = await fetch(`/api/super-admin/records/${encodeURIComponent(table)}/${encodeURIComponent(id)}`, {
       method: 'DELETE',
+      credentials: 'same-origin',
       headers: authHeaders(),
     });
     const data = await res.json().catch(() => ({}));
@@ -549,99 +791,163 @@ export default function App() {
       return;
     }
     showToast(`Deleted record ${id} from ${table}.`);
+    refreshStats();
     loadSuperAdminOverview();
   };
 
-  // Community Posts
-  const handleLikePost = (postId: string) => {
-    let nextHasLiked = false;
-    let nextLikesCount = 0;
-    setPosts(
-      posts.map((p) => {
-        if (p.id === postId) {
-          nextHasLiked = !p.hasLiked;
-          nextLikesCount = nextHasLiked ? p.likesCount + 1 : p.likesCount - 1;
-          return { ...p, hasLiked: nextHasLiked, likesCount: nextLikesCount };
-        }
-        return p;
-      })
-    );
-    fetch(`/api/posts/${encodeURIComponent(postId)}/like`, {
-      method: 'POST',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ hasLiked: nextHasLiked, likesCount: nextLikesCount }),
-    }).catch(() => {});
+  // Community Posts (server-authoritative & authenticated)
+  const handleLikePost = async (postId: string) => {
+    if (!authUser) {
+      setIsAuthModalOpen(true);
+      showToast('Please sign in to like community posts.');
+      return;
+    }
+    try {
+      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/like`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Unable to update like right now.');
+        return;
+      }
+      setPosts((prev) =>
+        prev.map((p) =>
+          p.id === postId
+            ? { ...p, hasLiked: Boolean(data.hasLiked), likesCount: Number(data.likesCount ?? p.likesCount) }
+            : p
+        )
+      );
+    } catch {
+      showToast('Network error while liking post.');
+    }
   };
 
-  const handleAddComment = (postId: string, text: string) => {
-    const newComment = {
-      id: `c-${Date.now()}`,
-      authorName: currentDonor.fullName,
-      authorAvatar: currentDonor.avatarUrl,
-      content: text,
-      timestamp: 'Just now',
-    };
-    let updatedComments: CommunityPost['comments'] = [newComment];
-    setPosts(
-      posts.map((p) => {
-        if (p.id === postId) {
-          updatedComments = [...p.comments, newComment];
-          return { ...p, comments: updatedComments };
-        }
-        return p;
-      })
-    );
-    fetch(`/api/posts/${encodeURIComponent(postId)}/comments`, {
-      method: 'POST',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ comments: updatedComments }),
-    }).catch(() => {});
+  const handleAddComment = async (postId: string, text: string) => {
+    if (!authUser) {
+      setIsAuthModalOpen(true);
+      showToast('Please sign in to comment on posts.');
+      return;
+    }
+    try {
+      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/comments`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ text }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Unable to publish comment.');
+        return;
+      }
+      setPosts((prev) =>
+        prev.map((p) => (p.id === postId ? { ...p, comments: data.comments || p.comments } : p))
+      );
+    } catch {
+      showToast('Network error while posting comment.');
+    }
   };
 
   const handleCreatePost = async (
     newPost: Omit<CommunityPost, 'id' | 'likesCount' | 'comments' | 'timestamp'>
   ) => {
-    const res = await fetch('/api/posts', {
-      method: 'POST',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(newPost),
-    });
-    if (res.ok) {
-      const data = await res.json();
+    if (!authUser) {
+      setIsAuthModalOpen(true);
+      showToast('Please sign in to share a community post.');
+      return;
+    }
+    try {
+      const res = await fetch('/api/posts', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(newPost),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Failed to publish post.');
+        return;
+      }
       setPosts((prev) => [data.post, ...prev]);
+      showToast('Community story published!');
+    } catch {
+      showToast('Network error while publishing post.');
     }
   };
 
-  // Camp Registration
-  const handleToggleCampRegister = (campId: string) => {
-    let nextRegistered = false;
-    let nextCount = 0;
-    setCamps(
-      camps.map((c) => {
-        if (c.id === campId) {
-          nextRegistered = !c.isRegistered;
-          nextCount = nextRegistered ? c.registeredDonorsCount + 1 : c.registeredDonorsCount - 1;
-          return { ...c, isRegistered: nextRegistered, registeredDonorsCount: nextCount };
-        }
-        return c;
-      })
-    );
-    fetch(`/api/camps/${encodeURIComponent(campId)}/toggle-register`, {
-      method: 'POST',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ isRegistered: nextRegistered, registeredDonorsCount: nextCount }),
-    }).catch(() => {});
+  const handleDeletePost = async (postId: string) => {
+    if (!authUser) {
+      setIsAuthModalOpen(true);
+      return;
+    }
+    try {
+      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: authHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Failed to delete post.');
+        return;
+      }
+      setPosts((prev) => prev.filter((p) => p.id !== postId));
+      showToast('Community post deleted.');
+    } catch {
+      showToast('Network error while deleting post.');
+    }
+  };
+
+  // Camp Registration (server-authoritative & authenticated)
+  const handleToggleCampRegister = async (campId: string) => {
+    if (!authUser) {
+      setIsAuthModalOpen(true);
+      showToast('Please sign in to register for a donation camp.');
+      return;
+    }
+    try {
+      const res = await fetch(`/api/camps/${encodeURIComponent(campId)}/toggle-register`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Unable to update camp registration.');
+        return;
+      }
+      setCamps((prev) =>
+        prev.map((c) =>
+          c.id === campId
+            ? {
+                ...c,
+                isRegistered: Boolean(data.isRegistered),
+                registeredDonorsCount: Number(data.registeredDonorsCount ?? c.registeredDonorsCount),
+              }
+            : c
+        )
+      );
+      showToast(
+        data.isRegistered ? 'Registered for donation camp!' : 'Camp registration cancelled.'
+      );
+    } catch {
+      showToast('Network error while updating camp registration.');
+    }
   };
 
   // Change Donor Status
   const handleStatusChange = async (status: AvailabilityStatus) => {
-    if (!accessToken) {
+    if (!authUser || !currentDonor) {
       setIsAuthModalOpen(true);
       showToast('Please sign in to update your availability status.');
       return;
     }
     const res = await fetch(`/api/donors/${encodeURIComponent(currentDonor.id)}/status`, {
       method: 'PATCH',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify({ status }),
     });
@@ -651,18 +957,20 @@ export default function App() {
     }
     const updated = { ...currentDonor, availabilityStatus: status };
     setCurrentDonor(updated);
-    setDonors(donors.map((d) => (d.id === currentDonor.id ? updated : d)));
+    setDonors((prev) => prev.map((d) => (d.id === currentDonor.id ? updated : d)));
+    refreshStats();
   };
 
   // Onboarding Complete
   const handleOnboardingComplete = async (newData: Partial<Donor>) => {
-    if (!accessToken) {
+    if (!authUser) {
       setIsAuthModalOpen(true);
       showToast('Please sign in or create an account to register your donor profile.');
       return;
     }
     const res = await fetch('/api/donors/onboard', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: authHeaders({ 'Content-Type': 'application/json' }),
       body: JSON.stringify(newData),
     });
@@ -670,10 +978,16 @@ export default function App() {
       const data = await res.json();
       setCurrentDonor(data.donor);
       setDonors((prev) => prev.map((d) => (d.id === data.donor.id ? data.donor : d)));
-      setActiveTab('profile');
+      navigateTab('profile');
+      refreshStats();
       showToast('Donor profile updated.');
+    } else {
+      const err = await res.json().catch(() => ({}));
+      showToast(err?.error || 'Failed to save donor onboarding details.');
     }
   };
+
+  const targetProfileDonor = inspectedDonor || currentDonor;
 
   return (
     <div
@@ -683,21 +997,17 @@ export default function App() {
       {/* Top Navbar */}
       <Navbar
         currentTab={activeTab}
-        setCurrentTab={(tab) => {
-          if (tab === 'emergency_requests') {
-            setIsRequestModalOpen(true);
-            setActiveTab('find_blood');
-          } else {
-            setActiveTab(tab);
-          }
-          setInspectedDonor(null);
-        }}
+        setCurrentTab={(tab) => navigateTab(tab)}
         currentDonor={currentDonor}
         authUser={authUser}
         notifications={notifications}
         siteSettings={siteSettings}
         onOpenNotifications={() => setIsNotificationDrawerOpen(true)}
         onOpenEmergencyModal={() => setIsRequestModalOpen(true)}
+        onOpenVerifyCert={() => {
+          setVerifyCertId('');
+          setIsVerifyModalOpen(true);
+        }}
         onOpenAuth={() => setIsAuthModalOpen(true)}
         onLogout={handleLogout}
       />
@@ -710,7 +1020,7 @@ export default function App() {
         <EmergencyBanner
           urgentRequest={criticalRequest}
           onRespond={(req) => setSelectedEmergencyRequest(req)}
-          onViewAll={() => setActiveTab('find_blood')}
+          onViewAll={() => navigateTab('blood_requests')}
         />
       )}
 
@@ -720,72 +1030,136 @@ export default function App() {
           <div className="space-y-4">
             <HeroSection
               siteSettings={siteSettings}
-              onFindBlood={() => setActiveTab('find_blood')}
+              onFindBlood={() => navigateTab('find_blood')}
               onBecomeDonor={() => {
                 if (!authUser) setIsAuthModalOpen(true);
                 else setIsOnboardingModalOpen(true);
               }}
             />
-            {siteSettings.showLiveStats && <LiveStatsSection />}
+            {siteSettings.showLiveStats && <LiveStatsSection statsSummary={statsSummary} />}
             {siteSettings.showJourneySection && (
               <JourneySection
                 onStartJourney={() => {
                   if (!authUser) setIsAuthModalOpen(true);
                   else setIsOnboardingModalOpen(true);
                 }}
-                onExploreCommunity={() => setActiveTab('community')}
+                onExploreCommunity={() => navigateTab('community')}
               />
             )}
           </div>
         )}
 
-        {(activeTab === 'find-blood' || activeTab === 'find_blood' || activeTab === 'emergency_requests') && (
+        {(activeTab === 'find-blood' || activeTab === 'find_blood') && (
           <FindBloodView
             donors={donors}
             onRequestBlood={() => setIsRequestModalOpen(true)}
-            onSelectDonor={(donor) => {
-              setInspectedDonor(donor);
-              setActiveTab('profile');
-            }}
+            onSelectDonor={(donor) => navigateTab('profile', { donor })}
             onOpenContactModal={(donor) => setSelectedDonorForContact(donor)}
           />
         )}
 
-        {activeTab === 'dashboard' && (
-          <DonorDashboardView
-            currentDonor={currentDonor}
-            donationHistory={donationRecords.filter((d) => d.donorId === currentDonor.id)}
-            certificates={certificates.filter((c) => c.donorId === currentDonor.id)}
-            onOpenRecordDonation={() => setIsRecordModalOpen(true)}
-            onRequestBlood={() => setIsRequestModalOpen(true)}
-            onViewCertificates={() => setActiveTab('profile')}
-            onViewProfile={() => setActiveTab('profile')}
-            onStatusChange={handleStatusChange}
+        {(activeTab === 'blood_requests' || activeTab === 'emergency_requests') && (
+          <BloodRequestsView
+            requests={requests}
+            onSelectRequest={(req) => setSelectedEmergencyRequest(req)}
+            onPostRequest={() => setIsRequestModalOpen(true)}
           />
         )}
 
-        {activeTab === 'profile' && (
-          <DonorProfileView
-            donor={inspectedDonor || currentDonor}
-            donationHistory={donationRecords.filter(
-              (d) => d.donorId === (inspectedDonor ? inspectedDonor.id : currentDonor.id)
-            )}
-            certificates={certificates.filter(
-              (c) => c.donorId === (inspectedDonor ? inspectedDonor.id : currentDonor.id)
-            )}
-            onOpenCertificate={(cert) => setSelectedCertificate(cert)}
-            onOpenRecordDonation={() => setIsRecordModalOpen(true)}
-            isOwner={(!inspectedDonor || inspectedDonor.id === currentDonor.id) && Boolean(authUser)}
-          />
-        )}
+        {activeTab === 'dashboard' &&
+          (currentDonor ? (
+            <DonorDashboardView
+              currentDonor={currentDonor}
+              donationHistory={donationRecords.filter((d) => d.donorId === currentDonor.id)}
+              certificates={certificates.filter((c) => c.donorId === currentDonor.id)}
+              onOpenRecordDonation={() => setIsRecordModalOpen(true)}
+              onRequestBlood={() => setIsRequestModalOpen(true)}
+              onViewCertificates={() => navigateTab('profile')}
+              onViewProfile={() => navigateTab('profile')}
+              onStatusChange={handleStatusChange}
+            />
+          ) : (
+            <div className="max-w-md mx-auto my-16 p-8 rounded-3xl bg-neutral-900/80 border border-white/10 text-center space-y-4">
+              <h2 className="text-xl font-black text-white">Donor Portal Sign-In Required</h2>
+              <p className="text-xs text-neutral-400 leading-relaxed">
+                Sign in with your Sondhani SZMC account to view your personal dashboard, toggle availability, and record verified donations.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+                <button
+                  onClick={() => setIsAuthModalOpen(true)}
+                  className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Sign In / Register</span>
+                </button>
+                <button
+                  onClick={() => navigateTab('find_blood')}
+                  className="px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <Search className="w-4 h-4" />
+                  <span>Browse Donors</span>
+                </button>
+              </div>
+            </div>
+          ))}
+
+        {activeTab === 'profile' &&
+          (targetProfileDonor ? (
+            <DonorProfileView
+              donor={targetProfileDonor}
+              donationHistory={donationRecords.filter((d) => d.donorId === targetProfileDonor.id)}
+              certificates={certificates.filter((c) => c.donorId === targetProfileDonor.id)}
+              onOpenCertificate={(cert) => setSelectedCertificate(cert)}
+              onOpenRecordDonation={() => {
+                if (!authUser || !currentDonor) {
+                  setIsAuthModalOpen(true);
+                  showToast('Please sign in to record a donation.');
+                  return;
+                }
+                setIsRecordModalOpen(true);
+              }}
+              onOpenDashboard={() => navigateTab('dashboard')}
+              onUpdateProfile={handleUpdateProfile}
+              isOwner={Boolean(authUser && currentDonor && targetProfileDonor.id === currentDonor.id)}
+            />
+          ) : (
+            <div className="max-w-md mx-auto my-16 p-8 rounded-3xl bg-neutral-900/80 border border-white/10 text-center space-y-4">
+              <h2 className="text-xl font-black text-white">Your Digital Donor Passport</h2>
+              <p className="text-xs text-neutral-400 leading-relaxed">
+                Sign in to access your personal donor profile, digital passport link, and official verified certificates, or select a donor from the SZMC directory.
+              </p>
+              <div className="flex flex-wrap justify-center gap-2.5 pt-2">
+                <button
+                  onClick={() => setIsAuthModalOpen(true)}
+                  className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-1.5"
+                >
+                  <LogIn className="w-4 h-4" />
+                  <span>Sign In / Register</span>
+                </button>
+                <button
+                  onClick={() => navigateTab('find_blood')}
+                  className="px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold flex items-center gap-1.5"
+                >
+                  <Search className="w-4 h-4" />
+                  <span>Donor Directory</span>
+                </button>
+              </div>
+            </div>
+          ))}
 
         {activeTab === 'community' && (
           <CommunityView
             posts={posts}
             currentDonor={currentDonor}
+            authUser={authUser}
             onLikePost={handleLikePost}
             onAddComment={handleAddComment}
             onCreatePost={handleCreatePost}
+            onDeletePost={handleDeletePost}
+            onRequireAuth={() => {
+              setIsAuthModalOpen(true);
+              showToast('Please sign in to publish, like, or comment on stories.');
+            }}
             onNotify={showToast}
           />
         )}
@@ -793,10 +1167,9 @@ export default function App() {
         {activeTab === 'leaderboard' && (
           <LeaderboardView
             donors={donors}
-            onSelectDonor={(donor) => {
-              setInspectedDonor(donor);
-              setActiveTab('profile');
-            }}
+            statsSummary={statsSummary}
+            accessToken={accessToken}
+            onSelectDonor={(donor) => navigateTab('profile', { donor })}
           />
         )}
 
@@ -822,6 +1195,8 @@ export default function App() {
             onRejectDonation={handleRejectDonation}
             onUpdateRequestStatus={handleUpdateRequestStatus}
             onCreateCamp={handleCreateCamp}
+            onUpdateCampStatus={handleUpdateCampStatus}
+            onVerifyDonor={handleVerifyDonor}
             onPublishNotice={handlePublishNotice}
             onToggleNotice={handleToggleNotice}
             onPreviewSettings={setSiteSettings}
@@ -839,21 +1214,20 @@ export default function App() {
       <Footer
         siteSettings={siteSettings}
         setCurrentTab={(tab) => {
-          setActiveTab(tab);
+          navigateTab(tab);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onOpenEmergencyModal={() => setIsRequestModalOpen(true)}
+        onOpenVerifyCert={() => {
+          setVerifyCertId('');
+          setIsVerifyModalOpen(true);
+        }}
       />
 
       <MobileNav
         currentTab={activeTab}
         setCurrentTab={(tab) => {
-          if (tab === 'emergency_requests') {
-            setIsRequestModalOpen(true);
-            setActiveTab('find_blood');
-          } else {
-            setActiveTab(tab);
-          }
+          navigateTab(tab);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
       />
@@ -863,24 +1237,43 @@ export default function App() {
         onClose={() => setIsNotificationDrawerOpen(false)}
         notifications={notifications}
         onMarkAllRead={() => {
-          setNotifications(notifications.map((n) => ({ ...n, isRead: true })));
-          fetch('/api/notifications/read-all', { method: 'PATCH', headers: authHeaders() }).catch(() => {});
+          if (!authUser) {
+            setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+            return;
+          }
+          setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+          fetch('/api/notifications/read-all', {
+            method: 'PATCH',
+            credentials: 'same-origin',
+            headers: authHeaders(),
+          }).catch(() => {});
         }}
         onMarkAsRead={(id) => {
-          setNotifications(notifications.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+          setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+          if (!authUser) return;
           fetch(`/api/notifications/${encodeURIComponent(id)}/read`, {
             method: 'PATCH',
+            credentials: 'same-origin',
             headers: authHeaders(),
           }).catch(() => {});
         }}
         onSelectNotification={(notif) => {
           if (notif.type === 'emergency') {
-            const req = requests.find((r) => r.urgency === 'critical') || requests[0];
-            setSelectedEmergencyRequest(req);
-          } else if (notif.type === 'certificate') {
-            setSelectedCertificate(certificates[0]);
+            const req =
+              (notif.entityId ? requests.find((r) => r.id === notif.entityId) : undefined) ||
+              requests.find((r) => r.urgency === 'critical') ||
+              requests[0];
+            if (req) setSelectedEmergencyRequest(req);
+            else navigateTab('blood_requests');
+          } else if (notif.type === 'certificate' || notif.type === 'donation_verified') {
+            const cert =
+              (notif.entityId ? certificates.find((c) => c.id === notif.entityId) : undefined) ||
+              (currentDonor ? certificates.find((c) => c.donorId === currentDonor.id) : undefined) ||
+              certificates[0];
+            if (cert) setSelectedCertificate(cert);
+            else navigateTab('profile');
           } else if (notif.type === 'achievement') {
-            setActiveTab('profile');
+            navigateTab('profile');
           }
           setIsNotificationDrawerOpen(false);
         }}
@@ -902,27 +1295,31 @@ export default function App() {
       <EmergencyDetailModal
         request={selectedEmergencyRequest}
         onClose={() => setSelectedEmergencyRequest(null)}
-        onPledgeResponse={() => {
-          if (selectedEmergencyRequest) handlePledgeEmergency(selectedEmergencyRequest.id);
-        }}
+        onPledgeResponse={handlePledgeEmergency}
       />
 
       <DonorContactModal
         donor={selectedDonorForContact}
+        accessToken={accessToken}
+        defaultRequesterName={currentDonor?.fullName || ''}
         onClose={() => setSelectedDonorForContact(null)}
+        onDispatched={(msg) => showToast(msg)}
       />
 
-      <RecordDonationModal
-        isOpen={isRecordModalOpen}
-        onClose={() => setIsRecordModalOpen(false)}
-        currentDonorId={currentDonor.id}
-        currentDonationCount={currentDonor.donationCount}
-        donorBloodGroup={currentDonor.bloodGroup}
-        onSubmit={handleSubmitDonation}
-      />
+      {currentDonor && (
+        <RecordDonationModal
+          isOpen={isRecordModalOpen}
+          onClose={() => setIsRecordModalOpen(false)}
+          currentDonorId={currentDonor.id}
+          currentDonationCount={currentDonor.donationCount}
+          donorBloodGroup={currentDonor.bloodGroup}
+          onSubmit={handleSubmitDonation}
+        />
+      )}
 
       <OnboardingModal
         isOpen={isOnboardingModalOpen}
+        initialDonor={currentDonor}
         onClose={() => setIsOnboardingModalOpen(false)}
         onComplete={handleOnboardingComplete}
       />
@@ -948,8 +1345,10 @@ export default function App() {
         onClose={() => setUnlockedAchievement(null)}
         onViewCertificate={() => {
           const matchCert =
-            certificates.find((c) => c.achievementName === unlockedAchievement?.name) || certificates[0];
-          setSelectedCertificate(matchCert);
+            certificates.find((c) => c.achievementName === unlockedAchievement?.name) ||
+            (currentDonor ? certificates.find((c) => c.donorId === currentDonor.id) : undefined) ||
+            certificates[0];
+          if (matchCert) setSelectedCertificate(matchCert);
         }}
       />
 

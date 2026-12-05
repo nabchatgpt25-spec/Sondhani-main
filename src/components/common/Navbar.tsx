@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   Droplet,
   Bell,
@@ -11,6 +11,13 @@ import {
   LogIn,
   LogOut,
   Crown,
+  Menu,
+  X,
+  Home,
+  LayoutDashboard,
+  User,
+  BadgeCheck,
+  ListChecks,
 } from 'lucide-react';
 import { AuthUser, Donor, InternalNotification, SiteSettings } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
@@ -18,12 +25,13 @@ import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
 interface NavbarProps {
   currentTab?: string;
   setCurrentTab: (tab: string) => void;
-  currentDonor?: Donor;
+  currentDonor?: Donor | null;
   authUser: AuthUser | null;
   notifications?: InternalNotification[];
   siteSettings?: SiteSettings;
   onOpenNotifications: () => void;
   onOpenEmergencyModal: () => void;
+  onOpenVerifyCert?: () => void;
   onOpenAuth: () => void;
   onLogout: () => void;
 }
@@ -37,57 +45,77 @@ export const Navbar: React.FC<NavbarProps> = ({
   siteSettings = DEFAULT_SITE_SETTINGS,
   onOpenNotifications,
   onOpenEmergencyModal,
+  onOpenVerifyCert,
   onOpenAuth,
   onLogout,
 }) => {
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const unreadCount = (notifications || []).filter((n) => !n?.isRead).length;
   const isStaff = authUser?.role === 'admin' || authUser?.role === 'super_admin';
+
+  const handleNavigate = (tab: string) => {
+    setCurrentTab(tab);
+    setMobileMenuOpen(false);
+  };
 
   return (
     <header
       className="sticky top-0 z-40 w-full border-b backdrop-blur-xl"
       style={{
-        backgroundColor: 'color-mix(in srgb, var(--bg-canvas) 88%, transparent)',
+        backgroundColor: 'color-mix(in srgb, var(--bg-canvas) 90%, transparent)',
         borderColor: 'var(--border-subtle)',
       }}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-18 flex items-center justify-between gap-3">
-        {/* Brand */}
-        <div
-          onClick={() => setCurrentTab('home')}
-          className="flex items-center gap-3 cursor-pointer select-none group min-w-0"
-        >
-          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl theme-accent-gradient flex items-center justify-center shadow-md border border-white/15 shrink-0">
-            <Droplet className="w-5 h-5 text-white fill-white" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="font-display font-extrabold text-base sm:text-lg tracking-wider truncate">
-                {siteSettings.brandName}
-              </span>
-              <span className="text-[10px] font-semibold px-2 py-0.5 rounded-md bg-red-500/15 text-red-400 border border-red-500/25 shrink-0">
-                {siteSettings.brandSubtext}
-              </span>
+      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+        {/* Left: Mobile Menu Button + Brand */}
+        <div className="flex items-center gap-2 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMobileMenuOpen((prev) => !prev)}
+            className="lg:hidden min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border hover:bg-white/5 transition-colors shrink-0"
+            style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+            aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+            aria-expanded={mobileMenuOpen}
+          >
+            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+          </button>
+
+          <div
+            onClick={() => handleNavigate('home')}
+            className="flex items-center gap-2.5 sm:gap-3 cursor-pointer select-none group min-w-0"
+          >
+            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl theme-accent-gradient flex items-center justify-center shadow-md border border-white/15 shrink-0">
+              <Droplet className="w-5 h-5 text-white fill-white" />
             </div>
-            <p className="text-[10px] opacity-65 font-medium tracking-tight hidden sm:block truncate">
-              Shaheed Ziaur Rahman Medical College, Bogura
-            </p>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5 sm:gap-2">
+                <span className="font-display font-extrabold text-sm sm:text-lg tracking-wider truncate">
+                  {siteSettings.brandName}
+                </span>
+                <span className="hidden xs:inline-block text-[10px] font-semibold px-2 py-0.5 rounded-md bg-red-500/15 text-red-400 border border-red-500/25 shrink-0">
+                  {siteSettings.brandSubtext}
+                </span>
+              </div>
+              <p className="text-[10px] opacity-65 font-medium tracking-tight hidden sm:block truncate">
+                Shaheed Ziaur Rahman Medical College, Bogura
+              </p>
+            </div>
           </div>
         </div>
 
         {/* Desktop Navigation Links */}
         <nav className="hidden lg:flex items-center gap-1">
           <button
-            onClick={() => setCurrentTab('home')}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
+            onClick={() => handleNavigate('home')}
+            className={`px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors ${
               currentTab === 'home' ? 'bg-white/10 font-semibold' : 'opacity-75 hover:opacity-100 hover:bg-white/5'
             }`}
           >
             Home
           </button>
           <button
-            onClick={() => setCurrentTab('find_blood')}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+            onClick={() => handleNavigate('find_blood')}
+            className={`px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
               currentTab === 'find_blood' || currentTab === 'find-blood'
                 ? 'bg-white/10 font-semibold'
                 : 'opacity-75 hover:opacity-100 hover:bg-white/5'
@@ -97,8 +125,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>Find Blood</span>
           </button>
           <button
-            onClick={() => setCurrentTab('camps')}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+            onClick={() => handleNavigate('blood_requests')}
+            className={`px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+              currentTab === 'blood_requests'
+                ? 'bg-white/10 font-semibold'
+                : 'opacity-75 hover:opacity-100 hover:bg-white/5'
+            }`}
+          >
+            <ListChecks className="w-4 h-4 text-rose-400" />
+            <span>Requests</span>
+          </button>
+          <button
+            onClick={() => handleNavigate('camps')}
+            className={`px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
               currentTab === 'camps' ? 'bg-white/10 font-semibold' : 'opacity-75 hover:opacity-100 hover:bg-white/5'
             }`}
           >
@@ -106,8 +145,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>Camps</span>
           </button>
           <button
-            onClick={() => setCurrentTab('leaderboard')}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+            onClick={() => handleNavigate('leaderboard')}
+            className={`px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
               currentTab === 'leaderboard'
                 ? 'bg-white/10 font-semibold'
                 : 'opacity-75 hover:opacity-100 hover:bg-white/5'
@@ -117,8 +156,8 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>Leaderboard</span>
           </button>
           <button
-            onClick={() => setCurrentTab('community')}
-            className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+            onClick={() => handleNavigate('community')}
+            className={`px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
               currentTab === 'community' ? 'bg-white/10 font-semibold' : 'opacity-75 hover:opacity-100 hover:bg-white/5'
             }`}
           >
@@ -126,10 +165,21 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>Community</span>
           </button>
 
+          {onOpenVerifyCert && (
+            <button
+              onClick={onOpenVerifyCert}
+              className="px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 opacity-75 hover:opacity-100 hover:bg-white/5"
+              title="Verify Certificate Authenticity"
+            >
+              <BadgeCheck className="w-4 h-4 text-emerald-400" />
+              <span className="hidden xl:inline">Verify Cert</span>
+            </button>
+          )}
+
           {isStaff && (
             <button
-              onClick={() => setCurrentTab('admin')}
-              className={`px-3 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
+              onClick={() => handleNavigate('admin')}
+              className={`px-2.5 py-1.5 rounded-lg text-sm font-medium whitespace-nowrap transition-colors flex items-center gap-1.5 ${
                 currentTab === 'admin'
                   ? 'bg-red-600/20 border border-red-500/40 text-red-300 font-semibold'
                   : 'text-red-400 hover:bg-red-500/10'
@@ -146,10 +196,10 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Right Actions */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <button
             onClick={onOpenEmergencyModal}
-            className="px-3 sm:px-3.5 py-2 rounded-xl theme-accent-gradient text-white font-semibold text-xs sm:text-sm shadow-md flex items-center gap-1.5 whitespace-nowrap transition-opacity hover:opacity-95"
+            className="min-h-[40px] sm:min-h-[42px] px-2.5 sm:px-3.5 py-2 rounded-xl theme-accent-gradient text-white font-semibold text-xs sm:text-sm shadow-md flex items-center gap-1.5 whitespace-nowrap transition-opacity hover:opacity-95"
           >
             <ShieldAlert className="w-4 h-4" />
             <span className="hidden sm:inline">Emergency Request</span>
@@ -158,9 +208,10 @@ export const Navbar: React.FC<NavbarProps> = ({
 
           <button
             onClick={onOpenNotifications}
-            className="relative p-2.5 rounded-xl border transition-colors hover:bg-white/5"
+            className="relative min-w-[40px] min-h-[40px] sm:p-2.5 flex items-center justify-center rounded-xl border transition-colors hover:bg-white/5"
             style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
             title="Notification Center"
+            aria-label="Open Notification Center"
           >
             <Bell className="w-4 h-4 sm:w-5 sm:h-5" />
             {unreadCount > 0 && (
@@ -173,8 +224,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           {authUser ? (
             <div className="flex items-center gap-1.5">
               <button
-                onClick={() => setCurrentTab('profile')}
-                className="flex items-center gap-2 p-1.5 pr-2.5 rounded-xl border transition-colors hover:bg-white/5"
+                onClick={() => handleNavigate('profile')}
+                className="flex items-center gap-2 p-1.5 sm:pr-2.5 rounded-xl border transition-colors hover:bg-white/5 min-h-[40px]"
                 style={{
                   backgroundColor: 'var(--bg-surface)',
                   borderColor:
@@ -206,9 +257,10 @@ export const Navbar: React.FC<NavbarProps> = ({
               </button>
               <button
                 onClick={onLogout}
-                className="p-2 rounded-xl border opacity-75 hover:opacity-100 transition-opacity"
+                className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl border opacity-75 hover:opacity-100 transition-opacity"
                 style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
                 title="Sign Out"
+                aria-label="Sign Out"
               >
                 <LogOut className="w-4 h-4" />
               </button>
@@ -216,7 +268,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           ) : (
             <button
               onClick={onOpenAuth}
-              className="px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap hover:bg-white/5 transition-colors"
+              className="min-h-[40px] px-2.5 sm:px-3 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap hover:bg-white/5 transition-colors"
               style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
             >
               <LogIn className="w-4 h-4 text-red-400" />
@@ -225,6 +277,78 @@ export const Navbar: React.FC<NavbarProps> = ({
           )}
         </div>
       </div>
+
+      {/* Mobile / Tablet Slide-down Drawer Menu */}
+      {mobileMenuOpen && (
+        <div
+          className="lg:hidden border-t px-4 py-3 space-y-1.5 max-h-[75vh] overflow-y-auto"
+          style={{
+            backgroundColor: 'var(--bg-canvas)',
+            borderColor: 'var(--border-subtle)',
+          }}
+        >
+          <div className="grid grid-cols-2 gap-2">
+            {[
+              { id: 'home', label: 'Home', icon: Home, color: 'text-neutral-300' },
+              { id: 'find_blood', label: 'Find Donors', icon: Search, color: 'text-red-400' },
+              { id: 'blood_requests', label: 'Blood Requests', icon: ListChecks, color: 'text-rose-400' },
+              { id: 'camps', label: 'Donation Camps', icon: Tent, color: 'text-amber-400' },
+              { id: 'leaderboard', label: 'Leaderboard', icon: Trophy, color: 'text-yellow-400' },
+              { id: 'community', label: 'Community', icon: Users, color: 'text-sky-400' },
+              { id: 'dashboard', label: 'Donor Portal', icon: LayoutDashboard, color: 'text-emerald-400' },
+              { id: 'profile', label: 'My Passport', icon: User, color: 'text-purple-400' },
+            ].map((item) => {
+              const Icon = item.icon;
+              const isActive = currentTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => handleNavigate(item.id)}
+                  className={`min-h-[44px] px-3 py-2.5 rounded-xl border text-left text-xs font-semibold flex items-center gap-2 transition-colors ${
+                    isActive
+                      ? 'bg-red-600/15 border-red-500/40 text-white'
+                      : 'border-white/10 text-neutral-300 hover:bg-white/5'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 shrink-0 ${item.color}`} />
+                  <span className="truncate">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="pt-1 flex flex-col gap-2">
+            {onOpenVerifyCert && (
+              <button
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenVerifyCert();
+                }}
+                className="min-h-[44px] w-full px-3.5 py-2.5 rounded-xl border border-emerald-500/30 bg-emerald-950/30 text-emerald-300 text-xs font-bold flex items-center justify-center gap-2"
+              >
+                <BadgeCheck className="w-4 h-4" />
+                <span>Verify Certificate Authenticity</span>
+              </button>
+            )}
+
+            {isStaff && (
+              <button
+                onClick={() => handleNavigate('admin')}
+                className="min-h-[44px] w-full px-3.5 py-2.5 rounded-xl border border-red-500/40 bg-red-950/40 text-red-200 text-xs font-bold flex items-center justify-center gap-2"
+              >
+                {authUser?.role === 'super_admin' ? (
+                  <Crown className="w-4 h-4 text-amber-400" />
+                ) : (
+                  <ShieldCheck className="w-4 h-4 text-red-400" />
+                )}
+                <span>
+                  {authUser?.role === 'super_admin' ? 'Open Super Admin Studio' : 'Open Admin Desk'}
+                </span>
+              </button>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 };

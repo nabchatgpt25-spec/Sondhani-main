@@ -1,0 +1,265 @@
+import React, { useMemo, useState } from 'react';
+import {
+  ShieldAlert,
+  Search,
+  MapPin,
+  Clock,
+  Droplet,
+  Phone,
+  Users,
+  Plus,
+  CheckCircle2,
+  Heart,
+} from 'lucide-react';
+import { BloodGroup, BloodRequest, RequestStatus, UrgencyLevel } from '../../types';
+import { BLOOD_GROUPS } from '../../utils/bloodUtils';
+
+interface BloodRequestsViewProps {
+  requests: BloodRequest[];
+  onSelectRequest: (request: BloodRequest) => void;
+  onPostRequest: () => void;
+}
+
+const STATUS_LABELS: Record<RequestStatus, string> = {
+  pending: 'Pending Triage',
+  verified: 'Verified',
+  active: 'Active',
+  partially_fulfilled: 'Partial Match',
+  fulfilled: 'Fulfilled',
+  rejected: 'Closed',
+  expired: 'Expired',
+};
+
+export const BloodRequestsView: React.FC<BloodRequestsViewProps> = ({
+  requests,
+  onSelectRequest,
+  onPostRequest,
+}) => {
+  const [selectedGroup, setSelectedGroup] = useState<BloodGroup | 'ALL'>('ALL');
+  const [selectedUrgency, setSelectedUrgency] = useState<UrgencyLevel | 'ALL'>('ALL');
+  const [showOpenOnly, setShowOpenOnly] = useState(true);
+  const [query, setQuery] = useState('');
+
+  const filtered = useMemo(() => {
+    return (requests || []).filter((req) => {
+      if (selectedGroup !== 'ALL' && req.bloodGroup !== selectedGroup) return false;
+      if (selectedUrgency !== 'ALL' && req.urgency !== selectedUrgency) return false;
+      if (
+        showOpenOnly &&
+        (req.status === 'fulfilled' || req.status === 'rejected' || req.status === 'expired')
+      ) {
+        return false;
+      }
+      if (query.trim()) {
+        const q = query.trim().toLowerCase();
+        const hay = `${req.bloodGroup} ${req.hospitalLocation} ${req.requesterName} ${req.additionalInfo || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [requests, selectedGroup, selectedUrgency, showOpenOnly, query]);
+
+  return (
+    <div className="py-8 sm:py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
+      {/* Header */}
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-6">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-semibold text-red-400 uppercase tracking-wider mb-1">
+            <ShieldAlert className="w-4 h-4" />
+            <span>24/7 SZMC Transfusion Dispatch Board</span>
+          </div>
+          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+            Active Blood Requests
+          </h1>
+          <p className="text-sm text-neutral-400 mt-1 max-w-2xl">
+            Browse verified emergency and scheduled blood calls at Shaheed Ziaur Rahman Medical College Hospital, Bogura, and pledge a unit directly.
+          </p>
+        </div>
+
+        <button
+          onClick={onPostRequest}
+          className="px-5 py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs sm:text-sm shadow-lg shadow-red-700/30 flex items-center gap-2 transition-all shrink-0 self-start md:self-auto"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Post Blood Request</span>
+        </button>
+      </div>
+
+      {/* Filters */}
+      <div className="rounded-2xl bg-neutral-900/80 border border-white/10 p-5 space-y-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <div className="relative md:col-span-2">
+            <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search ward, hospital location, patient details..."
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-neutral-950 border border-white/10 text-white text-sm placeholder-neutral-500 focus:outline-none focus:border-red-500"
+            />
+          </div>
+
+          <select
+            value={selectedUrgency}
+            onChange={(e) => setSelectedUrgency(e.target.value as UrgencyLevel | 'ALL')}
+            className="px-3.5 py-2.5 rounded-xl bg-neutral-950 border border-white/10 text-white text-sm focus:outline-none focus:border-red-500"
+          >
+            <option value="ALL">All Urgency Levels</option>
+            <option value="critical">Critical Only</option>
+            <option value="urgent">Urgent Only</option>
+            <option value="normal">Scheduled / Normal</option>
+          </select>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              onClick={() => setSelectedGroup('ALL')}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                selectedGroup === 'ALL'
+                  ? 'bg-red-600 text-white'
+                  : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
+              }`}
+            >
+              All Groups
+            </button>
+            {BLOOD_GROUPS.map((bg) => (
+              <button
+                key={bg}
+                onClick={() => setSelectedGroup(bg)}
+                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+                  selectedGroup === bg
+                    ? 'bg-red-600 text-white'
+                    : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
+                }`}
+              >
+                {bg}
+              </button>
+            ))}
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              checked={showOpenOnly}
+              onChange={(e) => setShowOpenOnly(e.target.checked)}
+              className="w-4 h-4 accent-red-600"
+            />
+            <span>Show Open Requests Only</span>
+          </label>
+        </div>
+      </div>
+
+      {/* Results */}
+      {filtered.length === 0 ? (
+        <div className="rounded-2xl bg-neutral-900/40 border border-white/10 p-12 text-center max-w-lg mx-auto space-y-3">
+          <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto" />
+          <h3 className="text-base font-bold text-white">No Matching Blood Requests</h3>
+          <p className="text-xs text-neutral-400">
+            There are no requests matching your current filters right now.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filtered.map((req) => {
+            const isClosed =
+              req.status === 'fulfilled' || req.status === 'rejected' || req.status === 'expired';
+            return (
+              <div
+                key={req.id}
+                className={`rounded-2xl border p-5 flex flex-col justify-between gap-4 transition-all ${
+                  req.urgency === 'critical' && !isClosed
+                    ? 'bg-gradient-to-br from-red-950/35 via-neutral-900/80 to-neutral-900 border-red-500/40'
+                    : 'bg-neutral-900/60 border-white/10 hover:border-white/25'
+                }`}
+              >
+                <div className="space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-black uppercase text-white ${
+                          req.urgency === 'critical'
+                            ? 'bg-red-600'
+                            : req.urgency === 'urgent'
+                            ? 'bg-amber-600'
+                            : 'bg-emerald-600'
+                        }`}
+                      >
+                        {req.urgency}
+                      </span>
+                      <span className="px-2 py-0.5 rounded bg-white/10 text-neutral-200 text-[10px] font-semibold uppercase">
+                        {STATUS_LABELS[req.status] || req.status}
+                      </span>
+                    </div>
+
+                    <div className="px-3 py-1 rounded-xl bg-gradient-to-br from-red-600 to-rose-700 text-white font-black text-sm shrink-0">
+                      {req.bloodGroup}
+                    </div>
+                  </div>
+
+                  <div>
+                    <h3 className="font-bold text-base text-white">
+                      {req.unitsRequired} {req.unitsRequired === 1 ? 'Unit' : 'Units'} Required
+                    </h3>
+                    <p className="text-xs text-neutral-400 mt-0.5">
+                      Attendant: <span className="text-neutral-200 font-medium">{req.requesterName}</span>
+                    </p>
+                  </div>
+
+                  <div className="space-y-1.5 text-xs text-neutral-300 border-y border-white/5 py-3">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="w-3.5 h-3.5 text-red-400 shrink-0" />
+                      <span className="truncate">{req.hospitalLocation}</span>
+                    </div>
+                    <div className="flex items-center gap-2 text-amber-300">
+                      <Clock className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {req.requiredDate} • {req.requiredTime}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-emerald-400">
+                      <Phone className="w-3.5 h-3.5 shrink-0" />
+                      <span className="font-mono">{req.contactPhone}</span>
+                    </div>
+                  </div>
+
+                  {req.additionalInfo && (
+                    <p className="text-xs text-neutral-400 line-clamp-2">{req.additionalInfo}</p>
+                  )}
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-neutral-400 flex items-center gap-1">
+                    <Users className="w-3.5 h-3.5 text-red-400" />
+                    <span>{req.responsesCount} pledged</span>
+                  </span>
+
+                  <button
+                    onClick={() => onSelectRequest(req)}
+                    className={`px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all ${
+                      req.hasPledged
+                        ? 'bg-emerald-950/70 text-emerald-300 border border-emerald-700/40'
+                        : 'bg-red-600 hover:bg-red-500 text-white'
+                    }`}
+                  >
+                    {req.hasPledged ? (
+                      <>
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>Pledged</span>
+                      </>
+                    ) : (
+                      <>
+                        <Heart className="w-3.5 h-3.5 fill-white" />
+                        <span>View & Respond</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+};

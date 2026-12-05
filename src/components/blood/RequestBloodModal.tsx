@@ -1,15 +1,36 @@
-import React, { useState } from 'react';
-import { X, ShieldAlert, Droplet, MapPin, Calendar, Clock, Phone, User, FileText, AlertTriangle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import {
+  X,
+  ShieldAlert,
+  Droplet,
+  MapPin,
+  Calendar,
+  Clock,
+  Phone,
+  User,
+  AlertTriangle,
+  AlertCircle,
+  Loader2,
+} from 'lucide-react';
 import { BloodGroup, BloodRequest, UrgencyLevel } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
+
+export type BloodRequestDraft = Omit<
+  BloodRequest,
+  'id' | 'createdAt' | 'responsesCount' | 'status' | 'verifiedBy'
+>;
 
 interface RequestBloodModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (newRequest: Omit<BloodRequest, 'id' | 'createdAt' | 'responsesCount'>) => void;
+  onSubmit: (newRequest: BloodRequestDraft) => Promise<{ ok: boolean; error?: string }>;
 }
 
-export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({ isOpen, onClose, onSubmit }) => {
+export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({
+  isOpen,
+  onClose,
+  onSubmit,
+}) => {
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>('O+');
   const [unitsRequired, setUnitsRequired] = useState<number>(1);
   const [hospitalLocation, setHospitalLocation] = useState<string>('SZMC Hospital, CCU Ward, Bogura');
@@ -19,45 +40,63 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({ isOpen, on
   const [requesterName, setRequesterName] = useState<string>('');
   const [contactPhone, setContactPhone] = useState<string>('');
   const [additionalInfo, setAdditionalInfo] = useState<string>('');
+  const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (isOpen) {
+      setError(null);
+      setSubmitting(false);
+    }
+  }, [isOpen]);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!requesterName || !contactPhone) {
-      alert('Please provide contact name and phone number so donors and Sondhani desk can reach you.');
+    setError(null);
+
+    if (!requesterName.trim() || !contactPhone.trim()) {
+      setError('Please provide requester name and contact phone number so donors and Sondhani desk can reach you.');
       return;
     }
 
-    onSubmit({
+    setSubmitting(true);
+    const result = await onSubmit({
       bloodGroup,
       unitsRequired,
-      hospitalLocation,
+      hospitalLocation: hospitalLocation.trim(),
       requiredDate,
-      requiredTime,
+      requiredTime: requiredTime.trim(),
       urgency,
-      requesterName,
-      contactPhone,
-      additionalInfo,
-      status: 'verified', // Auto-triaged in demo so it triggers matching instantly
-      verifiedBy: 'Sondhani Emergency Triage Desk',
+      requesterName: requesterName.trim(),
+      contactPhone: contactPhone.trim(),
+      additionalInfo: additionalInfo.trim() || undefined,
     });
+    setSubmitting(false);
 
+    if (!result.ok) {
+      setError(result.error || 'Unable to broadcast blood request. Please check your inputs and try again.');
+      return;
+    }
+
+    setRequesterName('');
+    setContactPhone('');
+    setAdditionalInfo('');
     onClose();
   };
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md overflow-y-auto">
       <div className="relative w-full max-w-xl my-8 rounded-3xl bg-[#0C101A] border border-white/15 p-6 sm:p-8 shadow-2xl shadow-red-950/40 animate-scale-up">
-        {/* Close button */}
         <button
           onClick={onClose}
           className="absolute top-5 right-5 p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
+          aria-label="Close request modal"
         >
           <X className="w-5 h-5" />
         </button>
 
-        {/* Title */}
         <div className="flex items-center gap-3 mb-6">
           <div className="p-3 rounded-2xl bg-gradient-to-br from-red-600 to-rose-700 text-white shadow-lg shadow-red-700/30 border border-red-400/40">
             <ShieldAlert className="w-6 h-6" />
@@ -68,8 +107,14 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({ isOpen, on
           </div>
         </div>
 
+        {error && (
+          <div className="mb-4 p-3 rounded-xl bg-red-950/50 border border-red-500/40 text-xs text-red-300 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
         <form onSubmit={handleSubmit} className="space-y-4">
-          {/* Blood Group Selection */}
           <div>
             <label className="block text-xs font-bold text-neutral-300 uppercase tracking-wider mb-2">
               Required Blood Group <span className="text-red-500">*</span>
@@ -92,7 +137,6 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({ isOpen, on
             </div>
           </div>
 
-          {/* Units and Urgency */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-neutral-300 uppercase tracking-wider mb-1.5">
@@ -143,7 +187,6 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({ isOpen, on
             </div>
           </div>
 
-          {/* Hospital Location */}
           <div>
             <label className="block text-xs font-bold text-neutral-300 uppercase tracking-wider mb-1.5">
               Hospital Location & Ward Details
@@ -161,7 +204,6 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({ isOpen, on
             </div>
           </div>
 
-          {/* Timing */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-neutral-300 uppercase tracking-wider mb-1.5">
@@ -197,7 +239,6 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({ isOpen, on
             </div>
           </div>
 
-          {/* Contact Details */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-neutral-300 uppercase tracking-wider mb-1.5">
@@ -234,7 +275,6 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({ isOpen, on
             </div>
           </div>
 
-          {/* Additional Notes */}
           <div>
             <label className="block text-xs font-bold text-neutral-300 uppercase tracking-wider mb-1.5">
               Medical Details & Patient Condition
@@ -248,16 +288,13 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({ isOpen, on
             />
           </div>
 
-          {/* Notice */}
           <div className="p-3 rounded-xl bg-red-950/30 border border-red-800/30 flex items-start gap-2.5 text-[11px] text-neutral-300">
             <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             <p>
-              Submissions are broadcast to compatible SZMC donors and routed to the 24/7 Sondhani Blood Room. 
-              Only genuine medical requirements are accepted.
+              Critical alerts notify compatible donors immediately; standard requests are triaged by the Sondhani SZMC Desk. Only genuine medical requirements are accepted.
             </p>
           </div>
 
-          {/* Submit */}
           <div className="pt-2 flex items-center justify-end gap-3">
             <button
               type="button"
@@ -268,10 +305,11 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({ isOpen, on
             </button>
             <button
               type="submit"
-              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 text-white text-xs font-bold shadow-lg shadow-red-700/30 flex items-center gap-2"
+              disabled={submitting}
+              className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 disabled:opacity-60 text-white text-xs font-bold shadow-lg shadow-red-700/30 flex items-center gap-2"
             >
-              <Droplet className="w-4 h-4 fill-white" />
-              <span>Broadcast Request</span>
+              {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Droplet className="w-4 h-4 fill-white" />}
+              <span>{submitting ? 'Submitting...' : 'Submit Request'}</span>
             </button>
           </div>
         </form>

@@ -83,6 +83,7 @@ export interface Donor {
 export interface BloodRequest {
   id: string;
   requesterName: string;
+  requesterDonorId?: string;
   contactPhone: string;
   bloodGroup: BloodGroup;
   unitsRequired: number;
@@ -95,6 +96,7 @@ export interface BloodRequest {
   verifiedBy?: string;
   createdAt: string;
   responsesCount: number;
+  hasPledged?: boolean;
 }
 
 export interface InternalNotification {
@@ -106,6 +108,23 @@ export interface InternalNotification {
   timestamp: string;
   isRead: boolean;
   actionUrl?: string;
+  entityId?: string;
+}
+
+export interface StatsSummary {
+  totalDonors: number;
+  availableDonors: number;
+  totalVerifiedDonations: number;
+  totalRequests: number;
+  fulfilledRequests: number;
+  openRequests: number;
+  fulfillmentRate: number;
+  bloodGroupDistribution: Array<{
+    group: BloodGroup;
+    count: number;
+    pct: number;
+    availableCount: number;
+  }>;
 }
 
 export interface Notice {

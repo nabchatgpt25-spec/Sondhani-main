@@ -172,11 +172,13 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
   // Data Explorer state
   const [selectedTable, setSelectedTable] = useState<CrudTableName>('donors');
   const [tableSearch, setTableSearch] = useState('');
+  const [tablePage, setTablePage] = useState(1);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [editingRow, setEditingRow] = useState<{ id: string; fields: Record<string, any> } | null>(null);
 
   // Roles & Access state
   const [userSearch, setUserSearch] = useState('');
+  const [userPage, setUserPage] = useState(1);
 
   // Appearance Studio state
   const [draftSettings, setDraftSettings] = useState<SiteSettings>(siteSettings || DEFAULT_SITE_SETTINGS);
@@ -193,6 +195,9 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
   const [trackingTab, setTrackingTab] = useState<'activity' | 'audit'>('activity');
   const [logSearch, setLogSearch] = useState('');
   const [eventFilter, setEventFilter] = useState('all');
+  const [logPage, setLogPage] = useState(1);
+
+  const PAGE_SIZE = 25;
 
   useEffect(() => {
     setDraftSettings(siteSettings || DEFAULT_SITE_SETTINGS);
@@ -237,6 +242,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
             donationCount: row.donationCount,
             availabilityStatus: row.availabilityStatus,
             phoneNumber: row.phoneNumber,
+            isVerifiedDonor: Boolean(row.isVerifiedDonor),
           },
         });
       } else if (selectedTable === 'blood_requests') {
@@ -283,6 +289,26 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
             achievementName: row.achievementName,
           },
         });
+      } else if (selectedTable === 'donation_records') {
+        setEditingRow({
+          id: row.id,
+          fields: {
+            location: row.location,
+            date: row.date,
+            bloodGroup: row.bloodGroup,
+            status: row.status,
+            verificationNotes: row.verificationNotes || '',
+          },
+        });
+      } else if (selectedTable === 'notifications') {
+        setEditingRow({
+          id: row.id,
+          fields: {
+            title: row.title,
+            message: row.message,
+            isRead: Boolean(row.isRead),
+          },
+        });
       }
     };
 
@@ -304,11 +330,17 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
     const editableTables = new Set<CrudTableName>([
       'donors',
       'blood_requests',
+      'donation_records',
       'notices',
       'donation_camps',
       'community_posts',
       'certificates',
+      'notifications',
     ]);
+
+    const totalTablePages = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    const safeTablePage = Math.min(tablePage, totalTablePages);
+    const pagedRows = rows.slice((safeTablePage - 1) * PAGE_SIZE, safeTablePage * PAGE_SIZE);
 
     return (
       <div className="space-y-4">
@@ -327,7 +359,10 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
             <input
               type="text"
               value={tableSearch}
-              onChange={(e) => setTableSearch(e.target.value)}
+              onChange={(e) => {
+                setTableSearch(e.target.value);
+                setTablePage(1);
+              }}
               placeholder="Filter records..."
               className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
               style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
@@ -342,6 +377,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
               onClick={() => {
                 setSelectedTable(tbl);
                 setConfirmDeleteId(null);
+                setTablePage(1);
               }}
               className={`px-3 py-1.5 rounded-lg text-xs font-semibold tabular-nums transition-colors ${
                 selectedTable === tbl
@@ -367,10 +403,10 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
             borderRadius: 'var(--radius-card)',
           }}
         >
-          {rows.length === 0 ? (
+          {pagedRows.length === 0 ? (
             <div className="p-8 text-center text-xs opacity-65">No matching records in {selectedTable}.</div>
           ) : (
-            rows.map((row) => {
+            pagedRows.map((row) => {
               const isSelfDonor = selectedTable === 'donors' && row.id === currentDonorId;
               return (
                 <div
@@ -436,6 +472,34 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
             })
           )}
         </div>
+
+        {totalTablePages > 1 && (
+          <div className="flex items-center justify-between text-xs opacity-80">
+            <span>
+              Page {safeTablePage} of {totalTablePages} ({rows.length} records)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safeTablePage <= 1}
+                onClick={() => setTablePage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1 rounded-lg border disabled:opacity-40"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={safeTablePage >= totalTablePages}
+                onClick={() => setTablePage((p) => Math.min(totalTablePages, p + 1))}
+                className="px-3 py-1 rounded-lg border disabled:opacity-40"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Edit Modal */}
         {editingRow && (
@@ -531,6 +595,9 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
     const filteredUsers = donors.filter((d) =>
       `${d.fullName} ${d.email} ${d.role} ${d.batch}`.toLowerCase().includes(userSearch.trim().toLowerCase())
     );
+    const totalUserPages = Math.max(1, Math.ceil(filteredUsers.length / PAGE_SIZE));
+    const safeUserPage = Math.min(userPage, totalUserPages);
+    const pagedUsers = filteredUsers.slice((safeUserPage - 1) * PAGE_SIZE, safeUserPage * PAGE_SIZE);
 
     return (
       <div className="space-y-4">
@@ -549,7 +616,10 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
             <input
               type="text"
               value={userSearch}
-              onChange={(e) => setUserSearch(e.target.value)}
+              onChange={(e) => {
+                setUserSearch(e.target.value);
+                setUserPage(1);
+              }}
               placeholder="Search name, email, role..."
               className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs"
               style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
@@ -576,7 +646,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-              {filteredUsers.map((user) => {
+              {pagedUsers.map((user) => {
                 const isSelf = user.id === currentDonorId;
                 return (
                   <tr key={user.id} style={{ borderColor: 'var(--border-subtle)' }}>
@@ -641,6 +711,34 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
             </tbody>
           </table>
         </div>
+
+        {totalUserPages > 1 && (
+          <div className="flex items-center justify-between text-xs opacity-80">
+            <span>
+              Page {safeUserPage} of {totalUserPages} ({filteredUsers.length} users)
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={safeUserPage <= 1}
+                onClick={() => setUserPage((p) => Math.max(1, p - 1))}
+                className="px-3 py-1 rounded-lg border disabled:opacity-40"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                Prev
+              </button>
+              <button
+                type="button"
+                disabled={safeUserPage >= totalUserPages}
+                onClick={() => setUserPage((p) => Math.min(totalUserPages, p + 1))}
+                className="px-3 py-1 rounded-lg border disabled:opacity-40"
+                style={{ borderColor: 'var(--border-subtle)' }}
+              >
+                Next
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     );
   }
@@ -1191,6 +1289,14 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const totalLogPages = Math.max(
+    1,
+    Math.ceil((trackingTab === 'activity' ? filteredActivity.length : filteredAudit.length) / PAGE_SIZE)
+  );
+  const safeLogPage = Math.min(logPage, totalLogPages);
+  const pagedActivity = filteredActivity.slice((safeLogPage - 1) * PAGE_SIZE, safeLogPage * PAGE_SIZE);
+  const pagedAudit = filteredAudit.slice((safeLogPage - 1) * PAGE_SIZE, safeLogPage * PAGE_SIZE);
+
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -1216,10 +1322,13 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-1 p-1 rounded-lg border self-start" style={{ borderColor: 'var(--border-subtle)' }}>
+        <div className="flex flex-wrap items-center gap-1 p-1 rounded-lg border self-start" style={{ borderColor: 'var(--border-subtle)' }}>
           <button
             type="button"
-            onClick={() => setTrackingTab('activity')}
+            onClick={() => {
+              setTrackingTab('activity');
+              setLogPage(1);
+            }}
             className={`px-3 py-1.5 rounded text-xs font-semibold tabular-nums ${
               trackingTab === 'activity' ? 'theme-accent-bg text-white' : 'opacity-70'
             }`}
@@ -1228,7 +1337,10 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => setTrackingTab('audit')}
+            onClick={() => {
+              setTrackingTab('audit');
+              setLogPage(1);
+            }}
             className={`px-3 py-1.5 rounded text-xs font-semibold tabular-nums ${
               trackingTab === 'audit' ? 'theme-accent-bg text-white' : 'opacity-70'
             }`}
@@ -1237,12 +1349,15 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
           {trackingTab === 'activity' && (
             <select
               value={eventFilter}
-              onChange={(e) => setEventFilter(e.target.value)}
-              className="px-2.5 py-2 rounded-lg border text-xs"
+              onChange={(e) => {
+                setEventFilter(e.target.value);
+                setLogPage(1);
+              }}
+              className="px-2.5 py-2 rounded-lg border text-xs flex-1 sm:flex-none"
               style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
             >
               <option value="all">All Events</option>
@@ -1259,9 +1374,12 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
           <input
             type="text"
             value={logSearch}
-            onChange={(e) => setLogSearch(e.target.value)}
+            onChange={(e) => {
+              setLogSearch(e.target.value);
+              setLogPage(1);
+            }}
             placeholder="Filter logs..."
-            className="px-3 py-2 rounded-lg border text-xs w-48"
+            className="px-3 py-2 rounded-lg border text-xs flex-1 sm:w-48"
             style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
           />
         </div>
@@ -1287,14 +1405,14 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-              {filteredActivity.length === 0 ? (
+              {pagedActivity.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center opacity-65">
                     No user activity events recorded yet. Sign in or perform donor actions to populate live tracking.
                   </td>
                 </tr>
               ) : (
-                filteredActivity.map((log) => (
+                pagedActivity.map((log) => (
                   <tr key={log.id} style={{ borderColor: 'var(--border-subtle)' }}>
                     <td className="py-3 px-4 font-mono text-[11px] tabular-nums whitespace-nowrap opacity-75">
                       {new Date(log.createdAt).toLocaleString()}
@@ -1327,14 +1445,14 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--border-subtle)' }}>
-              {filteredAudit.length === 0 ? (
+              {pagedAudit.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-8 text-center opacity-65">
                     No admin audit actions recorded yet.
                   </td>
                 </tr>
               ) : (
-                filteredAudit.map((log) => (
+                pagedAudit.map((log) => (
                   <tr key={log.id} style={{ borderColor: 'var(--border-subtle)' }}>
                     <td className="py-3 px-4 font-mono text-[11px] tabular-nums whitespace-nowrap opacity-75">
                       {new Date(log.createdAt).toLocaleString()}
@@ -1357,6 +1475,34 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
           </table>
         )}
       </div>
+
+      {totalLogPages > 1 && (
+        <div className="flex items-center justify-between text-xs opacity-80">
+          <span>
+            Page {safeLogPage} of {totalLogPages}
+          </span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={safeLogPage <= 1}
+              onClick={() => setLogPage((p) => Math.max(1, p - 1))}
+              className="px-3 py-1 rounded-lg border disabled:opacity-40"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              Prev
+            </button>
+            <button
+              type="button"
+              disabled={safeLogPage >= totalLogPages}
+              onClick={() => setLogPage((p) => Math.min(totalLogPages, p + 1))}
+              className="px-3 py-1 rounded-lg border disabled:opacity-40"
+              style={{ borderColor: 'var(--border-subtle)' }}
+            >
+              Next
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="p-3 rounded-xl border text-[11px] opacity-75 flex items-center gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
         <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />

@@ -273,12 +273,19 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
                         />
                       </div>
                       <div>
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-1.5 flex-wrap">
                           <h3 className="font-bold text-sm text-white group-hover:text-red-400 transition-colors">
                             {donor.fullName}
                           </h3>
-                          {donor.isVerifiedDonor && (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" title="Verified SZMC Donor" />
+                          {donor.isVerifiedDonor ? (
+                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" title="Verified by SZMC Admin" />
+                          ) : (
+                            <span
+                              className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[9px] font-bold uppercase"
+                              title="Awaiting Admin or Super Admin verification"
+                            >
+                              Unverified
+                            </span>
                           )}
                         </div>
                         <p className="text-xs text-neutral-400 mt-0.5">{donor.batch}</p>
