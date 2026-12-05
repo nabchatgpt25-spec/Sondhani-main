@@ -1,0 +1,342 @@
+import React, { useState } from 'react';
+import { 
+  Heart, 
+  MessageSquare, 
+  Share2, 
+  Send, 
+  Award, 
+  Droplet, 
+  PlusCircle, 
+  CheckCircle2, 
+  Image as ImageIcon,
+  Sparkles,
+  X
+} from 'lucide-react';
+import { CommunityPost, Donor } from '../../types';
+
+interface CommunityViewProps {
+  posts: CommunityPost[];
+  currentDonor: Donor;
+  onLikePost: (postId: string) => void;
+  onAddComment: (postId: string, text: string) => void;
+  onCreatePost: (post: Omit<CommunityPost, 'id' | 'likesCount' | 'comments' | 'timestamp'>) => void;
+  onNotify?: (message: string) => void;
+}
+
+export const CommunityView: React.FC<CommunityViewProps> = ({
+  posts,
+  currentDonor,
+  onLikePost,
+  onAddComment,
+  onCreatePost,
+  onNotify,
+}) => {
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [postType, setPostType] = useState<'story' | 'achievement' | 'certificate' | 'general'>('story');
+  const [content, setContent] = useState('');
+  const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
+  const [activeCommentsPostId, setActiveCommentsPostId] = useState<string | null>(null);
+
+  const handleOpenDonationDraft = () => {
+    setPostType('story');
+    setContent(`My ${currentDonor.donationCount}th blood donation has been completed with Sondhani SZMC! Every drop creates a story. Honored to support our patients in Bogura.`);
+    setShowCreateModal(true);
+  };
+
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!content.trim()) return;
+
+    onCreatePost({
+      authorId: currentDonor.id,
+      authorName: currentDonor.fullName,
+      authorBatch: currentDonor.batch,
+      authorBloodGroup: currentDonor.bloodGroup,
+      authorAvatar: currentDonor.avatarUrl,
+      postType,
+      content,
+      donationNumber: postType === 'story' ? currentDonor.donationCount : undefined,
+      achievementTitle: postType === 'achievement' ? 'GOLD DONOR' : undefined,
+    });
+
+    setContent('');
+    setShowCreateModal(false);
+  };
+
+  const handleCommentSubmit = (postId: string) => {
+    const text = commentInputs[postId];
+    if (!text || !text.trim()) return;
+    onAddComment(postId, text);
+    setCommentInputs({ ...commentInputs, [postId]: '' });
+  };
+
+  return (
+    <div className="py-8 sm:py-12 max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-semibold text-red-400 uppercase tracking-wider mb-1">
+            <Sparkles className="w-4 h-4" />
+            <span>SZMC Donor Stories & Voices</span>
+          </div>
+          <h1 className="text-3xl font-black text-white">Sondhani Community</h1>
+          <p className="text-xs text-neutral-400 mt-1">
+            Real stories, achievement announcements, and donor reflections from Shaheed Ziaur Rahman Medical College.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleOpenDonationDraft}
+            className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-lg shadow-red-700/30 flex items-center gap-1.5 transition-all"
+          >
+            <Droplet className="w-3.5 h-3.5 fill-white" />
+            <span>Share Donation Story</span>
+          </button>
+          <button
+            onClick={() => {
+              setPostType('general');
+              setContent('');
+              setShowCreateModal(true);
+            }}
+            className="p-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white border border-white/10"
+            title="Create Post"
+          >
+            <PlusCircle className="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      {/* Posts List */}
+      <div className="space-y-5">
+        {posts.map((post) => (
+          <div
+            key={post.id}
+            className="rounded-3xl bg-neutral-900/60 border border-white/10 p-5 sm:p-6 backdrop-blur-md shadow-xl"
+          >
+            {/* Author bar */}
+            <div className="flex items-start justify-between gap-3 mb-4">
+              <div className="flex items-center gap-3">
+                <img
+                  src={post.authorAvatar}
+                  alt={post.authorName}
+                  className="w-11 h-11 rounded-xl object-cover ring-1 ring-white/20"
+                />
+                <div>
+                  <div className="flex items-center gap-1.5">
+                    <h3 className="font-bold text-sm text-white">{post.authorName}</h3>
+                    <span className="px-2 py-0.5 rounded-full bg-red-950/80 border border-red-800/40 text-red-400 font-bold text-[10px]">
+                      {post.authorBloodGroup}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 text-xs text-neutral-400 mt-0.5">
+                    <span>{post.authorBatch}</span>
+                    <span>•</span>
+                    <span>{post.timestamp}</span>
+                  </div>
+                </div>
+              </div>
+
+              {post.postType === 'achievement' && (
+                <div className="px-2.5 py-1 rounded-xl bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold flex items-center gap-1">
+                  <Award className="w-3.5 h-3.5" />
+                  <span>{post.achievementTitle || 'MILESTONE'}</span>
+                </div>
+              )}
+            </div>
+
+            {/* Post Content */}
+            <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed whitespace-pre-line mb-4">
+              {post.content}
+            </p>
+
+            {/* Post Graphic / Donation Badge Card */}
+            {post.donationNumber && (
+              <div className="mb-4 p-4 rounded-2xl bg-gradient-to-r from-red-950/50 via-neutral-950 to-neutral-900 border border-red-500/30 flex items-center justify-between gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="w-12 h-12 rounded-xl bg-red-600 text-white flex items-center justify-center font-black text-base shadow-lg shadow-red-700/40">
+                    #{post.donationNumber}
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-xs sm:text-sm text-white">
+                      Verified Blood Donation Completed
+                    </h4>
+                    <p className="text-[11px] text-neutral-400">
+                      Sondhani SZMC Transfusion Medicine Registry
+                    </p>
+                  </div>
+                </div>
+                <Droplet className="w-8 h-8 text-red-500/40 fill-red-500/20" />
+              </div>
+            )}
+
+            {/* Interactions Bar */}
+            <div className="pt-4 border-t border-white/5 flex items-center justify-between text-xs text-neutral-400">
+              <div className="flex items-center gap-4">
+                <button
+                  onClick={() => onLikePost(post.id)}
+                  className={`flex items-center gap-1.5 transition-colors ${
+                    post.hasLiked ? 'text-red-500 font-bold' : 'hover:text-white'
+                  }`}
+                >
+                  <Heart className={`w-4 h-4 ${post.hasLiked ? 'fill-red-500' : ''}`} />
+                  <span>{post.likesCount} Likes</span>
+                </button>
+
+                <button
+                  onClick={() =>
+                    setActiveCommentsPostId(
+                      activeCommentsPostId === post.id ? null : post.id
+                    )
+                  }
+                  className="flex items-center gap-1.5 hover:text-white transition-colors"
+                >
+                  <MessageSquare className="w-4 h-4" />
+                  <span>{post.comments.length} Comments</span>
+                </button>
+              </div>
+
+              <button
+                onClick={() => {
+                  navigator.clipboard?.writeText(window.location.href);
+                  onNotify?.('Post link copied to clipboard.');
+                }}
+                className="hover:text-white transition-colors flex items-center gap-1"
+              >
+                <Share2 className="w-3.5 h-3.5" />
+                <span>Share</span>
+              </button>
+            </div>
+
+            {/* Comments Section */}
+            {(activeCommentsPostId === post.id || post.comments.length > 0) && (
+              <div className="mt-4 pt-4 border-t border-white/5 space-y-3">
+                {post.comments.map((comment) => (
+                  <div key={comment.id} className="flex items-start gap-2.5 text-xs">
+                    <img
+                      src={comment.authorAvatar}
+                      alt={comment.authorName}
+                      className="w-7 h-7 rounded-lg object-cover ring-1 ring-white/10 shrink-0 mt-0.5"
+                    />
+                    <div className="p-2.5 rounded-xl bg-neutral-950/80 border border-white/5 flex-1">
+                      <div className="flex items-center justify-between gap-2 mb-0.5">
+                        <span className="font-bold text-white text-[11px]">{comment.authorName}</span>
+                        <span className="text-[9px] text-neutral-500">{comment.timestamp}</span>
+                      </div>
+                      <p className="text-neutral-300 text-xs">{comment.content}</p>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Add comment input */}
+                <div className="flex items-center gap-2 pt-2">
+                  <input
+                    type="text"
+                    value={commentInputs[post.id] || ''}
+                    onChange={(e) =>
+                      setCommentInputs({ ...commentInputs, [post.id]: e.target.value })
+                    }
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleCommentSubmit(post.id);
+                    }}
+                    placeholder="Write an encouraging comment..."
+                    className="flex-1 px-3 py-2 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs focus:outline-none focus:border-red-500"
+                  />
+                  <button
+                    onClick={() => handleCommentSubmit(post.id)}
+                    className="p-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs transition-colors"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      {/* Create Post Modal */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="relative w-full max-w-lg rounded-3xl bg-[#0E121B] border border-white/15 p-6 sm:p-8 shadow-2xl space-y-4">
+            <button
+              onClick={() => setShowCreateModal(false)}
+              className="absolute top-5 right-5 p-2 rounded-xl text-neutral-400 hover:text-white"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="text-xl font-bold text-white">Share With Sondhani Community</h3>
+
+            {/* Post Type selector */}
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setPostType('story')}
+                className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                  postType === 'story'
+                    ? 'bg-red-600 text-white'
+                    : 'bg-neutral-900 text-neutral-400 border border-white/10'
+                }`}
+              >
+                Donation Story
+              </button>
+              <button
+                type="button"
+                onClick={() => setPostType('achievement')}
+                className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                  postType === 'achievement'
+                    ? 'bg-amber-600 text-white'
+                    : 'bg-neutral-900 text-neutral-400 border border-white/10'
+                }`}
+              >
+                Achievement
+              </button>
+              <button
+                type="button"
+                onClick={() => setPostType('general')}
+                className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                  postType === 'general'
+                    ? 'bg-purple-600 text-white'
+                    : 'bg-neutral-900 text-neutral-400 border border-white/10'
+                }`}
+              >
+                General Post
+              </button>
+            </div>
+
+            <textarea
+              rows={4}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="What would you like to share with SZMC doctors and fellow donors?"
+              className="w-full p-3.5 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs focus:outline-none focus:border-red-500"
+            />
+
+            <div className="flex items-center justify-between pt-2">
+              <div className="flex items-center gap-2 text-neutral-400 text-xs">
+                <ImageIcon className="w-4 h-4" />
+                <span>Publishing as {currentDonor.fullName}</span>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setShowCreateModal(false)}
+                  className="px-4 py-2 rounded-xl bg-neutral-800 text-white text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleFormSubmit}
+                  className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-md shadow-red-700/30"
+                >
+                  Publish Post
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};

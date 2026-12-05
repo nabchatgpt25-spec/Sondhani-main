@@ -1,0 +1,6 @@
+{
+  "name": "Sondhani SZMC",
+  "description": "Exclusive blood donor network and emergency request platform for Sondhani, Shaheed Ziaur Rahman Medical College (SZMC), Bogura.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

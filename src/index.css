@@ -1,0 +1,107 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #07090E;
+  --bg-surface: #0E121B;
+  --text-primary: #F8FAFC;
+  --text-muted: #94A3B8;
+  --accent-primary: #DC2626;
+  --accent-secondary: #E11D48;
+  --border-subtle: #1E293B;
+  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --font-scale: 1;
+  --radius-card: 16px;
+}
+
+html {
+  font-size: calc(16px * var(--font-scale));
+}
+
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+h1, h2, h3, .font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono, code, pre {
+  font-family: var(--font-mono);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.theme-canvas {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+.theme-surface {
+  background-color: var(--bg-surface);
+  border-color: var(--border-subtle);
+  border-radius: var(--radius-card);
+}
+
+.theme-accent-bg {
+  background-color: var(--accent-primary);
+}
+
+.theme-accent-gradient {
+  background-image: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
+}
+
+/* Semantic light-mode surface adaptation when Super Admin toggles light mode */
+html[data-theme="light"] .site-shell {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+html[data-theme="light"] .site-shell .bg-neutral-900\/60,
+html[data-theme="light"] .site-shell .bg-neutral-900\/80,
+html[data-theme="light"] .site-shell .bg-neutral-900\/90,
+html[data-theme="light"] .site-shell .bg-neutral-900\/40,
+html[data-theme="light"] .site-shell .bg-neutral-900,
+html[data-theme="light"] .site-shell .bg-neutral-950\/60,
+html[data-theme="light"] .site-shell .bg-neutral-950\/80,
+html[data-theme="light"] .site-shell .bg-neutral-950,
+html[data-theme="light"] .site-shell .bg-\[\#07090E\],
+html[data-theme="light"] .site-shell .bg-\[\#080B11\]\/90,
+html[data-theme="light"] .site-shell .bg-\[\#06080D\],
+html[data-theme="light"] .site-shell .bg-\[\#0E121B\],
+html[data-theme="light"] .site-shell .bg-\[\#0F1420\] {
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+html[data-theme="light"] .site-shell .text-white {
+  color: var(--text-primary);
+}
+
+html[data-theme="light"] .site-shell .text-neutral-300,
+html[data-theme="light"] .site-shell .text-neutral-400,
+html[data-theme="light"] .site-shell .text-neutral-200 {
+  color: var(--text-muted);
+}
+
+html[data-theme="light"] .site-shell .border-white\/10,
+html[data-theme="light"] .site-shell .border-white\/15,
+html[data-theme="light"] .site-shell .border-white\/5 {
+  border-color: var(--border-subtle);
+}
+
+/* Keep solid accent buttons crisp white in both light and dark modes */
+html[data-theme="light"] .site-shell .bg-red-600,
+html[data-theme="light"] .site-shell .bg-emerald-600,
+html[data-theme="light"] .site-shell .theme-accent-gradient,
+html[data-theme="light"] .site-shell .theme-accent-bg {
+  color: #ffffff;
+}
