@@ -730,6 +730,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         </div>
                       )}
 
+                      {don.proofUrl && (
+                        <div>
+                          <a
+                            href={don.proofUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-400 hover:text-sky-300 underline"
+                          >
+                            View Attached Blood Bank Proof Slip
+                          </a>
+                        </div>
+                      )}
+
                       <div className="flex flex-col sm:flex-row gap-2 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
                         <input
                           type="text"

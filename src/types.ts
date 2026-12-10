@@ -50,6 +50,7 @@ export interface DonationRecord {
   verifiedBy?: string;
   verifiedDate?: string;
   verificationNotes?: string;
+  proofUrl?: string;
 }
 
 export interface Donor {

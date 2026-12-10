@@ -101,6 +101,8 @@ const DEFAULT_AVATAR_URL =
 
 let cachedSupabaseAdmin: SupabaseClient | null = null;
 let cachedSupabaseAdminKey = '';
+let cachedSupabaseAuth: SupabaseClient | null = null;
+let cachedSupabaseAuthKey = '';
 let normalizedTableWarningLogged = false;
 let rlsWarningLogged = false;
 
@@ -121,19 +123,24 @@ function isLikelyAnonSupabaseKey(key: string): boolean {
   }
 }
 
-function getSupabaseAdmin(): SupabaseClient | null {
-  const url = process.env.SUPABASE_URL?.trim();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !serviceRoleKey) return null;
-
+function normalizeSupabaseUrl(raw?: string): string | null {
+  const trimmed = raw?.trim().replace(/\/+$/, '');
+  if (!trimmed) return null;
   try {
-    const parsed = new URL(url);
+    const parsed = new URL(trimmed);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return trimmed;
   } catch {
     return null;
   }
+}
 
-  const key = `${url}::${serviceRoleKey.slice(0, 8)}`;
+function getSupabaseAdmin(): SupabaseClient | null {
+  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !serviceRoleKey) return null;
+
+  const key = `${url}::${serviceRoleKey.slice(0, 12)}`;
   if (!cachedSupabaseAdmin || cachedSupabaseAdminKey !== key) {
     cachedSupabaseAdmin = createClient(url, serviceRoleKey, {
       auth: { persistSession: false, autoRefreshToken: false },
@@ -143,19 +150,51 @@ function getSupabaseAdmin(): SupabaseClient | null {
   return cachedSupabaseAdmin;
 }
 
-function getSupabaseAuthClient(): SupabaseClient | null {
-  const url = process.env.SUPABASE_URL?.trim();
-  const key = process.env.SUPABASE_ANON_KEY?.trim() || process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !key) return null;
+let cachedDbReadyState: { ok: boolean; checkedAt: number } | null = null;
+
+async function getOperationalSupabase(): Promise<SupabaseClient | null> {
+  const client = getSupabaseAdmin();
+  if (!client) return null;
+  const now = Date.now();
+  if (cachedDbReadyState && now - cachedDbReadyState.checkedAt < 15_000) {
+    return cachedDbReadyState.ok ? client : null;
+  }
   try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
-  } catch {
+    const [donorRes, reqRes] = await Promise.all([
+      client.from('donors').select('id').limit(1),
+      client.from('blood_requests').select('id').limit(1),
+    ]);
+    const err = donorRes.error || reqRes.error;
+    if (err) {
+      logSchemaWarningOnce(donorRes.error ? 'donors.probe' : 'blood_requests.probe', err);
+      cachedDbReadyState = { ok: false, checkedAt: now };
+      return null;
+    }
+    cachedDbReadyState = { ok: true, checkedAt: now };
+    return client;
+  } catch (err) {
+    logSchemaWarningOnce('donors.probe', err);
+    cachedDbReadyState = { ok: false, checkedAt: now };
     return null;
   }
-  return createClient(url, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+}
+
+function getSupabaseAuthClient(): SupabaseClient | null {
+  const url = normalizeSupabaseUrl(process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL);
+  const key =
+    process.env.SUPABASE_ANON_KEY?.trim() ||
+    process.env.VITE_SUPABASE_ANON_KEY?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !key) return null;
+
+  const cacheKey = `${url}::${key.slice(0, 12)}`;
+  if (!cachedSupabaseAuth || cachedSupabaseAuthKey !== cacheKey) {
+    cachedSupabaseAuth = createClient(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+    cachedSupabaseAuthKey = cacheKey;
+  }
+  return cachedSupabaseAuth;
 }
 
 function isMissingRelationError(err: any): boolean {
@@ -214,6 +253,7 @@ const memoryStore: {
     reason: string;
     createdAt: string;
   }>;
+  uploadedFiles: Map<string, { buffer: Buffer; mimeType: string; ownerDonorId: string; isPrivate: boolean }>;
   revokedTokenHashes: Set<string>;
 } = {
   donors: structuredClone(INITIAL_DONORS),
@@ -234,6 +274,7 @@ const memoryStore: {
   requestPledges: new Map(),
   notificationReads: new Map(),
   contactRequests: [],
+  uploadedFiles: new Map(),
   revokedTokenHashes: new Set(),
 };
 
@@ -373,10 +414,47 @@ function cleanString(value: unknown, maxLength = 300): string {
   return value.trim().slice(0, maxLength);
 }
 
+function isValidIsoCalendarDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [y, m, d] = value.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
+
+function addDaysIso(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return dt.toISOString().slice(0, 10);
+}
+
+function normalizeHostHeader(raw: string): string {
+  return raw.split(',')[0].trim().toLowerCase();
+}
+
+function urlMatchesRequestHost(urlString: string, requestHost: string): boolean {
+  if (!urlString || !requestHost) return false;
+  try {
+    const parsed = new URL(urlString);
+    const urlHost = parsed.host.toLowerCase();
+    if (urlHost === requestHost) return true;
+    const stripDefaultPort = (h: string, proto: string) =>
+      proto === 'https:' ? h.replace(/:443$/, '') : proto === 'http:' ? h.replace(/:80$/, '') : h;
+    return (
+      stripDefaultPort(parsed.host.toLowerCase(), parsed.protocol) ===
+      stripDefaultPort(requestHost, parsed.protocol)
+    );
+  } catch {
+    return false;
+  }
+}
+
 function sanitizeImageUrl(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const trimmed = value.trim();
   if (!trimmed) return undefined;
+  if (trimmed.startsWith('/api/uploads/preview/') || trimmed.startsWith('/api/uploads/proof?path=')) {
+    return trimmed.slice(0, 500);
+  }
   try {
     const parsed = new URL(trimmed);
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
@@ -554,11 +632,12 @@ function mapDonationRow(row: Record<string, any>): DonationRecord {
     verifiedBy: row.verified_by ?? undefined,
     verifiedDate: row.verified_date ?? undefined,
     verificationNotes: row.verification_notes ?? undefined,
+    proofUrl: row.proof_url ?? undefined,
   };
 }
 
-function toDonationRow(record: DonationRecord) {
-  return {
+function toDonationRow(record: DonationRecord, includeProofUrl = true) {
+  const row: Record<string, any> = {
     id: record.id,
     donor_id: record.donorId,
     donation_number: record.donationNumber,
@@ -570,6 +649,10 @@ function toDonationRow(record: DonationRecord) {
     verified_date: record.verifiedDate ?? null,
     verification_notes: record.verificationNotes ?? null,
   };
+  if (includeProofUrl && record.proofUrl !== undefined) {
+    row.proof_url = record.proofUrl ?? null;
+  }
+  return row;
 }
 
 function mapCertificateRow(row: Record<string, any>): Certificate {
@@ -879,6 +962,18 @@ async function insertRequestResilient(supabase: SupabaseClient | null, reqItem: 
   return legacyRes;
 }
 
+async function insertDonationResilient(supabase: SupabaseClient | null, record: DonationRecord) {
+  if (!supabase) {
+    memoryStore.donationRecords = [record, ...memoryStore.donationRecords];
+    return { error: null };
+  }
+  const res = await supabase.from('donation_records').insert(toDonationRow(record, true));
+  if (!res.error) return res;
+  const legacyRes = await supabase.from('donation_records').insert(toDonationRow(record, false));
+  if (legacyRes.error) logSchemaWarningOnce('donation_records', legacyRes.error);
+  return legacyRes;
+}
+
 async function notifyCompatibleDonorsForRequest(
   supabase: SupabaseClient | null,
   requestRecord: BloodRequest
@@ -1018,7 +1113,7 @@ async function seedInitialDataIfEmpty(supabase: SupabaseClient): Promise<boolean
     };
 
     await seedTable('blood_requests', INITIAL_REQUESTS.map((r) => toRequestRow(r, false)));
-    await seedTable('donation_records', INITIAL_DONATION_RECORDS.map(toDonationRow));
+    await seedTable('donation_records', INITIAL_DONATION_RECORDS.map((r) => toDonationRow(r, false)));
     await seedTable('certificates', INITIAL_CERTIFICATES.map(toCertificateRow));
     await seedTable('community_posts', INITIAL_POSTS.map(toPostRow));
     await seedTable('donation_camps', INITIAL_CAMPS.map(toCampRow));
@@ -1096,17 +1191,25 @@ async function findDonorByAuthOrEmail(
   return memMatch ? applyDonorOverlay(memMatch) : null;
 }
 
-async function resolveSession(req: AuthedRequest): Promise<{ authUser: AuthUser; donor: Donor; token: string } | null> {
+async function resolveSessionRaw(
+  req: AuthedRequest
+): Promise<{ authUser: AuthUser; donor: Donor; token: string } | null> {
   const token = extractToken(req);
   if (!token) return null;
   if (memoryStore.revokedTokenHashes.has(hashToken(token))) return null;
 
-  const supabase = getSupabaseAdmin();
+  const supabase = await getOperationalSupabase();
+  const superAdminEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
+
   if (supabase) {
     const localVerified = verifyLocalToken(token);
     if (localVerified) {
-      const rawDonor = await findDonorByAuthOrEmail(supabase, localVerified.sub, localVerified.email.toLowerCase());
+      let rawDonor = await findDonorByAuthOrEmail(supabase, localVerified.sub, localVerified.email.toLowerCase());
       if (rawDonor) {
+        if (superAdminEmail && rawDonor.email.toLowerCase() === superAdminEmail && rawDonor.role !== 'super_admin') {
+          rawDonor = { ...rawDonor, role: 'super_admin' };
+          await upsertDonorResilient(supabase, rawDonor);
+        }
         return {
           token,
           authUser: {
@@ -1129,7 +1232,6 @@ async function resolveSession(req: AuthedRequest): Promise<{ authUser: AuthUser;
     let donor = await findDonorByAuthOrEmail(supabase, data.user.id, email);
     if (!donor) return null;
 
-    const superAdminEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
     if (superAdminEmail && email === superAdminEmail && donor.role !== 'super_admin') {
       donor = { ...donor, role: 'super_admin', authUserId: data.user.id };
       await upsertDonorResilient(supabase, donor);
@@ -1148,10 +1250,15 @@ async function resolveSession(req: AuthedRequest): Promise<{ authUser: AuthUser;
 
   const verified = verifyLocalToken(token);
   if (!verified) return null;
-  const donor = memoryStore.donors.find(
+  const donorIdx = memoryStore.donors.findIndex(
     (d) => d.email.toLowerCase() === verified.email.toLowerCase() || d.authUserId === verified.sub
   );
-  if (!donor) return null;
+  if (donorIdx === -1) return null;
+  let donor = memoryStore.donors[donorIdx];
+  if (superAdminEmail && donor.email.toLowerCase() === superAdminEmail && donor.role !== 'super_admin') {
+    donor = { ...donor, role: 'super_admin' };
+    memoryStore.donors[donorIdx] = donor;
+  }
   const authUser: AuthUser = {
     id: donor.authUserId || donor.userId,
     email: donor.email,
@@ -1163,8 +1270,18 @@ async function resolveSession(req: AuthedRequest): Promise<{ authUser: AuthUser;
   return { authUser, donor, token };
 }
 
+async function resolveSession(
+  req: AuthedRequest
+): Promise<{ authUser: AuthUser; donor: Donor; token: string } | null> {
+  const session = await resolveSessionRaw(req);
+  if (!session || session.authUser.accountStatus === 'suspended') {
+    return null;
+  }
+  return session;
+}
+
 async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction) {
-  const session = await resolveSession(req);
+  const session = await resolveSessionRaw(req);
   if (!session) {
     return res.status(401).json({ error: 'Authentication required. Please sign in.' });
   }
@@ -1305,6 +1422,48 @@ async function createServer() {
   );
   app.use(express.json({ limit: '1mb' }));
 
+  // Same-origin / CSRF protection for state-changing API requests
+  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
+    const method = req.method.toUpperCase();
+    if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+      return next();
+    }
+
+    const secFetchSite = cleanString(req.headers['sec-fetch-site'], 40).toLowerCase();
+    if (secFetchSite === 'cross-site') {
+      return res.status(403).json({ error: 'Cross-site state-changing requests are not permitted.' });
+    }
+
+    const requestHost = normalizeHostHeader(
+      String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    );
+    const originHeader = cleanString(req.headers.origin, 300);
+    if (originHeader) {
+      if (!urlMatchesRequestHost(originHeader, requestHost)) {
+        return res.status(403).json({ error: 'Cross-origin request rejected.' });
+      }
+      return next();
+    }
+
+    const refererHeader = cleanString(req.headers.referer, 500);
+    if (refererHeader) {
+      if (!urlMatchesRequestHost(refererHeader, requestHost)) {
+        return res.status(403).json({ error: 'Cross-origin referer rejected.' });
+      }
+      return next();
+    }
+
+    const hasBearer = Boolean(req.headers.authorization?.startsWith('Bearer '));
+    const hasSessionCookie = Boolean(parseCookies(req)[SESSION_COOKIE_NAME]);
+    const isAuthCredentialEntry =
+      req.path === '/auth/login' || req.path === '/auth/signup' || req.path === '/auth/forgot-password';
+    if (!hasBearer && hasSessionCookie && !isAuthCredentialEntry) {
+      return res.status(403).json({ error: 'Same-origin verification header required.' });
+    }
+
+    return next();
+  });
+
   const authLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: 35,
@@ -1321,8 +1480,150 @@ async function createServer() {
     message: { error: 'Too many submissions in a short window. Please wait a moment.' },
   });
 
+  const REQUIRED_STORAGE_BUCKETS: Array<{
+    id: string;
+    public: boolean;
+    fileSizeLimit: number;
+    allowedMimeTypes: string[];
+  }> = [
+    {
+      id: 'donor-avatars',
+      public: true,
+      fileSizeLimit: 5 * 1024 * 1024,
+      allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+    },
+    {
+      id: 'donor-covers',
+      public: true,
+      fileSizeLimit: 8 * 1024 * 1024,
+      allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+    },
+    {
+      id: 'community-media',
+      public: true,
+      fileSizeLimit: 8 * 1024 * 1024,
+      allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif'],
+    },
+    {
+      id: 'donation-proofs',
+      public: false,
+      fileSizeLimit: 8 * 1024 * 1024,
+      allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'],
+    },
+  ];
+
+  let cachedBucketsCheck: {
+    checkedAt: number;
+    ready: boolean;
+    existing: string[];
+    missing: string[];
+    error: string | null;
+  } | null = null;
+
+  async function ensureStorageBuckets(supabase: SupabaseClient) {
+    const now = Date.now();
+    if (cachedBucketsCheck && cachedBucketsCheck.ready && now - cachedBucketsCheck.checkedAt < 60_000) {
+      return cachedBucketsCheck;
+    }
+    try {
+      const { data: listData, error: listErr } = await supabase.storage.listBuckets();
+      if (listErr) {
+        const result = {
+          checkedAt: now,
+          ready: false,
+          existing: [],
+          missing: REQUIRED_STORAGE_BUCKETS.map((b) => b.id),
+          error: String(listErr.message || 'Unable to list storage buckets'),
+        };
+        cachedBucketsCheck = result;
+        return result;
+      }
+
+      const existingIds = new Set((listData ?? []).map((b) => b.id));
+      let lastError: string | null = null;
+
+      for (const spec of REQUIRED_STORAGE_BUCKETS) {
+        if (!existingIds.has(spec.id)) {
+          const { error: createErr } = await supabase.storage.createBucket(spec.id, {
+            public: spec.public,
+            fileSizeLimit: spec.fileSizeLimit,
+            allowedMimeTypes: spec.allowedMimeTypes,
+          });
+          if (!createErr || String(createErr.message || '').toLowerCase().includes('already exists')) {
+            existingIds.add(spec.id);
+          } else {
+            lastError = String(createErr.message || `Failed to create bucket ${spec.id}`);
+          }
+        }
+      }
+
+      const expected = REQUIRED_STORAGE_BUCKETS.map((b) => b.id);
+      const existing = expected.filter((id) => existingIds.has(id));
+      const missing = expected.filter((id) => !existingIds.has(id));
+      const result = {
+        checkedAt: now,
+        ready: missing.length === 0,
+        existing,
+        missing,
+        error: lastError,
+      };
+      cachedBucketsCheck = result;
+      return result;
+    } catch (err: any) {
+      const result = {
+        checkedAt: now,
+        ready: false,
+        existing: [],
+        missing: REQUIRED_STORAGE_BUCKETS.map((b) => b.id),
+        error: String(err?.message || 'Storage probe failed'),
+      };
+      cachedBucketsCheck = result;
+      return result;
+    }
+  }
+
+  function detectVerifiedMimeType(buffer: Buffer, allowPdf: boolean): { mimeType: string; ext: string } | null {
+    if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+      return { mimeType: 'image/jpeg', ext: 'jpg' };
+    }
+    if (
+      buffer.length >= 8 &&
+      buffer[0] === 0x89 &&
+      buffer[1] === 0x50 &&
+      buffer[2] === 0x4e &&
+      buffer[3] === 0x47
+    ) {
+      return { mimeType: 'image/png', ext: 'png' };
+    }
+    if (
+      buffer.length >= 6 &&
+      buffer.subarray(0, 4).toString('ascii') === 'GIF8' &&
+      (buffer[4] === 0x37 || buffer[4] === 0x39) &&
+      buffer[5] === 0x61
+    ) {
+      return { mimeType: 'image/gif', ext: 'gif' };
+    }
+    if (
+      buffer.length >= 12 &&
+      buffer.subarray(0, 4).toString('ascii') === 'RIFF' &&
+      buffer.subarray(8, 12).toString('ascii') === 'WEBP'
+    ) {
+      return { mimeType: 'image/webp', ext: 'webp' };
+    }
+    if (allowPdf && buffer.length >= 5 && buffer.subarray(0, 5).toString('ascii') === '%PDF-') {
+      return { mimeType: 'application/pdf', ext: 'pdf' };
+    }
+    return null;
+  }
+
+  // Ensure Supabase Storage buckets lazily in the background if configured
+  const initSupabase = getSupabaseAdmin();
+  if (initSupabase) {
+    ensureStorageBuckets(initSupabase).catch(() => {});
+  }
+
   // =========================================================
-  // HEALTH & ANALYTICS ENDPOINTS
+  // HEALTH, MEDIA UPLOAD & ANALYTICS ENDPOINTS
   // =========================================================
   app.get('/api/health', async (_req: Request, res: Response) => {
     const supabase = getSupabaseAdmin();
@@ -1333,29 +1634,227 @@ async function createServer() {
         dbConnected: false,
         dbWritable: false,
         normalizedTablesReady: false,
+        storageBuckets: {
+          ready: false,
+          expected: REQUIRED_STORAGE_BUCKETS.map((b) => b.id),
+          existing: [],
+          missing: REQUIRED_STORAGE_BUCKETS.map((b) => b.id),
+        },
         timestamp: new Date().toISOString(),
       });
     }
 
-    const [donorProbe, campRegProbe] = await Promise.all([
+    const [donorProbe, campRegProbe, settingsProbe, authProbe, bucketStatus] = await Promise.all([
       supabase.from('donors').select('id').limit(1),
       supabase.from('camp_registrations').select('camp_id').limit(1),
+      supabase.from('site_settings').select('id').limit(1),
+      supabase.auth.admin.listUsers({ page: 1, perPage: 1 }).catch((err: any) => ({ data: null, error: err })),
+      ensureStorageBuckets(supabase),
     ]);
+    cachedDbReadyState = { ok: !donorProbe.error, checkedAt: Date.now() };
     const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || '';
     const hasAnonOnlyKey = isLikelyAnonSupabaseKey(serviceRoleKey);
+    let keyRole = 'unknown';
+    if (serviceRoleKey.startsWith('sb_secret_')) keyRole = 'sb_secret';
+    else if (serviceRoleKey.startsWith('sb_publishable_')) keyRole = 'sb_publishable';
+    else {
+      const parts = serviceRoleKey.split('.');
+      if (parts.length === 3) {
+        try {
+          const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8'));
+          keyRole = String(payload?.role || 'jwt_no_role');
+        } catch {
+          keyRole = 'invalid_jwt';
+        }
+      }
+    }
+    const dbErrorCode = donorProbe.error ? String((donorProbe.error as any).code || '') : null;
+    const dbErrorMessage = donorProbe.error ? String(donorProbe.error.message || 'Unknown database error') : null;
+    const missingSchema = Boolean(donorProbe.error && isMissingRelationError(donorProbe.error));
+    const permissionDenied = Boolean(donorProbe.error && isRlsOrPermissionError(donorProbe.error));
+    const isProd = process.env.NODE_ENV === 'production';
 
     return res.json({
-      ok: !donorProbe.error,
+      ok: !donorProbe.error && !authProbe.error && bucketStatus.ready,
       storageMode: 'supabase',
       dbConnected: !donorProbe.error,
       dbWritable: !rlsWarningLogged && !hasAnonOnlyKey && !donorProbe.error,
       normalizedTablesReady: !campRegProbe.error,
+      settingsReadable: !settingsProbe.error,
+      authConnected: !authProbe.error,
+      hasAnonOnlyKey,
+      keyRole,
+      missingSchema,
+      permissionDenied,
+      storageBuckets: {
+        ready: bucketStatus.ready,
+        expected: REQUIRED_STORAGE_BUCKETS.map((b) => b.id),
+        existing: bucketStatus.existing,
+        missing: bucketStatus.missing,
+        ...(isProd ? {} : { error: bucketStatus.error }),
+      },
+      ...(isProd
+        ? {}
+        : {
+            dbErrorCode,
+            dbErrorMessage,
+            settingsError: settingsProbe.error ? String(settingsProbe.error.message) : null,
+            authErrorMessage: authProbe.error
+              ? String((authProbe.error as any).message || 'Auth check failed')
+              : null,
+          }),
       timestamp: new Date().toISOString(),
     });
   });
 
+  app.post(
+    '/api/uploads/image',
+    express.json({ limit: '11mb' }),
+    requireAuth,
+    publicActionLimiter,
+    async (req: AuthedRequest, res: Response) => {
+      const purpose = cleanString(req.body?.purpose, 40);
+      const dataUrl = typeof req.body?.dataUrl === 'string' ? req.body.dataUrl.trim() : '';
+
+      const bucketMap: Record<string, { bucket: string; maxBytes: number; isPrivate: boolean; allowPdf: boolean }> = {
+        avatar: { bucket: 'donor-avatars', maxBytes: 5 * 1024 * 1024, isPrivate: false, allowPdf: false },
+        cover: { bucket: 'donor-covers', maxBytes: 8 * 1024 * 1024, isPrivate: false, allowPdf: false },
+        community: { bucket: 'community-media', maxBytes: 8 * 1024 * 1024, isPrivate: false, allowPdf: false },
+        donation_proof: { bucket: 'donation-proofs', maxBytes: 8 * 1024 * 1024, isPrivate: true, allowPdf: true },
+      };
+
+      const target = bucketMap[purpose];
+      if (!target) {
+        return res.status(400).json({ error: 'Invalid upload purpose.' });
+      }
+
+      const match = /^data:([a-zA-Z0-9.+/-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+      if (!match) {
+        return res.status(400).json({ error: 'Invalid base64 image payload.' });
+      }
+
+      const buffer = Buffer.from(match[2], 'base64');
+      if (buffer.length === 0 || buffer.length > target.maxBytes) {
+        return res.status(400).json({ error: `File size exceeds ${Math.round(target.maxBytes / (1024 * 1024))} MB limit.` });
+      }
+
+      const detected = detectVerifiedMimeType(buffer, target.allowPdf);
+      if (!detected) {
+        return res.status(400).json({
+          error: target.allowPdf
+            ? 'Unsupported file content. Allowed formats: JPG, PNG, WebP, or PDF.'
+            : 'Unsupported image content. Allowed formats: JPG, PNG, WebP, or GIF.',
+        });
+      }
+
+      const donorId = req.authUser!.donorId;
+      const folderOwner = req.authUser!.id || donorId;
+      const fileId = `${Date.now()}-${crypto.randomBytes(6).toString('hex')}.${detected.ext}`;
+      const objectPath = `${folderOwner}/${fileId}`;
+
+      const adminClient = getSupabaseAdmin();
+      if (adminClient) {
+        await ensureStorageBuckets(adminClient);
+        const { error: uploadErr } = await adminClient.storage
+          .from(target.bucket)
+          .upload(objectPath, buffer, {
+            contentType: detected.mimeType,
+            upsert: false,
+            cacheControl: target.isPrivate ? '300' : '31536000',
+          });
+
+        if (!uploadErr) {
+          if (target.isPrivate) {
+            return res.status(201).json({
+              url: `/api/uploads/proof?path=${encodeURIComponent(objectPath)}`,
+              bucket: target.bucket,
+              path: objectPath,
+              storage: 'supabase',
+            });
+          }
+          const { data: pubData } = adminClient.storage.from(target.bucket).getPublicUrl(objectPath);
+          return res.status(201).json({
+            url: pubData.publicUrl,
+            bucket: target.bucket,
+            path: objectPath,
+            storage: 'supabase',
+          });
+        }
+        console.warn('[Supabase Storage upload fallback]', uploadErr.message);
+      }
+
+      // Preview / fallback binary store
+      if (memoryStore.uploadedFiles.size > 200) {
+        const firstKey = memoryStore.uploadedFiles.keys().next().value;
+        if (firstKey) memoryStore.uploadedFiles.delete(firstKey);
+      }
+      memoryStore.uploadedFiles.set(fileId, {
+        buffer,
+        mimeType: detected.mimeType,
+        ownerDonorId: donorId,
+        isPrivate: target.isPrivate,
+      });
+
+      return res.status(201).json({
+        url: target.isPrivate
+          ? `/api/uploads/proof?path=${encodeURIComponent(`preview/${fileId}`)}`
+          : `/api/uploads/preview/${encodeURIComponent(fileId)}`,
+        bucket: target.bucket,
+        path: fileId,
+        storage: 'preview',
+      });
+    }
+  );
+
+  app.get('/api/uploads/preview/:id', (req: Request, res: Response) => {
+    const fileId = cleanString(req.params.id, 120);
+    const entry = memoryStore.uploadedFiles.get(fileId);
+    if (!entry || entry.isPrivate) {
+      return res.status(404).json({ error: 'Uploaded media not found.' });
+    }
+    res.setHeader('Content-Type', entry.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.send(entry.buffer);
+  });
+
+  app.get('/api/uploads/proof', requireAuth, async (req: AuthedRequest, res: Response) => {
+    const rawPath = cleanString(req.query.path, 240);
+    if (!rawPath || rawPath.includes('..') || rawPath.startsWith('/')) {
+      return res.status(400).json({ error: 'Invalid proof path.' });
+    }
+    const isStaff = req.authUser!.role === 'admin' || req.authUser!.role === 'super_admin';
+
+    if (rawPath.startsWith('preview/')) {
+      const fileId = rawPath.slice('preview/'.length);
+      const entry = memoryStore.uploadedFiles.get(fileId);
+      if (!entry) return res.status(404).json({ error: 'Proof file not found.' });
+      if (!isStaff && entry.ownerDonorId !== req.authUser!.donorId) {
+        return res.status(403).json({ error: 'Access denied for this proof file.' });
+      }
+      res.setHeader('Content-Type', entry.mimeType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      return res.send(entry.buffer);
+    }
+
+    const ownerPrefix = rawPath.split('/')[0];
+    if (!isStaff && ownerPrefix !== req.authUser!.id && ownerPrefix !== req.authUser!.donorId) {
+      return res.status(403).json({ error: 'Access denied for this proof file.' });
+    }
+
+    const adminClient = getSupabaseAdmin();
+    if (!adminClient) {
+      return res.status(404).json({ error: 'Proof storage unavailable.' });
+    }
+    const { data, error } = await adminClient.storage.from('donation-proofs').createSignedUrl(rawPath, 180);
+    if (error || !data?.signedUrl) {
+      return res.status(404).json({ error: 'Proof file not found.' });
+    }
+    return res.redirect(data.signedUrl);
+  });
+
   app.get('/api/stats/summary', async (_req: Request, res: Response) => {
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (!supabase) {
       return res.json(
         computeStatsSummary(memoryStore.donors, memoryStore.requests, memoryStore.donationRecords)
@@ -1385,7 +1884,7 @@ async function createServer() {
       req.query.timeframe === 'month' || req.query.timeframe === 'year' ? req.query.timeframe : 'all';
     const session = await resolveSession(req);
     const viewer = session?.authUser ?? null;
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
 
     let donorsList: Donor[] = memoryStore.donors;
     let donationsList: DonationRecord[] = memoryStore.donationRecords;
@@ -1443,7 +1942,7 @@ async function createServer() {
     const id = cleanString(req.params.id, 80);
     if (!id) return res.status(400).json({ verified: false, error: 'Certificate ID is required.' });
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     let cert: Certificate | null = null;
 
     if (supabase) {
@@ -1485,7 +1984,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Valid email and password (minimum 6 characters) are required.' });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const authClient = getSupabaseAuthClient();
     const superAdminEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
 
@@ -1503,7 +2002,8 @@ async function createServer() {
       const isFirstSuperAdmin =
         !superCheckErr && !overlayHasSuper && (!existingSuper || existingSuper.length === 0);
       const assignedRole: UserRole =
-        (superAdminEmail && email === superAdminEmail) || (isFirstSuperAdmin && Boolean(body.claimSuperAdmin))
+        (superAdminEmail && email === superAdminEmail) ||
+        (!superAdminEmail && isFirstSuperAdmin && Boolean(body.claimSuperAdmin))
           ? 'super_admin'
           : 'donor';
 
@@ -1647,7 +2147,8 @@ async function createServer() {
 
     const hasSuperAdmin = memoryStore.donors.some((d) => d.role === 'super_admin');
     const assignedRole: UserRole =
-      (superAdminEmail && email === superAdminEmail) || (!hasSuperAdmin && Boolean(body.claimSuperAdmin))
+      (superAdminEmail && email === superAdminEmail) ||
+      (!superAdminEmail && !hasSuperAdmin && Boolean(body.claimSuperAdmin))
         ? 'super_admin'
         : 'donor';
 
@@ -1716,7 +2217,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Email and password are required.' });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const authClient = getSupabaseAuthClient();
     const superAdminEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
 
@@ -1729,23 +2230,29 @@ async function createServer() {
             return res.status(403).json({ error: 'Your account has been suspended by the Super Admin.' });
           }
           const nowIso = new Date().toISOString();
-          const updatedLocalDonor = { ...rawDonor, lastSeenAt: nowIso };
+          const nextRole: UserRole =
+            superAdminEmail && email === superAdminEmail ? 'super_admin' : rawDonor.role;
+          const updatedLocalDonor = { ...rawDonor, role: nextRole, lastSeenAt: nowIso };
           memoryStore.donorMetaOverlay.set(rawDonor.id, {
             authUserId: rawDonor.authUserId ?? rawDonor.userId,
-            role: rawDonor.role,
+            role: nextRole,
             accountStatus: rawDonor.accountStatus,
             lastSeenAt: nowIso,
           });
+          await supabase
+            .from('donors')
+            .update({ role: nextRole, last_seen_at: nowIso })
+            .eq('id', rawDonor.id);
           const authId = rawDonor.authUserId || rawDonor.userId;
           const accessToken = signLocalToken({ sub: authId, email, exp: Date.now() + 1000 * 60 * 60 * 12 });
-          await recordUserActivity(supabase, req, { id: authId, email, role: rawDonor.role }, 'login', `Signed in (${rawDonor.role})`);
+          await recordUserActivity(supabase, req, { id: authId, email, role: nextRole }, 'login', `Signed in (${nextRole})`);
           setSessionCookie(req, res, accessToken);
           return res.json({
             accessToken,
             user: {
               id: authId,
               email,
-              role: rawDonor.role,
+              role: nextRole,
               donorId: rawDonor.id,
               fullName: rawDonor.fullName,
               accountStatus: rawDonor.accountStatus,
@@ -1916,13 +2423,13 @@ async function createServer() {
   });
 
   app.post('/api/auth/logout', async (req: AuthedRequest, res: Response) => {
-    const session = await resolveSession(req);
+    const session = await resolveSessionRaw(req);
     const token = extractToken(req);
     if (token) {
       memoryStore.revokedTokenHashes.add(hashToken(token));
     }
     clearSessionCookie(req, res);
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (session) {
       await recordUserActivity(
         supabase,
@@ -1941,7 +2448,9 @@ async function createServer() {
   app.get('/api/bootstrap', async (req: AuthedRequest, res: Response) => {
     const session = await resolveSession(req);
     const viewer = session?.authUser ?? null;
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
+
+    const superAdminEmailConfigured = Boolean(process.env.SUPER_ADMIN_EMAIL?.trim());
 
     const buildPreviewPayload = () => {
       const hasSuperAdmin = memoryStore.donors.some((d) => d.role === 'super_admin');
@@ -1950,11 +2459,21 @@ async function createServer() {
       const visibleDonors = memoryStore.donors
         .map((d) => sanitizeDonorForViewer(d, viewer))
         .filter((d): d is Donor => Boolean(d));
+      const isAdminOrSuper = viewer?.role === 'admin' || viewer?.role === 'super_admin';
+      const visibleDonorIds = new Set(visibleDonors.map((d) => d.id));
+      const visibleDonations = isAdminOrSuper
+        ? memoryStore.donationRecords
+        : viewer
+        ? memoryStore.donationRecords.filter((d) => d.donorId === viewer.donorId || d.status === 'verified')
+        : [];
+      const visibleCertificates = isAdminOrSuper
+        ? memoryStore.certificates
+        : memoryStore.certificates.filter((c) => visibleDonorIds.has(c.donorId));
 
       return {
         persisted: true,
         storageMode: 'preview',
-        bootstrapNeedsSuperAdmin: !hasSuperAdmin,
+        bootstrapNeedsSuperAdmin: !superAdminEmailConfigured && !hasSuperAdmin,
         sessionUser: viewer,
         sessionDonor: session?.donor ?? null,
         donors: visibleDonors,
@@ -1962,8 +2481,8 @@ async function createServer() {
           ...sanitizeRequestForViewer(r, viewer),
           hasPledged: donorId ? memoryStore.requestPledges.get(r.id)?.has(donorId) ?? false : false,
         })),
-        donationRecords: viewer ? memoryStore.donationRecords : [],
-        certificates: memoryStore.certificates,
+        donationRecords: visibleDonations,
+        certificates: visibleCertificates,
         posts: memoryStore.posts.map((p) => ({
           ...p,
           hasLiked: donorId ? memoryStore.postLikes.get(p.id)?.has(donorId) ?? false : false,
@@ -2022,6 +2541,7 @@ async function createServer() {
         notifsRes.error;
 
       if (firstError) {
+        cachedDbReadyState = { ok: false, checkedAt: Date.now() };
         console.error('Supabase bootstrap query error:', firstError.message);
         return res.json(buildPreviewPayload());
       }
@@ -2095,11 +2615,15 @@ async function createServer() {
       const visibleDonors = dbDonors
         .map((d) => sanitizeDonorForViewer(d, viewer))
         .filter((d): d is Donor => Boolean(d));
+      const visibleDonorIds = new Set(visibleDonors.map((d) => d.id));
+      const visibleCertificates = isAdminOrSuper
+        ? dbCerts
+        : dbCerts.filter((c) => visibleDonorIds.has(c.donorId));
 
       return res.json({
         persisted: true,
         storageMode: 'supabase',
-        bootstrapNeedsSuperAdmin: !hasSuperAdmin,
+        bootstrapNeedsSuperAdmin: !superAdminEmailConfigured && !hasSuperAdmin,
         sessionUser: viewer,
         sessionDonor: session?.donor ?? null,
         donors: visibleDonors,
@@ -2108,7 +2632,7 @@ async function createServer() {
           hasPledged: pledgedRequestIds.has(r.id),
         })),
         donationRecords: visibleDonations,
-        certificates: dbCerts,
+        certificates: visibleCertificates,
         posts: dbPosts,
         camps: dbCamps,
         notifications: filterNotificationsForViewer(dbNotifs, viewer, readNotifIds),
@@ -2149,11 +2673,11 @@ async function createServer() {
       unitsRequired < 1 ||
       unitsRequired > 20 ||
       !hospitalLocation ||
-      !requiredDate ||
+      !isValidIsoCalendarDate(requiredDate) ||
       !requiredTime ||
       !VALID_URGENCIES.has(urgency)
     ) {
-      return res.status(400).json({ error: 'Invalid blood request payload. Check required fields and units (1-20).' });
+      return res.status(400).json({ error: 'Invalid blood request payload. Check required fields, YYYY-MM-DD date, and units (1-20).' });
     }
 
     const isStaff = session?.authUser.role === 'admin' || session?.authUser.role === 'super_admin';
@@ -2178,7 +2702,7 @@ async function createServer() {
       hasPledged: false,
     };
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const saveRes = await insertRequestResilient(supabase, requestRecord);
     if (saveRes.error) {
       return res.status(500).json({ error: 'Failed to save blood request.' });
@@ -2228,7 +2752,7 @@ async function createServer() {
     if (!id) return res.status(400).json({ error: 'Missing request ID.' });
 
     const donorId = req.authUser!.donorId;
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     let updatedCount = 1;
     let targetRequest: BloodRequest | null = null;
 
@@ -2338,7 +2862,7 @@ async function createServer() {
     if (!id) return res.status(400).json({ error: 'Missing request ID.' });
 
     const donorId = req.authUser!.donorId;
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     let updatedCount = 0;
 
     if (supabase) {
@@ -2439,7 +2963,7 @@ async function createServer() {
 
     const viewer = req.authUser!;
     const isPrivileged = viewer.role === 'admin' || viewer.role === 'super_admin';
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
 
     let targetRequest: BloodRequest | null = null;
     let responderIds: string[] = [];
@@ -2535,7 +3059,7 @@ async function createServer() {
     }
 
     const session = await resolveSession(req);
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
 
     let targetDonor: Donor | null = null;
     if (supabase) {
@@ -2545,7 +3069,13 @@ async function createServer() {
       targetDonor = memoryStore.donors.find((d) => d.id === targetDonorId) ?? null;
     }
 
-    if (!targetDonor || targetDonor.accountStatus === 'suspended') {
+    const isStaff = session?.authUser.role === 'admin' || session?.authUser.role === 'super_admin';
+    const isSelf = session?.authUser.donorId === targetDonor?.id;
+    if (
+      !targetDonor ||
+      targetDonor.accountStatus === 'suspended' ||
+      (targetDonor.privacyLevel === 'private' && !isStaff && !isSelf)
+    ) {
       return res.status(404).json({ error: 'Donor not found.' });
     }
 
@@ -2601,14 +3131,19 @@ async function createServer() {
         req,
         { id: session.authUser.id, email: session.authUser.email, role: session.authUser.role },
         'blood_request',
-        `Sent contact request to donor ${targetDonor.fullName}`
+        `Sent contact request to donor ${targetDonor.id}`
       );
     }
+
+    const recipientLabel =
+      targetDonor.privacyLevel === 'limited' || targetDonor.contactPreference === 'hide_contact'
+        ? 'The requested donor'
+        : targetDonor.fullName;
 
     return res.status(201).json({
       ok: true,
       requestId,
-      message: `${targetDonor.fullName} has been notified via the Sondhani SZMC alert system.`,
+      message: `${recipientLabel} has been notified via the Sondhani SZMC alert system.`,
     });
   });
 
@@ -2620,26 +3155,29 @@ async function createServer() {
     const location = cleanString(body.location, 180);
     const bloodGroup = (VALID_BLOOD_GROUPS.has(body.bloodGroup) ? body.bloodGroup : donor.bloodGroup) as BloodGroup;
     const verificationNotes = cleanString(body.verificationNotes, 400) || undefined;
+    const proofUrl = sanitizeImageUrl(body.proofUrl);
+    const maxAllowedDate = addDaysIso(new Date().toISOString().slice(0, 10), 1);
 
-    if (!date || !location || !VALID_BLOOD_GROUPS.has(bloodGroup)) {
-      return res.status(400).json({ error: 'Valid donation date, location, and blood group are required.' });
+    if (!isValidIsoCalendarDate(date) || date > maxAllowedDate || !location || !VALID_BLOOD_GROUPS.has(bloodGroup)) {
+      return res.status(400).json({ error: 'Valid donation date (YYYY-MM-DD, not in the future), location, and blood group are required.' });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     let nextNumber = donor.donationCount + 1;
 
     if (supabase) {
       const { data: existingRows } = await supabase
         .from('donation_records')
         .select('donation_number, status')
-        .eq('donor_id', donorId);
+        .eq('donor_id', donorId)
+        .neq('status', 'rejected');
       if (Array.isArray(existingRows) && existingRows.length > 0) {
         const maxNum = existingRows.reduce((m, r) => Math.max(m, Number(r.donation_number || 0)), donor.donationCount);
         nextNumber = maxNum + 1;
       }
     } else {
       const maxNum = memoryStore.donationRecords
-        .filter((d) => d.donorId === donorId)
+        .filter((d) => d.donorId === donorId && d.status !== 'rejected')
         .reduce((m, r) => Math.max(m, r.donationNumber), donor.donationCount);
       nextNumber = maxNum + 1;
     }
@@ -2653,6 +3191,7 @@ async function createServer() {
       bloodGroup,
       status: 'pending',
       verificationNotes,
+      proofUrl,
     };
 
     const notif: InternalNotification = {
@@ -2666,23 +3205,25 @@ async function createServer() {
       entityId: record.id,
     };
 
+    const adminNotif: InternalNotification = {
+      id: makeId('notif-adm'),
+      userId: 'admins',
+      type: 'system',
+      title: `Pending Donation Verification (#${nextNumber})`,
+      message: `${donor.fullName} (${bloodGroup}) logged a donation at ${location} awaiting approval.`,
+      timestamp: 'Just now',
+      isRead: false,
+      entityId: record.id,
+    };
+
     if (supabase) {
-      const { error } = await supabase.from('donation_records').insert(toDonationRow(record));
+      const { error } = await insertDonationResilient(supabase, record);
       if (error) return res.status(500).json({ error: 'Failed to save donation record.' });
       await insertNotificationResilient(supabase, notif);
-      await insertNotificationResilient(supabase, {
-        id: makeId('notif-adm'),
-        userId: 'admins',
-        type: 'system',
-        title: `Pending Donation Verification (#${nextNumber})`,
-        message: `${donor.fullName} (${bloodGroup}) logged a donation at ${location} awaiting approval.`,
-        timestamp: 'Just now',
-        isRead: false,
-        entityId: record.id,
-      });
+      await insertNotificationResilient(supabase, adminNotif);
     } else {
       memoryStore.donationRecords = [record, ...memoryStore.donationRecords];
-      memoryStore.notifications = [notif, ...memoryStore.notifications];
+      memoryStore.notifications = [adminNotif, notif, ...memoryStore.notifications];
     }
 
     await recordUserActivity(
@@ -2709,7 +3250,7 @@ async function createServer() {
       return res.status(403).json({ error: 'You can only update your own availability status.' });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const { data, error } = await supabase
         .from('donors')
@@ -2764,7 +3305,7 @@ async function createServer() {
       isVerifiedDonor: existing.isVerifiedDonor,
     };
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const upsertRes = await upsertDonorResilient(supabase, safeDonor);
       if (upsertRes.error) return res.status(500).json({ error: 'Failed to save donor profile.' });
@@ -2821,7 +3362,7 @@ async function createServer() {
       isVerifiedDonor: existing.isVerifiedDonor,
     };
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const upsertRes = await upsertDonorResilient(supabase, safeDonor);
       if (upsertRes.error) return res.status(500).json({ error: 'Failed to update profile.' });
@@ -2868,7 +3409,7 @@ async function createServer() {
       timestamp: 'Just now',
     };
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const { error } = await supabase.from('community_posts').insert(toPostRow(post));
       if (error) return res.status(500).json({ error: 'Failed to publish post.' });
@@ -2882,7 +3423,7 @@ async function createServer() {
     const id = cleanString(req.params.id, 80);
     if (!id) return res.status(400).json({ error: 'Missing post ID.' });
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const isAdmin = req.authUser!.role === 'admin' || req.authUser!.role === 'super_admin';
 
     if (supabase) {
@@ -2910,7 +3451,7 @@ async function createServer() {
     if (!id) return res.status(400).json({ error: 'Missing post ID.' });
     const donorId = req.authUser!.donorId;
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     let hasLiked = false;
     let likesCount = 0;
 
@@ -3007,7 +3548,7 @@ async function createServer() {
       timestamp: 'Just now',
     };
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     let updatedComments: CommunityPost['comments'] = [comment];
 
     if (supabase) {
@@ -3052,7 +3593,7 @@ async function createServer() {
     if (!id) return res.status(400).json({ error: 'Missing camp ID.' });
     const donorId = req.authUser!.donorId;
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     let isRegistered = false;
     let registeredDonorsCount = 0;
 
@@ -3149,7 +3690,7 @@ async function createServer() {
   app.patch('/api/notifications/read-all', requireAuth, async (req: AuthedRequest, res: Response) => {
     const donorId = req.authUser!.donorId;
     const authId = req.authUser!.id;
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
 
     if (supabase) {
       const { error: markErr } = await supabase
@@ -3193,7 +3734,7 @@ async function createServer() {
     const authId = req.authUser!.id;
     const isAdminOrSuper = req.authUser!.role === 'admin' || req.authUser!.role === 'super_admin';
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const { data: target, error: fetchErr } = await supabase
         .from('notifications')
@@ -3254,7 +3795,7 @@ async function createServer() {
   // ADMIN ROUTES (admin + super_admin)
   // =========================================================
   app.get('/api/admin/donors', requireAuth, requireAdmin, async (_req: AuthedRequest, res: Response) => {
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const { data, error } = await supabase.from('donors').select('*').order('donation_count', { ascending: false });
       if (error) return res.status(500).json({ error: 'Failed to fetch donors.' });
@@ -3272,7 +3813,7 @@ async function createServer() {
     const verified = Boolean(req.body.verified);
     const notes = cleanString(req.body?.notes, 300);
     const actor = req.authUser!;
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
 
     let updatedDonor: Donor | null = null;
     if (supabase) {
@@ -3327,7 +3868,7 @@ async function createServer() {
     const notes = cleanString(req.body?.notes, 300) || 'Verified by Sondhani Admin Desk';
     if (!id) return res.status(400).json({ error: 'Missing donation ID.' });
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const actor = req.authUser!;
     const verifiedDate = new Date().toLocaleDateString('en-GB', {
       day: 'numeric',
@@ -3436,15 +3977,28 @@ async function createServer() {
     };
 
     const newCount = targetDonor.donationCount + 1;
-    const nextDate = new Date();
-    nextDate.setDate(nextDate.getDate() + 90);
-    const formattedNext = nextDate.toISOString().slice(0, 10);
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const submittedDate = isValidIsoCalendarDate(targetDonation.date) ? targetDonation.date : todayIso;
+    const existingLastDate =
+      targetDonor.lastDonationDate && isValidIsoCalendarDate(targetDonor.lastDonationDate)
+        ? targetDonor.lastDonationDate
+        : null;
+    const latestDonationDate =
+      existingLastDate && existingLastDate > submittedDate ? existingLastDate : submittedDate;
+    const computedNextElig = addDaysIso(latestDonationDate, 90);
+    const inCooldown = todayIso < computedNextElig;
+    const nextAvailabilityStatus: AvailabilityStatus =
+      targetDonor.availabilityStatus === 'inactive'
+        ? 'inactive'
+        : inCooldown
+        ? 'ineligible'
+        : 'available';
 
     const newlyUnlocked: Achievement[] = [];
     const existingIds = new Set(targetDonor.achievements.map((a) => a.id));
     for (const tier of SYSTEM_ACHIEVEMENTS) {
       if (newCount >= tier.threshold && !existingIds.has(tier.id)) {
-        newlyUnlocked.push({ ...tier, unlockedAt: new Date().toISOString().slice(0, 10) });
+        newlyUnlocked.push({ ...tier, unlockedAt: todayIso });
       }
     }
     const topUnlocked = newlyUnlocked.length > 0 ? newlyUnlocked[newlyUnlocked.length - 1] : null;
@@ -3452,9 +4006,9 @@ async function createServer() {
     const updatedDonor: Donor = {
       ...targetDonor,
       donationCount: newCount,
-      lastDonationDate: new Date().toISOString().slice(0, 10),
-      estimatedNextEligibility: formattedNext,
-      availabilityStatus: 'ineligible',
+      lastDonationDate: latestDonationDate,
+      estimatedNextEligibility: inCooldown ? computedNextElig : 'Ready',
+      availabilityStatus: nextAvailabilityStatus,
       achievements: [...targetDonor.achievements, ...newlyUnlocked],
       certificatesCount: targetDonor.certificatesCount + 1,
     };
@@ -3534,7 +4088,7 @@ async function createServer() {
     const reason = cleanString(req.body?.reason, 300) || 'Rejected by verification desk';
     if (!id) return res.status(400).json({ error: 'Missing donation ID.' });
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const actor = req.authUser!;
     let targetDonorId = '';
     let donationNumber = 0;
@@ -3594,7 +4148,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Invalid request status.' });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const actor = req.authUser!;
     let updatedReq: BloodRequest | null = null;
     let prevStatus: RequestStatus | null = null;
@@ -3663,7 +4217,7 @@ async function createServer() {
       isRegistered: false,
     };
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const { error } = await supabase.from('donation_camps').insert(toCampRow(camp));
       if (error) return res.status(500).json({ error: 'Failed to create camp.' });
@@ -3691,7 +4245,7 @@ async function createServer() {
       return res.status(400).json({ error: 'No valid camp fields provided.' });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     let updatedCamp: DonationCamp | null = null;
     if (supabase) {
       const { data, error } = await supabase
@@ -3718,7 +4272,7 @@ async function createServer() {
     const id = cleanString(req.params.id, 80);
     if (!id) return res.status(400).json({ error: 'Missing camp ID.' });
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     let camp: DonationCamp | null = null;
     let attendeeIds: string[] = [];
     let attendees: Donor[] = [];
@@ -3785,7 +4339,7 @@ async function createServer() {
       resolvedDonorId = passDonorId;
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const actor = req.authUser!;
     const todayIso = new Date().toISOString().slice(0, 10);
     let camp: DonationCamp | null = null;
@@ -3887,8 +4441,9 @@ async function createServer() {
     if (supabase) {
       const { data: existingNums } = await supabase
         .from('donation_records')
-        .select('donation_number')
-        .eq('donor_id', targetDonor.id);
+        .select('donation_number, status')
+        .eq('donor_id', targetDonor.id)
+        .neq('status', 'rejected');
       if (Array.isArray(existingNums) && existingNums.length > 0) {
         nextDonationNumber =
           existingNums.reduce((m, r) => Math.max(m, Number(r.donation_number || 0)), targetDonor.donationCount) + 1;
@@ -3896,7 +4451,7 @@ async function createServer() {
     } else {
       nextDonationNumber =
         memoryStore.donationRecords
-          .filter((d) => d.donorId === targetDonor!.id)
+          .filter((d) => d.donorId === targetDonor!.id && d.status !== 'rejected')
           .reduce((m, r) => Math.max(m, r.donationNumber), targetDonor.donationCount) + 1;
     }
 
@@ -3984,7 +4539,7 @@ async function createServer() {
       };
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const { error } = await supabase.from('notices').insert(toNoticeRow(notice));
       if (error) return res.status(500).json({ error: 'Failed to publish notice.' });
@@ -4013,7 +4568,7 @@ async function createServer() {
     const isActive = Boolean(req.body?.isActive);
     if (!id) return res.status(400).json({ error: 'Missing notice ID.' });
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const { data, error } = await supabase
         .from('notices')
@@ -4039,7 +4594,7 @@ async function createServer() {
   app.get('/api/super-admin/overview', requireAuth, requireSuperAdmin, async (req: AuthedRequest, res: Response) => {
     const viewer = req.authUser!;
     const donorId = viewer.donorId;
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (!supabase) {
       const readSet = memoryStore.notificationReads.get(donorId) ?? new Set<string>();
       return res.json({
@@ -4171,7 +4726,7 @@ async function createServer() {
   app.put('/api/super-admin/site-settings', requireAuth, requireSuperAdmin, async (req: AuthedRequest, res: Response) => {
     const actor = req.authUser!;
     const sanitized = sanitizeSiteSettingsInput(req.body ?? {}, actor.email);
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
 
     memoryStore.siteSettings = sanitized;
     if (supabase) {
@@ -4197,7 +4752,7 @@ async function createServer() {
       updatedAt: new Date().toISOString(),
     };
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     memoryStore.siteSettings = resetSettings;
     if (supabase) {
       const { error } = await supabase.from('site_settings').upsert(toSiteSettingsRow(resetSettings));
@@ -4215,7 +4770,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Invalid role specified.' });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const actor = req.authUser!;
 
     if (supabase) {
@@ -4264,23 +4819,25 @@ async function createServer() {
       return res.status(400).json({ error: 'You cannot suspend your own Super Admin account.' });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const { data: updatedUserRow, error: updErr } = await supabase
         .from('donors')
         .update({ account_status: accountStatus })
         .eq('id', donorId)
-        .select('id')
+        .select('id, auth_user_id, role, last_seen_at')
         .maybeSingle();
       if (updErr) return res.status(500).json({ error: 'Failed to update account status.' });
       if (!updatedUserRow) return res.status(404).json({ error: 'User not found.' });
 
       const existingOverlay = memoryStore.donorMetaOverlay.get(donorId);
+      const resolvedRole: UserRole =
+        existingOverlay?.role ?? (VALID_ROLES.has(updatedUserRow.role) ? updatedUserRow.role : 'donor');
       memoryStore.donorMetaOverlay.set(donorId, {
-        authUserId: existingOverlay?.authUserId,
-        role: existingOverlay?.role ?? 'donor',
+        authUserId: existingOverlay?.authUserId ?? updatedUserRow.auth_user_id ?? undefined,
+        role: resolvedRole,
         accountStatus,
-        lastSeenAt: existingOverlay?.lastSeenAt,
+        lastSeenAt: existingOverlay?.lastSeenAt ?? updatedUserRow.last_seen_at ?? undefined,
       });
     } else {
       const target = memoryStore.donors.find((d) => d.id === donorId);
@@ -4315,7 +4872,7 @@ async function createServer() {
       isRead: false,
     };
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const insRes = await insertNotificationResilient(supabase, notif);
     if (insRes.error && supabase) {
       return res.status(500).json({ error: 'Failed to broadcast notification.' });
@@ -4348,7 +4905,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Invalid table or record ID.' });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     const actor = req.authUser!;
 
     const dbPatch: Record<string, any> = {};
@@ -4415,97 +4972,104 @@ async function createServer() {
         affectedDonorId = String(updatedRow.donor_id);
       }
     } else {
+      let foundRecord = false;
       if (table === 'donors') {
-        memoryStore.donors = memoryStore.donors.map((d) =>
-          d.id === id
-            ? {
-                ...d,
-                ...(updates.fullName !== undefined ? { fullName: dbPatch.full_name } : {}),
-                ...(updates.bloodGroup !== undefined ? { bloodGroup: dbPatch.blood_group } : {}),
-                ...(updates.batch !== undefined ? { batch: dbPatch.batch } : {}),
-                ...(updates.districtArea !== undefined ? { districtArea: dbPatch.district_area } : {}),
-                ...(updates.donationCount !== undefined ? { donationCount: dbPatch.donation_count } : {}),
-                ...(updates.availabilityStatus !== undefined ? { availabilityStatus: dbPatch.availability_status } : {}),
-                ...(updates.phoneNumber !== undefined ? { phoneNumber: dbPatch.phone_number } : {}),
-                ...(updates.isVerifiedDonor !== undefined ? { isVerifiedDonor: dbPatch.is_verified_donor } : {}),
-              }
-            : d
-        );
+        memoryStore.donors = memoryStore.donors.map((d) => {
+          if (d.id !== id) return d;
+          foundRecord = true;
+          return {
+            ...d,
+            ...(dbPatch.full_name !== undefined ? { fullName: dbPatch.full_name } : {}),
+            ...(dbPatch.blood_group !== undefined ? { bloodGroup: dbPatch.blood_group } : {}),
+            ...(dbPatch.batch !== undefined ? { batch: dbPatch.batch } : {}),
+            ...(dbPatch.district_area !== undefined ? { districtArea: dbPatch.district_area } : {}),
+            ...(dbPatch.donation_count !== undefined ? { donationCount: dbPatch.donation_count } : {}),
+            ...(dbPatch.availability_status !== undefined ? { availabilityStatus: dbPatch.availability_status } : {}),
+            ...(dbPatch.phone_number !== undefined ? { phoneNumber: dbPatch.phone_number } : {}),
+            ...(dbPatch.is_verified_donor !== undefined ? { isVerifiedDonor: dbPatch.is_verified_donor } : {}),
+          };
+        });
       } else if (table === 'blood_requests') {
-        memoryStore.requests = memoryStore.requests.map((r) =>
-          r.id === id
-            ? {
-                ...r,
-                ...(updates.hospitalLocation !== undefined ? { hospitalLocation: dbPatch.hospital_location } : {}),
-                ...(updates.unitsRequired !== undefined ? { unitsRequired: dbPatch.units_required } : {}),
-                ...(updates.urgency !== undefined ? { urgency: dbPatch.urgency } : {}),
-                ...(updates.status !== undefined ? { status: dbPatch.status } : {}),
-              }
-            : r
-        );
+        memoryStore.requests = memoryStore.requests.map((r) => {
+          if (r.id !== id) return r;
+          foundRecord = true;
+          return {
+            ...r,
+            ...(dbPatch.hospital_location !== undefined ? { hospitalLocation: dbPatch.hospital_location } : {}),
+            ...(dbPatch.units_required !== undefined ? { unitsRequired: dbPatch.units_required } : {}),
+            ...(dbPatch.urgency !== undefined ? { urgency: dbPatch.urgency } : {}),
+            ...(dbPatch.status !== undefined ? { status: dbPatch.status } : {}),
+          };
+        });
       } else if (table === 'donation_records') {
         memoryStore.donationRecords = memoryStore.donationRecords.map((r) => {
           if (r.id !== id) return r;
+          foundRecord = true;
           affectedDonorId = r.donorId;
           return {
             ...r,
-            ...(updates.location !== undefined ? { location: dbPatch.location } : {}),
-            ...(updates.date !== undefined ? { date: dbPatch.date } : {}),
-            ...(updates.bloodGroup !== undefined ? { bloodGroup: dbPatch.blood_group } : {}),
-            ...(updates.status !== undefined ? { status: dbPatch.status } : {}),
-            ...(updates.verificationNotes !== undefined ? { verificationNotes: dbPatch.verification_notes } : {}),
+            ...(dbPatch.location !== undefined ? { location: dbPatch.location } : {}),
+            ...(dbPatch.date !== undefined ? { date: dbPatch.date } : {}),
+            ...(dbPatch.blood_group !== undefined ? { bloodGroup: dbPatch.blood_group } : {}),
+            ...(dbPatch.status !== undefined ? { status: dbPatch.status } : {}),
+            ...(dbPatch.verification_notes !== undefined ? { verificationNotes: dbPatch.verification_notes } : {}),
           };
         });
       } else if (table === 'notices') {
-        memoryStore.notices = memoryStore.notices.map((n) =>
-          n.id === id
-            ? {
-                ...n,
-                ...(updates.title !== undefined ? { title: dbPatch.title } : {}),
-                ...(updates.message !== undefined ? { message: dbPatch.message } : {}),
-                ...(updates.severity !== undefined ? { severity: dbPatch.severity } : {}),
-                ...(updates.isActive !== undefined ? { isActive: dbPatch.is_active } : {}),
-                ...(updates.showBanner !== undefined ? { showBanner: dbPatch.show_banner } : {}),
-              }
-            : n
-        );
+        memoryStore.notices = memoryStore.notices.map((n) => {
+          if (n.id !== id) return n;
+          foundRecord = true;
+          return {
+            ...n,
+            ...(dbPatch.title !== undefined ? { title: dbPatch.title } : {}),
+            ...(dbPatch.message !== undefined ? { message: dbPatch.message } : {}),
+            ...(dbPatch.severity !== undefined ? { severity: dbPatch.severity } : {}),
+            ...(dbPatch.is_active !== undefined ? { isActive: dbPatch.is_active } : {}),
+            ...(dbPatch.show_banner !== undefined ? { showBanner: dbPatch.show_banner } : {}),
+          };
+        });
       } else if (table === 'donation_camps') {
-        memoryStore.camps = memoryStore.camps.map((c) =>
-          c.id === id
-            ? {
-                ...c,
-                ...(updates.name !== undefined ? { name: dbPatch.name } : {}),
-                ...(updates.location !== undefined ? { location: dbPatch.location } : {}),
-                ...(updates.date !== undefined ? { date: dbPatch.date } : {}),
-                ...(updates.status !== undefined ? { status: dbPatch.status } : {}),
-              }
-            : c
-        );
+        memoryStore.camps = memoryStore.camps.map((c) => {
+          if (c.id !== id) return c;
+          foundRecord = true;
+          return {
+            ...c,
+            ...(dbPatch.name !== undefined ? { name: dbPatch.name } : {}),
+            ...(dbPatch.location !== undefined ? { location: dbPatch.location } : {}),
+            ...(dbPatch.date !== undefined ? { date: dbPatch.date } : {}),
+            ...(dbPatch.status !== undefined ? { status: dbPatch.status } : {}),
+          };
+        });
       } else if (table === 'community_posts') {
-        memoryStore.posts = memoryStore.posts.map((p) =>
-          p.id === id ? { ...p, content: dbPatch.content ?? p.content } : p
-        );
+        memoryStore.posts = memoryStore.posts.map((p) => {
+          if (p.id !== id) return p;
+          foundRecord = true;
+          return { ...p, content: dbPatch.content ?? p.content };
+        });
       } else if (table === 'certificates') {
-        memoryStore.certificates = memoryStore.certificates.map((c) =>
-          c.id === id
-            ? {
-                ...c,
-                ...(updates.donorName !== undefined ? { donorName: dbPatch.donor_name } : {}),
-                ...(updates.achievementName !== undefined ? { achievementName: dbPatch.achievement_name } : {}),
-              }
-            : c
-        );
+        memoryStore.certificates = memoryStore.certificates.map((c) => {
+          if (c.id !== id) return c;
+          foundRecord = true;
+          return {
+            ...c,
+            ...(dbPatch.donor_name !== undefined ? { donorName: dbPatch.donor_name } : {}),
+            ...(dbPatch.achievement_name !== undefined ? { achievementName: dbPatch.achievement_name } : {}),
+          };
+        });
       } else if (table === 'notifications') {
-        memoryStore.notifications = memoryStore.notifications.map((n) =>
-          n.id === id
-            ? {
-                ...n,
-                ...(updates.title !== undefined ? { title: dbPatch.title } : {}),
-                ...(updates.message !== undefined ? { message: dbPatch.message } : {}),
-                ...(updates.isRead !== undefined ? { isRead: dbPatch.is_read } : {}),
-              }
-            : n
-        );
+        memoryStore.notifications = memoryStore.notifications.map((n) => {
+          if (n.id !== id) return n;
+          foundRecord = true;
+          return {
+            ...n,
+            ...(dbPatch.title !== undefined ? { title: dbPatch.title } : {}),
+            ...(dbPatch.message !== undefined ? { message: dbPatch.message } : {}),
+            ...(dbPatch.is_read !== undefined ? { isRead: dbPatch.is_read } : {}),
+          };
+        });
+      }
+      if (!foundRecord) {
+        return res.status(404).json({ error: 'Record not found.' });
       }
     }
 
@@ -4527,7 +5091,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Cannot delete your own active Super Admin record.' });
     }
 
-    const supabase = getSupabaseAdmin();
+    const supabase = await getOperationalSupabase();
     let affectedDonorId: string | null = null;
 
     if (supabase) {
@@ -4540,19 +5104,26 @@ async function createServer() {
       const { error } = await supabase.from(table).delete().eq('id', id);
       if (error) return res.status(500).json({ error: 'Failed to delete record.' });
     } else {
+      let deleted = false;
+      const filterNotId = <T extends { id: string }>(arr: T[]): T[] => {
+        const next = arr.filter((x) => x.id !== id);
+        if (next.length !== arr.length) deleted = true;
+        return next;
+      };
       if (table === 'donation_records') {
         affectedDonorId = memoryStore.donationRecords.find((x) => x.id === id)?.donorId ?? null;
       } else if (table === 'certificates') {
         affectedDonorId = memoryStore.certificates.find((x) => x.id === id)?.donorId ?? null;
       }
-      if (table === 'donors') memoryStore.donors = memoryStore.donors.filter((x) => x.id !== id);
-      if (table === 'blood_requests') memoryStore.requests = memoryStore.requests.filter((x) => x.id !== id);
-      if (table === 'donation_records') memoryStore.donationRecords = memoryStore.donationRecords.filter((x) => x.id !== id);
-      if (table === 'certificates') memoryStore.certificates = memoryStore.certificates.filter((x) => x.id !== id);
-      if (table === 'community_posts') memoryStore.posts = memoryStore.posts.filter((x) => x.id !== id);
-      if (table === 'donation_camps') memoryStore.camps = memoryStore.camps.filter((x) => x.id !== id);
-      if (table === 'notices') memoryStore.notices = memoryStore.notices.filter((x) => x.id !== id);
-      if (table === 'notifications') memoryStore.notifications = memoryStore.notifications.filter((x) => x.id !== id);
+      if (table === 'donors') memoryStore.donors = filterNotId(memoryStore.donors);
+      if (table === 'blood_requests') memoryStore.requests = filterNotId(memoryStore.requests);
+      if (table === 'donation_records') memoryStore.donationRecords = filterNotId(memoryStore.donationRecords);
+      if (table === 'certificates') memoryStore.certificates = filterNotId(memoryStore.certificates);
+      if (table === 'community_posts') memoryStore.posts = filterNotId(memoryStore.posts);
+      if (table === 'donation_camps') memoryStore.camps = filterNotId(memoryStore.camps);
+      if (table === 'notices') memoryStore.notices = filterNotId(memoryStore.notices);
+      if (table === 'notifications') memoryStore.notifications = filterNotId(memoryStore.notifications);
+      if (!deleted) return res.status(404).json({ error: 'Record not found.' });
     }
 
     if (affectedDonorId) {

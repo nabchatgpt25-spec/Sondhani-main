@@ -11,8 +11,10 @@ import {
   Sparkles,
   X,
   Trash2,
+  Loader2,
 } from 'lucide-react';
 import { AuthUser, CommunityPost, Donor } from '../../types';
+import { uploadMediaFile } from '../../utils/uploadImage';
 
 interface CommunityViewProps {
   posts: CommunityPost[];
@@ -40,6 +42,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [showCreateModal, setShowCreateModal] = useState(false);
   const [postType, setPostType] = useState<'story' | 'achievement' | 'certificate' | 'general'>('story');
   const [content, setContent] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
   const [activeCommentsPostId, setActiveCommentsPostId] = useState<string | null>(null);
   const [confirmDeletePostId, setConfirmDeletePostId] = useState<string | null>(null);
@@ -108,6 +113,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       authorAvatar: currentDonor.avatarUrl,
       postType,
       content: content.trim(),
+      imageUrl: imageUrl.trim() || undefined,
       donationNumber: postType === 'story' ? currentDonor.donationCount : undefined,
       achievementTitle:
         postType === 'achievement' && currentDonor.achievements.length > 0
@@ -116,6 +122,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     });
 
     setContent('');
+    setImageUrl('');
+    setUploadError(null);
     setShowCreateModal(false);
   };
 
@@ -236,6 +244,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               <p className="text-xs sm:text-sm text-neutral-200 leading-relaxed whitespace-pre-line mb-4">
                 {post.content}
               </p>
+
+              {post.imageUrl && (
+                <div className="mb-4 rounded-2xl overflow-hidden border border-white/10 bg-neutral-950">
+                  <img
+                    src={post.imageUrl}
+                    alt={`${post.authorName} post attachment`}
+                    className="w-full max-h-96 object-cover"
+                    loading="lazy"
+                  />
+                </div>
+              )}
 
               {post.donationNumber && post.donationNumber > 0 && (
                 <div className="mb-4 p-4 rounded-2xl bg-gradient-to-r from-red-950/50 via-neutral-950 to-neutral-900 border border-red-500/30 flex items-center justify-between gap-4">
@@ -414,11 +433,54 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               className="w-full p-3.5 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs focus:outline-none focus:border-red-500"
             />
 
-            <div className="flex items-center justify-between pt-2">
-              <div className="flex items-center gap-2 text-neutral-400 text-xs">
-                <ImageIcon className="w-4 h-4" />
-                <span>Publishing as {currentDonor.fullName}</span>
+            {imageUrl && (
+              <div className="relative rounded-2xl overflow-hidden border border-white/10 bg-neutral-950">
+                <img src={imageUrl} alt="Upload preview" className="w-full max-h-48 object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setImageUrl('')}
+                  className="absolute top-2 right-2 p-1.5 rounded-lg bg-black/70 text-white hover:bg-red-600 transition-colors"
+                  aria-label="Remove attached photo"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
               </div>
+            )}
+
+            {uploadError && (
+              <p className="text-xs text-red-400">{uploadError}</p>
+            )}
+
+            <div className="flex items-center justify-between pt-2">
+              <label className="cursor-pointer inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-neutral-300 text-xs font-semibold transition-colors">
+                {uploadingImage ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-red-400" />
+                ) : (
+                  <ImageIcon className="w-4 h-4 text-red-400" />
+                )}
+                <span>{uploadingImage ? 'Uploading...' : imageUrl ? 'Replace Photo' : 'Attach Photo'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  className="hidden"
+                  disabled={uploadingImage}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setUploadError(null);
+                    setUploadingImage(true);
+                    try {
+                      const uploaded = await uploadMediaFile(file, 'community');
+                      setImageUrl(uploaded.url);
+                    } catch (err: any) {
+                      setUploadError(err?.message || 'Unable to upload photo.');
+                    } finally {
+                      setUploadingImage(false);
+                    }
+                  }}
+                />
+              </label>
 
               <div className="flex items-center gap-2">
                 <button
@@ -429,7 +491,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </button>
                 <button
                   onClick={handleFormSubmit}
-                  disabled={!content.trim()}
+                  disabled={!content.trim() || uploadingImage}
                   className="btn-tactile px-5 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md shadow-red-700/30"
                 >
                   Publish Post

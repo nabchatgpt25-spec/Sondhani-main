@@ -41,7 +41,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
   useEffect(() => {
+    setClaimSuperAdmin(bootstrapNeedsSuperAdmin);
+  }, [bootstrapNeedsSuperAdmin]);
+
+  useEffect(() => {
     if (!isOpen) return;
+    setError(null);
+    setInfoMessage(null);
+    setLoading(false);
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
@@ -98,7 +105,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         body: JSON.stringify(payload),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data?.error || 'Authentication failed. Please verify your credentials.');
         setLoading(false);

@@ -143,6 +143,7 @@ export default function App() {
   const [unlockedAchievement, setUnlockedAchievement] = useState<Achievement | null>(null);
   const [inspectedDonor, setInspectedDonor] = useState<Donor | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -159,10 +160,22 @@ export default function App() {
     accessTokenRef.current = accessToken;
   }, [accessToken]);
 
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) {
+        window.clearTimeout(toastTimerRef.current);
+      }
+    };
+  }, []);
+
   const showToast = useCallback((msg: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
     setToastMessage(msg);
-    setTimeout(() => {
+    toastTimerRef.current = window.setTimeout(() => {
       setToastMessage((prev) => (prev === msg ? null : prev));
+      toastTimerRef.current = null;
     }, 4500);
   }, []);
 
@@ -366,9 +379,11 @@ export default function App() {
     loadBootstrap(null);
   };
 
-  // Emergency request banner calculation (exclude pending unverified requests)
+  // Emergency request banner calculation (exclude pending unverified or closed requests)
   const criticalRequest = requests.find(
-    (r) => r.urgency === 'critical' && (r.status === 'verified' || r.status === 'active')
+    (r) =>
+      r.urgency === 'critical' &&
+      (r.status === 'verified' || r.status === 'active' || r.status === 'partially_fulfilled')
   );
 
   // Create Blood Request
@@ -1512,8 +1527,13 @@ export default function App() {
         onClose={() => setUnlockedAchievement(null)}
         onViewCertificate={() => {
           const matchCert =
-            certificates.find((c) => c.achievementName === unlockedAchievement?.name) ||
+            (currentDonor
+              ? certificates.find(
+                  (c) => c.donorId === currentDonor.id && c.achievementName === unlockedAchievement?.name
+                )
+              : undefined) ||
             (currentDonor ? certificates.find((c) => c.donorId === currentDonor.id) : undefined) ||
+            certificates.find((c) => c.achievementName === unlockedAchievement?.name) ||
             certificates[0];
           if (matchCert) setSelectedCertificate(matchCert);
         }}

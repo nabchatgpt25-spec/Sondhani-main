@@ -443,10 +443,16 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
                         className={`font-semibold px-2 py-0.5 rounded-full text-[10px] ${
                           isAvailable
                             ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-800/40'
+                            : donor.availabilityStatus === 'inactive'
+                            ? 'bg-neutral-800/80 text-neutral-300 border border-white/15'
                             : 'bg-amber-950/60 text-amber-300 border border-amber-800/40'
                         }`}
                       >
-                        {isAvailable ? 'Available Now' : 'Not Currently Eligible'}
+                        {isAvailable
+                          ? 'Available Now'
+                          : donor.availabilityStatus === 'inactive'
+                          ? 'Paused'
+                          : 'In Cooldown'}
                       </span>
                     </div>
                   </div>

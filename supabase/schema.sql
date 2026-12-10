@@ -41,6 +41,26 @@ alter table public.donors add column if not exists auth_user_id text;
 alter table public.donors add column if not exists role text not null default 'donor';
 alter table public.donors add column if not exists account_status text not null default 'active';
 alter table public.donors add column if not exists last_seen_at text;
+alter table public.donors add column if not exists full_name text not null default 'Sondhani Donor';
+alter table public.donors add column if not exists blood_group text not null default 'O+';
+alter table public.donors add column if not exists batch text not null default 'SZMC';
+alter table public.donors add column if not exists district_area text not null default 'SZMC Campus, Bogura';
+alter table public.donors add column if not exists avatar_url text not null default '';
+alter table public.donors add column if not exists cover_url text;
+alter table public.donors add column if not exists availability_status text not null default 'available';
+alter table public.donors add column if not exists last_donation_date text;
+alter table public.donors add column if not exists estimated_next_eligibility text not null default 'Ready';
+alter table public.donors add column if not exists donation_count integer not null default 0;
+alter table public.donors add column if not exists certificates_count integer not null default 0;
+alter table public.donors add column if not exists privacy_level text not null default 'public';
+alter table public.donors add column if not exists contact_preference text not null default 'allow_request';
+alter table public.donors add column if not exists phone_number text not null default '';
+alter table public.donors add column if not exists email text not null default '';
+alter table public.donors add column if not exists bio text;
+alter table public.donors add column if not exists achievements jsonb not null default '[]'::jsonb;
+alter table public.donors add column if not exists is_verified_donor boolean not null default false;
+alter table public.donors add column if not exists joined_date text not null default '';
+alter table public.donors add column if not exists created_at timestamptz not null default now();
 
 create table if not exists public.blood_requests (
   id text primary key,
@@ -61,6 +81,10 @@ create table if not exists public.blood_requests (
 );
 
 alter table public.blood_requests add column if not exists requester_donor_id text;
+alter table public.blood_requests add column if not exists units_required integer not null default 1;
+alter table public.blood_requests add column if not exists additional_info text;
+alter table public.blood_requests add column if not exists verified_by text;
+alter table public.blood_requests add column if not exists responses_count integer not null default 0;
 
 create table if not exists public.donation_records (
   id text primary key,
@@ -72,8 +96,13 @@ create table if not exists public.donation_records (
   status text not null default 'pending',
   verified_by text,
   verified_date text,
-  verification_notes text
+  verification_notes text,
+  proof_url text,
+  created_at timestamptz not null default now()
 );
+
+alter table public.donation_records add column if not exists proof_url text;
+alter table public.donation_records add column if not exists created_at timestamptz not null default now();
 
 create table if not exists public.certificates (
   id text primary key,
@@ -83,8 +112,11 @@ create table if not exists public.certificates (
   verified_donation_count integer not null,
   issue_date text not null,
   authorized_signer text not null,
-  qr_code_url text not null
+  qr_code_url text not null,
+  created_at timestamptz not null default now()
 );
+
+alter table public.certificates add column if not exists created_at timestamptz not null default now();
 
 create table if not exists public.community_posts (
   id text primary key,
@@ -101,8 +133,12 @@ create table if not exists public.community_posts (
   likes_count integer not null default 0,
   has_liked boolean not null default false,
   comments jsonb not null default '[]'::jsonb,
-  timestamp text not null
+  timestamp text not null,
+  created_at timestamptz not null default now()
 );
+
+alter table public.community_posts add column if not exists image_url text;
+alter table public.community_posts add column if not exists created_at timestamptz not null default now();
 
 create table if not exists public.donation_camps (
   id text primary key,
@@ -114,8 +150,11 @@ create table if not exists public.donation_camps (
   status text not null default 'upcoming',
   description text not null,
   registered_donors_count integer not null default 0,
-  is_registered boolean not null default false
+  is_registered boolean not null default false,
+  created_at timestamptz not null default now()
 );
+
+alter table public.donation_camps add column if not exists created_at timestamptz not null default now();
 
 create table if not exists public.notifications (
   id text primary key,
@@ -126,10 +165,12 @@ create table if not exists public.notifications (
   timestamp text not null,
   is_read boolean not null default false,
   action_url text,
-  entity_id text
+  entity_id text,
+  created_at timestamptz not null default now()
 );
 
 alter table public.notifications add column if not exists entity_id text;
+alter table public.notifications add column if not exists created_at timestamptz not null default now();
 
 create table if not exists public.notices (
   id text primary key,
@@ -296,6 +337,13 @@ end $$;
 
 do $$
 begin
+  alter table public.donors add constraint chk_donors_contact_pref
+    check (contact_preference in ('allow_request','hide_contact'));
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
   alter table public.blood_requests add constraint chk_requests_urgency
     check (urgency in ('normal','urgent','critical'));
 exception when duplicate_object then null;
@@ -312,6 +360,21 @@ do $$
 begin
   alter table public.donation_records add constraint chk_donations_status
     check (status in ('pending','verified','rejected'));
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter table public.community_posts add constraint chk_posts_type
+    check (post_type in ('story','achievement','certificate','general'));
+exception when duplicate_object then null;
+end $$;
+
+do $$
+begin
+  alter table public.donation_camps drop constraint if exists chk_camps_status;
+  alter table public.donation_camps add constraint chk_camps_status
+    check (status in ('upcoming','live','completed'));
 exception when duplicate_object then null;
 end $$;
 
@@ -408,6 +471,21 @@ create index if not exists idx_posts_author
 create index if not exists idx_post_comments_post
   on public.post_comments (post_id, created_at asc);
 
+create index if not exists idx_camp_registrations_donor
+  on public.camp_registrations (donor_id);
+
+create index if not exists idx_post_likes_donor
+  on public.post_likes (donor_id);
+
+create index if not exists idx_request_pledges_donor
+  on public.request_pledges (donor_id);
+
+create index if not exists idx_notification_reads_donor
+  on public.notification_reads (donor_id);
+
+create index if not exists idx_donor_contact_requests_target
+  on public.donor_contact_requests (target_donor_id, created_at desc);
+
 create index if not exists idx_notifications_user_read
   on public.notifications (user_id, is_read);
 
@@ -420,8 +498,13 @@ create index if not exists idx_activity_created
 create index if not exists idx_audit_created
   on public.admin_audit_logs (created_at desc, target_table);
 
+-- Seed default global site settings row idempotently
+insert into public.site_settings (id)
+values ('global')
+on conflict (id) do nothing;
+
 -- =========================================================
--- 4. ROW LEVEL SECURITY POLICIES
+-- 4. ROW LEVEL SECURITY POLICIES & GRANTS
 -- =========================================================
 
 alter table public.donors enable row level security;
@@ -478,8 +561,77 @@ create policy auth_read_site_settings on public.site_settings
   for select to anon, authenticated
   using (true);
 
+-- Explicit SQL privilege grants so service_role and public read policies never hit 42501 permission denied
+grant usage on schema public to anon, authenticated, service_role;
+grant all privileges on all tables in schema public to service_role;
+grant all privileges on all sequences in schema public to service_role;
+grant all privileges on all routines in schema public to service_role;
+grant select on public.donors to authenticated;
+grant select on public.notices to anon, authenticated;
+grant select on public.site_settings to anon, authenticated;
+
+alter default privileges in schema public grant all on tables to service_role;
+alter default privileges in schema public grant all on sequences to service_role;
+alter default privileges in schema public grant all on routines to service_role;
+
 -- =========================================================
--- 5. TRANSACTIONAL DONATION VERIFICATION RPC
+-- 5. SUPABASE STORAGE BUCKETS & POLICIES (PRODUCTION MEDIA)
+-- =========================================================
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values
+  ('donor-avatars', 'donor-avatars', true, 5242880, array['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+  ('donor-covers', 'donor-covers', true, 8388608, array['image/jpeg', 'image/png', 'image/webp']),
+  ('community-media', 'community-media', true, 8388608, array['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+  ('donation-proofs', 'donation-proofs', false, 8388608, array['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+on conflict (id) do update
+set public = excluded.public,
+    file_size_limit = excluded.file_size_limit,
+    allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists public_read_sondhani_media on storage.objects;
+create policy public_read_sondhani_media on storage.objects
+  for select to anon, authenticated
+  using (bucket_id in ('donor-avatars', 'donor-covers', 'community-media'));
+
+drop policy if exists auth_upload_own_sondhani_media on storage.objects;
+create policy auth_upload_own_sondhani_media on storage.objects
+  for insert to authenticated
+  with check (
+    bucket_id in ('donor-avatars', 'donor-covers', 'community-media', 'donation-proofs')
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists auth_update_own_sondhani_media on storage.objects;
+create policy auth_update_own_sondhani_media on storage.objects
+  for update to authenticated
+  using (
+    bucket_id in ('donor-avatars', 'donor-covers', 'community-media', 'donation-proofs')
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists auth_delete_own_sondhani_media on storage.objects;
+create policy auth_delete_own_sondhani_media on storage.objects
+  for delete to authenticated
+  using (
+    bucket_id in ('donor-avatars', 'donor-covers', 'community-media', 'donation-proofs')
+    and (storage.foldername(name))[1] = auth.uid()::text
+  );
+
+drop policy if exists service_role_all_storage_objects on storage.objects;
+create policy service_role_all_storage_objects on storage.objects
+  for all to service_role
+  using (true)
+  with check (true);
+
+drop policy if exists service_role_all_storage_buckets on storage.buckets;
+create policy service_role_all_storage_buckets on storage.buckets
+  for all to service_role
+  using (true)
+  with check (true);
+
+-- =========================================================
+-- 6. TRANSACTIONAL DONATION VERIFICATION RPC
 -- =========================================================
 
 create or replace function public.approve_donation_tx(
@@ -498,7 +650,12 @@ declare
   v_donor public.donors%rowtype;
   v_verified_date text;
   v_today text;
+  v_don_date date;
+  v_last_date date;
+  v_latest_date date;
+  v_next_elig_date date;
   v_next_elig text;
+  v_next_status text;
   v_new_count integer;
   v_cert_seq bigint;
   v_cert_id text;
@@ -521,7 +678,23 @@ begin
   end if;
 
   v_today := to_char(current_date, 'YYYY-MM-DD');
-  v_next_elig := to_char((current_date + interval '90 days')::date, 'YYYY-MM-DD');
+  v_don_date := case
+    when v_don.date ~ '^\d{4}-\d{2}-\d{2}$' then v_don.date::date
+    else current_date
+  end;
+  v_last_date := case
+    when v_donor.last_donation_date ~ '^\d{4}-\d{2}-\d{2}$' then v_donor.last_donation_date::date
+    else null
+  end;
+  v_latest_date := coalesce(greatest(v_last_date, v_don_date), v_don_date);
+  v_next_elig_date := (v_latest_date + interval '90 days')::date;
+  if current_date < v_next_elig_date then
+    v_next_elig := to_char(v_next_elig_date, 'YYYY-MM-DD');
+    v_next_status := case when v_donor.availability_status = 'inactive' then 'inactive' else 'ineligible' end;
+  else
+    v_next_elig := 'Ready';
+    v_next_status := case when v_donor.availability_status = 'inactive' then 'inactive' else 'available' end;
+  end if;
   v_verified_date := to_char(current_date, 'DD Mon YYYY');
   v_new_count := greatest(0, coalesce(v_donor.donation_count, 0)) + 1;
   v_verifier_label := p_actor_name || ' (' || case when p_actor_role = 'super_admin' then 'Super Admin' else 'Admin' end || ')';
@@ -549,9 +722,9 @@ begin
   update public.donors
   set donation_count = v_new_count,
       certificates_count = greatest(0, coalesce(v_donor.certificates_count, 0)) + 1,
-      last_donation_date = v_today,
+      last_donation_date = to_char(v_latest_date, 'YYYY-MM-DD'),
       estimated_next_eligibility = v_next_elig,
-      availability_status = 'ineligible'
+      availability_status = v_next_status
   where id = v_donor.id;
 
   insert into public.certificates (
@@ -591,3 +764,7 @@ begin
   );
 end;
 $$;
+
+grant execute on function public.approve_donation_tx(text, text, text, text) to service_role;
+
+notify pgrst, 'reload schema';

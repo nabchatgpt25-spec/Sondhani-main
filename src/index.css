@@ -253,6 +253,8 @@ html[data-theme="light"] .site-shell .theme-accent-bg {
   body {
     background: #ffffff !important;
     color: #1a1815 !important;
+    height: auto !important;
+    overflow: hidden !important;
   }
 
   body * {

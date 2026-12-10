@@ -18,6 +18,11 @@ import {
 } from 'lucide-react';
 import { BloodRequest } from '../../types';
 
+function sanitizeTelHref(phone: string): string {
+  const cleaned = phone.replace(/[^\d+]/g, '');
+  return cleaned ? `tel:${cleaned}` : '#';
+}
+
 interface ResponderSummary {
   id: string;
   fullName: string;
@@ -248,7 +253,7 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
               </span>
             ) : (
               <a
-                href={`tel:${request.contactPhone}`}
+                href={sanitizeTelHref(request.contactPhone)}
                 className="font-mono font-bold text-emerald-400 hover:underline"
               >
                 {request.contactPhone}
@@ -305,7 +310,7 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
                       <span className="text-[10px] text-neutral-400 shrink-0">Admin Desk</span>
                     ) : (
                       <a
-                        href={`tel:${resp.phoneNumber}`}
+                        href={sanitizeTelHref(resp.phoneNumber)}
                         className="text-[11px] font-mono font-bold text-emerald-400 hover:underline shrink-0"
                       >
                         {resp.phoneNumber}
@@ -375,7 +380,7 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
             </button>
             {!isPhoneMasked && (
               <a
-                href={`tel:${request.contactPhone}`}
+                href={sanitizeTelHref(request.contactPhone)}
                 className="btn-tactile flex-1 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs flex items-center justify-center gap-2 border border-white/10"
               >
                 <Phone className="w-4 h-4 text-red-400" />

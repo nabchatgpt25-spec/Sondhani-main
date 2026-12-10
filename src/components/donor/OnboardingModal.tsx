@@ -9,9 +9,11 @@ import {
   Heart,
   Loader2,
   AlertCircle,
+  Upload,
 } from 'lucide-react';
 import { BloodGroup, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
+import { uploadMediaFile } from '../../utils/uploadImage';
 
 interface OnboardingModalProps {
   isOpen: boolean;
@@ -42,6 +44,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   );
   const [isDone, setIsDone] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -253,24 +256,55 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 <div className="space-y-1">
                   <h3 className="text-xl font-bold text-white">Profile Photo</h3>
                   <p className="text-xs text-neutral-400">
-                    Displays on your digital donor passport and milestone badges.
+                    Upload a portrait or paste an image URL for your digital donor passport.
                   </p>
                 </div>
                 <div className="flex items-center gap-4">
                   <img
                     src={avatarUrl}
                     alt="Preview"
-                    className="w-16 h-16 rounded-2xl object-cover ring-2 ring-red-500"
+                    className="w-16 h-16 rounded-2xl object-cover ring-2 ring-red-500 shrink-0"
                   />
-                  <div className="flex-1">
+                  <div className="flex-1 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <label className="cursor-pointer inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-semibold text-white transition-colors">
+                        {uploadingPhoto ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : (
+                          <Upload className="w-3.5 h-3.5 text-red-400" />
+                        )}
+                        <span>{uploadingPhoto ? 'Uploading...' : 'Upload Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp,image/gif"
+                          className="hidden"
+                          disabled={uploadingPhoto}
+                          onChange={async (e) => {
+                            const file = e.target.files?.[0];
+                            e.target.value = '';
+                            if (!file) return;
+                            setError(null);
+                            setUploadingPhoto(true);
+                            try {
+                              const uploaded = await uploadMediaFile(file, 'avatar');
+                              setAvatarUrl(uploaded.url);
+                            } catch (err: any) {
+                              setError(err?.message || 'Unable to upload photo.');
+                            } finally {
+                              setUploadingPhoto(false);
+                            }
+                          }}
+                        />
+                      </label>
+                      <span className="text-[10px] text-neutral-500">JPG, PNG, WebP up to 5MB</span>
+                    </div>
                     <input
                       type="text"
                       value={avatarUrl}
                       onChange={(e) => setAvatarUrl(e.target.value)}
-                      placeholder="Photo URL"
+                      placeholder="Or paste Photo URL"
                       className="w-full px-3 py-2 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs focus:outline-none focus:border-red-500"
                     />
-                    <p className="text-[10px] text-neutral-500 mt-1">Default medical avatar assigned</p>
                   </div>
                 </div>
               </div>

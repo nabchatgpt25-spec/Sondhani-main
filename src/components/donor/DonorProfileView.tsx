@@ -14,6 +14,7 @@ import {
   X,
   Loader2,
   Lock,
+  Upload,
 } from 'lucide-react';
 import {
   AvailabilityStatus,
@@ -25,6 +26,7 @@ import {
 } from '../../types';
 import { SYSTEM_ACHIEVEMENTS } from '../../data/mockData';
 import { EligibilityCooldownRing } from './EligibilityCooldownRing';
+import { uploadMediaFile } from '../../utils/uploadImage';
 
 interface DonorProfileViewProps {
   donor: Donor;
@@ -58,6 +60,10 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
   const [districtArea, setDistrictArea] = useState(donor.districtArea);
   const [phoneNumber, setPhoneNumber] = useState(donor.phoneNumber);
   const [bio, setBio] = useState(donor.bio || '');
+  const [avatarUrl, setAvatarUrl] = useState(donor.avatarUrl);
+  const [coverUrl, setCoverUrl] = useState(donor.coverUrl || '');
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [availabilityStatus, setAvailabilityStatus] = useState<AvailabilityStatus>(donor.availabilityStatus);
   const [privacyLevel, setPrivacyLevel] = useState<PrivacyLevel>(donor.privacyLevel);
   const [contactPreference, setContactPreference] = useState<ContactPreference>(donor.contactPreference);
@@ -70,6 +76,8 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
     setDistrictArea(donor.districtArea);
     setPhoneNumber(donor.phoneNumber);
     setBio(donor.bio || '');
+    setAvatarUrl(donor.avatarUrl);
+    setCoverUrl(donor.coverUrl || '');
     setAvailabilityStatus(donor.availabilityStatus);
     setPrivacyLevel(donor.privacyLevel);
     setContactPreference(donor.contactPreference);
@@ -126,6 +134,8 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
       districtArea: districtArea.trim(),
       phoneNumber: phoneNumber.trim(),
       bio: bio.trim(),
+      avatarUrl: avatarUrl.trim(),
+      coverUrl: coverUrl.trim() || undefined,
       availabilityStatus,
       privacyLevel,
       contactPreference,
@@ -269,9 +279,25 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
 
             <div className="p-3 rounded-2xl bg-neutral-950/60 border border-white/5">
               <div className="flex items-center justify-center gap-1.5">
-                <span className={`w-2.5 h-2.5 rounded-full ${isAvailable ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
-                <span className={`text-sm font-bold ${isAvailable ? 'text-emerald-400' : 'text-amber-400'}`}>
-                  {isAvailable ? 'AVAILABLE' : 'COOLDOWN'}
+                <span
+                  className={`w-2.5 h-2.5 rounded-full ${
+                    isAvailable
+                      ? 'bg-emerald-400 animate-pulse'
+                      : donor.availabilityStatus === 'inactive'
+                      ? 'bg-neutral-400'
+                      : 'bg-amber-400'
+                  }`}
+                />
+                <span
+                  className={`text-sm font-bold ${
+                    isAvailable
+                      ? 'text-emerald-400'
+                      : donor.availabilityStatus === 'inactive'
+                      ? 'text-neutral-300'
+                      : 'text-amber-400'
+                  }`}
+                >
+                  {isAvailable ? 'AVAILABLE' : donor.availabilityStatus === 'inactive' ? 'PAUSED' : 'COOLDOWN'}
                 </span>
               </div>
               <div className="text-[11px] font-semibold text-neutral-400 uppercase tracking-wider mt-0.5">
@@ -777,6 +803,91 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
                     <option value="allow_request">Allow Requests</option>
                     <option value="hide_contact">Hide Contact</option>
                   </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-2xl bg-neutral-950/70 border border-white/10">
+                <div className="flex items-center gap-3">
+                  <img
+                    src={avatarUrl || donor.avatarUrl}
+                    alt="Avatar preview"
+                    className="w-12 h-12 rounded-xl object-cover ring-1 ring-white/20 shrink-0"
+                  />
+                  <div className="space-y-1">
+                    <div className="font-semibold text-neutral-300">Profile Photo</div>
+                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-semibold text-white">
+                      {uploadingAvatar ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Upload className="w-3 h-3 text-red-400" />
+                      )}
+                      <span>{uploadingAvatar ? 'Uploading...' : 'Change Avatar'}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/gif"
+                        className="hidden"
+                        disabled={uploadingAvatar}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          setEditError(null);
+                          setUploadingAvatar(true);
+                          try {
+                            const uploaded = await uploadMediaFile(file, 'avatar');
+                            setAvatarUrl(uploaded.url);
+                          } catch (err: any) {
+                            setEditError(err?.message || 'Failed to upload avatar.');
+                          } finally {
+                            setUploadingAvatar(false);
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <img
+                    src={
+                      coverUrl ||
+                      'https://images.unsplash.com/photo-1579684385127-1ef15d508118?w=1200&auto=format&fit=crop&q=80'
+                    }
+                    alt="Cover preview"
+                    className="w-16 h-12 rounded-xl object-cover ring-1 ring-white/20 shrink-0"
+                  />
+                  <div className="space-y-1">
+                    <div className="font-semibold text-neutral-300">Cover Banner</div>
+                    <label className="cursor-pointer inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-semibold text-white">
+                      {uploadingCover ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <Upload className="w-3 h-3 text-red-400" />
+                      )}
+                      <span>{uploadingCover ? 'Uploading...' : 'Change Cover'}</span>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="hidden"
+                        disabled={uploadingCover}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          e.target.value = '';
+                          if (!file) return;
+                          setEditError(null);
+                          setUploadingCover(true);
+                          try {
+                            const uploaded = await uploadMediaFile(file, 'cover');
+                            setCoverUrl(uploaded.url);
+                          } catch (err: any) {
+                            setEditError(err?.message || 'Failed to upload cover photo.');
+                          } finally {
+                            setUploadingCover(false);
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
                 </div>
               </div>
 

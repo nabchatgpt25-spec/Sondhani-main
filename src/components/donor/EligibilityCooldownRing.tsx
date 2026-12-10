@@ -35,7 +35,10 @@ export const EligibilityCooldownRing: React.FC<EligibilityCooldownRingProps> = (
       };
     }
 
-    if (donor.availabilityStatus === 'available' || donor.estimatedNextEligibility.toLowerCase() === 'ready') {
+    if (
+      donor.availabilityStatus === 'available' ||
+      (donor.estimatedNextEligibility || '').toLowerCase() === 'ready'
+    ) {
       return {
         percent: 100,
         daysElapsed: STANDARD_INTERVAL_DAYS,

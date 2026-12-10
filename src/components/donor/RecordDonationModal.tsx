@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { X, Droplet, Calendar, MapPin, Info, Loader2, AlertCircle } from 'lucide-react';
+import { X, Droplet, Calendar, MapPin, Info, Loader2, AlertCircle, Upload, FileCheck2 } from 'lucide-react';
 import { BloodGroup, DonationRecord } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
+import { uploadMediaFile } from '../../utils/uploadImage';
 
 interface RecordDonationModalProps {
   isOpen: boolean;
@@ -26,6 +27,8 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
   const [location, setLocation] = useState('SZMC Blood Center, 1st Floor Hospital Building');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>(donorBloodGroup);
   const [notes, setNotes] = useState('Voluntary donation at SZMC Blood Center for emergency patient.');
+  const [proofUrl, setProofUrl] = useState<string | undefined>(undefined);
+  const [uploadingProof, setUploadingProof] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,6 +36,8 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
     if (isOpen) {
       setBloodGroup(donorBloodGroup);
       setDate(new Date().toISOString().split('T')[0]);
+      setProofUrl(undefined);
+      setUploadingProof(false);
       setError(null);
       setLoading(false);
     }
@@ -60,6 +65,7 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
       location: location.trim(),
       bloodGroup,
       verificationNotes: notes.trim(),
+      proofUrl,
     });
     setLoading(false);
     if (!res.ok) {
@@ -170,6 +176,54 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
               placeholder="e.g. Transfused for patient in CCU Bed 4"
               className="w-full p-3 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs focus:outline-none focus:border-red-500"
             />
+          </div>
+
+          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-neutral-950 border border-white/10 text-xs">
+            <div className="flex items-center gap-2 text-neutral-300">
+              {proofUrl ? (
+                <FileCheck2 className="w-4 h-4 text-emerald-400 shrink-0" />
+              ) : (
+                <Upload className="w-4 h-4 text-neutral-400 shrink-0" />
+              )}
+              <span>
+                {proofUrl ? 'Blood bank slip attached (private)' : 'Blood Bank Slip / Proof (Optional)'}
+              </span>
+            </div>
+            <div className="flex items-center gap-2">
+              {proofUrl && (
+                <button
+                  type="button"
+                  onClick={() => setProofUrl(undefined)}
+                  className="text-[11px] text-neutral-400 hover:text-red-400"
+                >
+                  Remove
+                </button>
+              )}
+              <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 text-white font-semibold text-[11px]">
+                {uploadingProof ? 'Uploading...' : proofUrl ? 'Replace' : 'Upload File'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,application/pdf"
+                  className="hidden"
+                  disabled={uploadingProof}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setError(null);
+                    setUploadingProof(true);
+                    try {
+                      const uploaded = await uploadMediaFile(file, 'donation_proof');
+                      setProofUrl(uploaded.url);
+                    } catch (err: any) {
+                      setError(err?.message || 'Unable to upload proof file.');
+                    } finally {
+                      setUploadingProof(false);
+                    }
+                  }}
+                />
+              </label>
+            </div>
           </div>
 
           <div className="p-3.5 rounded-xl bg-red-950/20 border border-red-800/30 flex items-start gap-2 text-[11px] text-neutral-300">
