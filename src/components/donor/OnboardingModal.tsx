@@ -7,6 +7,8 @@ import {
   GraduationCap,
   MapPin,
   Heart,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { BloodGroup, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
@@ -15,7 +17,7 @@ interface OnboardingModalProps {
   isOpen: boolean;
   initialDonor?: Donor | null;
   onClose: () => void;
-  onComplete: (newDonorData: Partial<Donor>) => Promise<void> | void;
+  onComplete: (newDonorData: Partial<Donor>) => Promise<{ ok: boolean; error?: string } | void> | void;
 }
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
@@ -39,11 +41,15 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     initialDonor?.availabilityStatus === 'ineligible' ? 'ineligible' : 'available'
   );
   const [isDone, setIsDone] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (isOpen) {
       setStep(1);
       setIsDone(false);
+      setSubmitting(false);
+      setError(null);
       if (initialDonor) {
         setFullName(initialDonor.fullName || '');
         setBloodGroup(initialDonor.bloodGroup || 'O+');
@@ -58,13 +64,25 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
     }
   }, [isOpen, initialDonor]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleNext = async () => {
+    if (submitting) return;
+    setError(null);
     if (step < totalSteps) {
       setStep(step + 1);
     } else {
-      await onComplete({
+      setSubmitting(true);
+      const result = await onComplete({
         fullName: fullName.trim() || initialDonor?.fullName || 'New Sondhani Donor',
         bloodGroup,
         batch: batch.trim(),
@@ -72,6 +90,11 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
         avatarUrl: avatarUrl.trim(),
         availabilityStatus: availability,
       });
+      setSubmitting(false);
+      if (result && result.ok === false) {
+        setError(result.error || 'Unable to save donor profile.');
+        return;
+      }
       setIsDone(true);
     }
   };
@@ -81,7 +104,12 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
+    >
       <div className="relative w-full max-w-lg rounded-3xl bg-[#0E121B] border border-white/15 p-6 sm:p-8 shadow-2xl animate-scale-up">
         <button
           onClick={onClose}
@@ -286,11 +314,18 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               </div>
             )}
 
+            {error && (
+              <div className="mt-4 p-3 rounded-xl bg-red-950/50 border border-red-500/40 text-xs text-red-300 flex items-start gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
+              </div>
+            )}
+
             <div className="pt-6 mt-6 border-t border-white/10 flex items-center justify-between">
               <button
                 type="button"
                 onClick={handleBack}
-                disabled={step === 1}
+                disabled={step === 1 || submitting}
                 className="px-4 py-2 rounded-xl text-xs font-semibold text-neutral-400 hover:text-white disabled:opacity-30 disabled:pointer-events-none flex items-center gap-1.5"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -300,10 +335,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <button
                 type="button"
                 onClick={handleNext}
-                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 text-white font-bold text-xs shadow-lg shadow-red-700/30 flex items-center gap-2"
+                disabled={submitting}
+                className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 disabled:opacity-60 text-white font-bold text-xs shadow-lg shadow-red-700/30 flex items-center gap-2"
               >
-                <span>{step === totalSteps ? 'Save Donor Profile' : 'Next Step'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <span>
+                  {submitting
+                    ? 'Saving...'
+                    : step === totalSteps
+                    ? 'Save Donor Profile'
+                    : 'Next Step'}
+                </span>
+                {submitting ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ArrowRight className="w-3.5 h-3.5" />
+                )}
               </button>
             </div>
           </div>

@@ -34,6 +34,15 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
     setRequesterPhone('');
   }, [donor?.id, defaultRequesterName]);
 
+  useEffect(() => {
+    if (!donor) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [donor, onClose]);
+
   if (!donor) return null;
 
   const handleSend = async (e: React.FormEvent) => {
@@ -70,7 +79,12 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in"
+    >
       <div className="relative w-full max-w-md rounded-3xl bg-[#0E121B] border border-white/15 p-6 sm:p-7 shadow-2xl">
         <button
           onClick={onClose}
@@ -102,8 +116,14 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
           </div>
           <p className="text-neutral-400 text-[11px] leading-relaxed">
             In compliance with Sondhani rules, direct numbers remain protected (
-            {donor.phoneNumber ? maskPhoneNumber(donor.phoneNumber) : 'Protected'}). Submitting this
-            request sends an alert directly to {donor.fullName}&apos;s portal notifications and the Sondhani desk.
+            {donor.phoneNumber
+              ? donor.phoneNumber.includes('•') ||
+                donor.phoneNumber.includes('*') ||
+                donor.phoneNumber.toLowerCase().includes('protected')
+                ? donor.phoneNumber
+                : maskPhoneNumber(donor.phoneNumber)
+              : 'Protected'}
+            ). Submitting this request sends an alert directly to {donor.fullName}&apos;s portal notifications and the Sondhani desk.
           </p>
         </div>
 

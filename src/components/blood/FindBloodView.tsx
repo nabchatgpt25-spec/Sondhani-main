@@ -1,23 +1,22 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { 
   Search, 
   Droplet, 
   MapPin, 
   ShieldCheck, 
-  Calendar, 
   PhoneCall, 
   Eye, 
-  Filter, 
   CheckCircle2, 
-  AlertCircle,
   Clock,
-  Sparkles
+  GraduationCap,
+  ArrowUpDown,
 } from 'lucide-react';
 import { BloodGroup, Donor } from '../../types';
-import { BLOOD_GROUPS, isBloodCompatible, maskPhoneNumber } from '../../utils/bloodUtils';
+import { BLOOD_GROUPS, getCompatibleDonorsFor, isBloodCompatible } from '../../utils/bloodUtils';
 
 interface FindBloodViewProps {
   donors?: Donor[];
+  initialBloodGroup?: BloodGroup | 'ALL';
   onSelectDonor: (donor: Donor) => void;
   onRequestBlood: () => void;
   onOpenContactModal?: (donor: Donor) => void;
@@ -25,45 +24,69 @@ interface FindBloodViewProps {
 
 export const FindBloodView: React.FC<FindBloodViewProps> = ({
   donors = [],
+  initialBloodGroup = 'ALL',
   onSelectDonor,
   onRequestBlood,
   onOpenContactModal,
 }) => {
-  const [selectedBloodGroup, setSelectedBloodGroup] = useState<BloodGroup | 'ALL'>('ALL');
+  const [selectedBloodGroup, setSelectedBloodGroup] = useState<BloodGroup | 'ALL'>(initialBloodGroup);
   const [recipientBloodGroup, setRecipientBloodGroup] = useState<BloodGroup | 'NONE'>('NONE');
   const [selectedArea, setSelectedArea] = useState<string>('ALL');
+  const [selectedBatch, setSelectedBatch] = useState<string>('ALL');
+  const [sortBy, setSortBy] = useState<'smart' | 'available_first' | 'most_donations'>('smart');
   const [onlyAvailable, setOnlyAvailable] = useState<boolean>(false);
   const [searchQuery, setSearchQuery] = useState<string>('');
 
+  useEffect(() => {
+    setSelectedBloodGroup(initialBloodGroup);
+    if (initialBloodGroup !== 'ALL') {
+      setRecipientBloodGroup('NONE');
+    }
+  }, [initialBloodGroup]);
+
   const safeDonors = donors || [];
 
+  const compatibleGroupsBreakdown = useMemo(() => {
+    if (recipientBloodGroup === 'NONE') return [];
+    return getCompatibleDonorsFor(recipientBloodGroup).map((bg) => ({
+      group: bg,
+      availableCount: safeDonors.filter(
+        (d) => d.bloodGroup === bg && d.availabilityStatus === 'available'
+      ).length,
+      totalCount: safeDonors.filter((d) => d.bloodGroup === bg).length,
+    }));
+  }, [recipientBloodGroup, safeDonors]);
+
   const areas = useMemo(() => {
-    const list = Array.from(new Set(safeDonors.map((d) => d?.districtArea))).filter(Boolean);
+    const list = Array.from(new Set(safeDonors.map((d) => d?.districtArea))).filter(Boolean).sort();
     return ['ALL', ...list];
   }, [safeDonors]);
 
-  // Filter donors
+  const batches = useMemo(() => {
+    const list = Array.from(new Set(safeDonors.map((d) => d?.batch))).filter(Boolean).sort();
+    return ['ALL', ...list];
+  }, [safeDonors]);
+
+  // Filter & sort donors
   const filteredDonors = useMemo(() => {
-    return safeDonors.filter((donor) => {
-      // Blood group filter
+    const list = safeDonors.filter((donor) => {
       if (selectedBloodGroup !== 'ALL' && donor.bloodGroup !== selectedBloodGroup) {
         return false;
       }
-      // If recipient compatibility mode is active
       if (recipientBloodGroup !== 'NONE') {
         if (!isBloodCompatible(donor.bloodGroup, recipientBloodGroup)) {
           return false;
         }
       }
-      // Area filter
       if (selectedArea !== 'ALL' && donor.districtArea !== selectedArea) {
         return false;
       }
-      // Availability
+      if (selectedBatch !== 'ALL' && donor.batch !== selectedBatch) {
+        return false;
+      }
       if (onlyAvailable && donor.availabilityStatus !== 'available') {
         return false;
       }
-      // Search query (name, batch, district)
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchesName = donor.fullName.toLowerCase().includes(q);
@@ -75,7 +98,36 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
       }
       return true;
     });
-  }, [donors, selectedBloodGroup, recipientBloodGroup, selectedArea, onlyAvailable, searchQuery]);
+
+    const availabilityScore = (status: Donor['availabilityStatus']) =>
+      status === 'available' ? 2 : status === 'ineligible' ? 1 : 0;
+
+    return [...list].sort((a, b) => {
+      if (sortBy === 'most_donations') {
+        if (b.donationCount !== a.donationCount) return b.donationCount - a.donationCount;
+        return availabilityScore(b.availabilityStatus) - availabilityScore(a.availabilityStatus);
+      }
+      if (sortBy === 'available_first') {
+        const avDiff = availabilityScore(b.availabilityStatus) - availabilityScore(a.availabilityStatus);
+        if (avDiff !== 0) return avDiff;
+        return a.fullName.localeCompare(b.fullName);
+      }
+      // 'smart': available now -> verified donor -> verified donation count
+      const avDiff = availabilityScore(b.availabilityStatus) - availabilityScore(a.availabilityStatus);
+      if (avDiff !== 0) return avDiff;
+      if (a.isVerifiedDonor !== b.isVerifiedDonor) return a.isVerifiedDonor ? -1 : 1;
+      return b.donationCount - a.donationCount;
+    });
+  }, [
+    safeDonors,
+    selectedBloodGroup,
+    recipientBloodGroup,
+    selectedArea,
+    selectedBatch,
+    sortBy,
+    onlyAvailable,
+    searchQuery,
+  ]);
 
   return (
     <div className="py-8 sm:py-12 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-8">
@@ -105,31 +157,63 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
 
       {/* Filter Bar */}
       <div className="rounded-2xl bg-neutral-900/80 border border-white/10 p-5 backdrop-blur-xl space-y-5">
-        {/* Search Bar & Area */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div className="relative md:col-span-2">
+        {/* Search Bar, Hostel/Area, Batch & Sort */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+          <div className="relative sm:col-span-2">
             <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search donor name, batch (e.g. 2nd Year), or location..."
+              placeholder="Search donor name, batch, hostel, or ward..."
               className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-neutral-950 border border-white/10 text-white placeholder-neutral-500 text-sm focus:outline-none focus:border-red-500 transition-colors"
             />
           </div>
 
           <div>
             <select
+              aria-label="Filter by hostel or area"
               value={selectedArea}
               onChange={(e) => setSelectedArea(e.target.value)}
               className="w-full px-3.5 py-2.5 rounded-xl bg-neutral-950 border border-white/10 text-white text-sm focus:outline-none focus:border-red-500 transition-colors"
             >
-              <option value="ALL">All Bogura Locations / Wards</option>
+              <option value="ALL">All Campus Hostels / Areas</option>
               {areas.filter((a) => a !== 'ALL').map((area) => (
                 <option key={area} value={area}>
                   {area}
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div className="relative">
+            <GraduationCap className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <select
+              aria-label="Filter by SZMC batch or year"
+              value={selectedBatch}
+              onChange={(e) => setSelectedBatch(e.target.value)}
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-neutral-950 border border-white/10 text-white text-sm focus:outline-none focus:border-red-500 transition-colors"
+            >
+              <option value="ALL">All SZMC Batches</option>
+              {batches.filter((b) => b !== 'ALL').map((batch) => (
+                <option key={batch} value={batch}>
+                  {batch}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="relative">
+            <ArrowUpDown className="w-4 h-4 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <select
+              aria-label="Sort donors"
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as typeof sortBy)}
+              className="w-full pl-9 pr-3 py-2.5 rounded-xl bg-neutral-950 border border-white/10 text-white text-sm focus:outline-none focus:border-red-500 transition-colors"
+            >
+              <option value="smart">Sort: Ready &amp; Verified</option>
+              <option value="available_first">Sort: Available Now First</option>
+              <option value="most_donations">Sort: Most Donations</option>
             </select>
           </div>
         </div>
@@ -144,6 +228,10 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
               onClick={() => {
                 setSelectedBloodGroup('ALL');
                 setRecipientBloodGroup('NONE');
+                setSelectedArea('ALL');
+                setSelectedBatch('ALL');
+                setOnlyAvailable(false);
+                setSearchQuery('');
               }}
               className="text-[11px] text-red-400 hover:underline"
             >
@@ -212,6 +300,31 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
             <span>Show Only Currently Eligible Donors</span>
           </label>
         </div>
+
+        {compatibleGroupsBreakdown.length > 0 && (
+          <div className="pt-3 border-t border-white/5 flex flex-wrap items-center gap-2 animate-fade-in">
+            <span className="text-[11px] font-semibold text-neutral-400">
+              Compatible donor groups for {recipientBloodGroup}:
+            </span>
+            {compatibleGroupsBreakdown.map((item) => (
+              <button
+                key={item.group}
+                type="button"
+                onClick={() => {
+                  setSelectedBloodGroup(item.group);
+                  setRecipientBloodGroup('NONE');
+                }}
+                className="btn-tactile px-2.5 py-1 rounded-lg bg-red-950/60 hover:bg-red-900/70 border border-red-700/40 text-[11px] font-bold text-red-200 flex items-center gap-1.5"
+                title={`Filter directory to ${item.group} donors`}
+              >
+                <span>{item.group}</span>
+                <span className="text-neutral-400 font-normal tabular-nums">
+                  ({item.availableCount} ready)
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Results Header */}
@@ -237,10 +350,11 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
               setSelectedBloodGroup('ALL');
               setRecipientBloodGroup('NONE');
               setSelectedArea('ALL');
+              setSelectedBatch('ALL');
               setOnlyAvailable(false);
               setSearchQuery('');
             }}
-            className="px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-white border border-white/10"
+            className="btn-tactile px-4 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-xs font-semibold text-white border border-white/10"
           >
             Reset All Filters
           </button>
@@ -253,7 +367,7 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
             return (
               <div
                 key={donor.id}
-                className="rounded-2xl bg-neutral-900/60 border border-white/10 p-5 backdrop-blur-md hover:border-white/20 transition-all flex flex-col justify-between group shadow-lg shadow-black/20"
+                className="rounded-2xl bg-neutral-900/60 border border-white/10 p-5 backdrop-blur-md hover:border-white/25 hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between group shadow-lg shadow-black/20"
               >
                 <div>
                   {/* Top row: Blood Group Badge & Availability */}
@@ -278,7 +392,9 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
                             {donor.fullName}
                           </h3>
                           {donor.isVerifiedDonor ? (
-                            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" title="Verified by SZMC Admin" />
+                            <span title="Verified by SZMC Admin" className="inline-flex shrink-0">
+                              <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                            </span>
                           ) : (
                             <span
                               className="px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[9px] font-bold uppercase"
@@ -347,19 +463,21 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
                 <div className="pt-4 flex items-center gap-2">
                   <button
                     onClick={() => onSelectDonor(donor)}
-                    className="flex-1 py-2 px-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold border border-white/10 flex items-center justify-center gap-1.5 transition-colors"
+                    className="btn-tactile flex-1 py-2 px-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold border border-white/10 flex items-center justify-center gap-1.5"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     <span>View Profile</span>
                   </button>
 
-                  <button
-                    onClick={() => onOpenContactModal(donor)}
-                    className="py-2 px-3.5 rounded-xl bg-red-600/90 hover:bg-red-500 text-white text-xs font-bold shadow-md shadow-red-900/30 flex items-center justify-center gap-1.5 transition-all"
-                  >
-                    <PhoneCall className="w-3.5 h-3.5" />
-                    <span>Contact</span>
-                  </button>
+                  {onOpenContactModal && (
+                    <button
+                      onClick={() => onOpenContactModal(donor)}
+                      className="btn-tactile py-2 px-3.5 rounded-xl bg-red-600/90 hover:bg-red-500 text-white text-xs font-bold shadow-md shadow-red-900/30 flex items-center justify-center gap-1.5"
+                    >
+                      <PhoneCall className="w-3.5 h-3.5" />
+                      <span>Contact</span>
+                    </button>
+                  )}
                 </div>
               </div>
             );

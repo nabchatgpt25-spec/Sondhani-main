@@ -18,6 +18,7 @@ import {
   User,
   BadgeCheck,
   ListChecks,
+  Command,
 } from 'lucide-react';
 import { AuthUser, Donor, InternalNotification, SiteSettings } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
@@ -32,6 +33,7 @@ interface NavbarProps {
   onOpenNotifications: () => void;
   onOpenEmergencyModal: () => void;
   onOpenVerifyCert?: () => void;
+  onOpenQuickJump?: () => void;
   onOpenAuth: () => void;
   onLogout: () => void;
 }
@@ -46,6 +48,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenNotifications,
   onOpenEmergencyModal,
   onOpenVerifyCert,
+  onOpenQuickJump,
   onOpenAuth,
   onLogout,
 }) => {
@@ -206,6 +209,19 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span className="sm:hidden">Request</span>
           </button>
 
+          {onOpenQuickJump && (
+            <button
+              type="button"
+              onClick={onOpenQuickJump}
+              className="min-w-[40px] min-h-[40px] sm:p-2.5 flex items-center justify-center rounded-xl border transition-colors hover:bg-white/5 shrink-0"
+              style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+              title="Quick Jump Palette (Ctrl+K)"
+              aria-label="Open Quick Jump Palette"
+            >
+              <Command className="w-4 h-4 text-neutral-300" />
+            </button>
+          )}
+
           <button
             onClick={onOpenNotifications}
             className="relative min-w-[40px] min-h-[40px] sm:p-2.5 flex items-center justify-center rounded-xl border transition-colors hover:bg-white/5"
@@ -318,6 +334,20 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
 
           <div className="pt-1 flex flex-col gap-2">
+            {onOpenQuickJump && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  onOpenQuickJump();
+                }}
+                className="min-h-[44px] w-full px-3.5 py-2.5 rounded-xl border border-white/15 bg-white/5 text-neutral-200 text-xs font-bold flex items-center justify-center gap-2"
+              >
+                <Command className="w-4 h-4 text-red-400" />
+                <span>Quick Jump Palette</span>
+              </button>
+            )}
+
             {onOpenVerifyCert && (
               <button
                 onClick={() => {

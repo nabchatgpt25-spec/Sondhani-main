@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { X, CheckCheck, Bell, ShieldAlert, Award, FileCheck2, Users, Megaphone, ShieldCheck } from 'lucide-react';
 import { InternalNotification } from '../../types';
 
@@ -19,7 +19,18 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
   onMarkAsRead,
   onSelectNotification,
 }) => {
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const getIcon = (type: InternalNotification['type']) => {
     switch (type) {
@@ -43,29 +54,44 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-md h-full bg-[#0A0D15] border-l border-white/10 shadow-2xl flex flex-col">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm animate-fade-in"
+    >
+      <div className="w-full max-w-md h-full bg-[#0A0D15] border-l border-white/10 shadow-2xl flex flex-col animate-drawer-in">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-white/10 flex items-center justify-between">
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2.5">
             <div className="p-2 rounded-lg bg-red-950/40 border border-red-800/40 text-red-400">
               <Bell className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-base text-white">Notifications</h3>
-              <p className="text-xs text-neutral-400">SZMC alerts, verifications & achievements</p>
+              <div className="flex items-center gap-2">
+                <h3 className="font-bold text-base text-white">Notifications</h3>
+                {unreadCount > 0 && (
+                  <span className="px-1.5 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-black tabular-nums">
+                    {unreadCount} new
+                  </span>
+                )}
+              </div>
+              <p className="text-xs text-neutral-400">SZMC alerts, verifications &amp; achievements</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <button
-              onClick={onMarkAllRead}
-              className="px-2.5 py-1 rounded-lg text-xs font-medium text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
-            >
-              Mark all read
-            </button>
+            {unreadCount > 0 && (
+              <button
+                onClick={onMarkAllRead}
+                className="btn-tactile px-2.5 py-1 rounded-lg text-xs font-medium text-neutral-300 hover:text-white hover:bg-white/5"
+              >
+                Mark all read
+              </button>
+            )}
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
+              className="btn-tactile p-1.5 rounded-lg text-neutral-400 hover:text-white hover:bg-white/5"
+              aria-label="Close notifications"
             >
               <X className="w-5 h-5" />
             </button>
@@ -88,7 +114,7 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
                   onMarkAsRead(item.id);
                   onSelectNotification(item);
                 }}
-                className={`p-3.5 rounded-xl border transition-all cursor-pointer ${
+                className={`btn-tactile p-3.5 rounded-xl border transition-all cursor-pointer hover:translate-x-0.5 ${
                   item.isRead
                     ? 'bg-neutral-900/40 border-white/5 opacity-80 hover:opacity-100 hover:border-white/10'
                     : 'bg-neutral-900/90 border-red-500/30 shadow-lg shadow-red-950/20'

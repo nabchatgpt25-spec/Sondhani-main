@@ -13,6 +13,7 @@ import {
   LayoutDashboard,
   X,
   Loader2,
+  Lock,
 } from 'lucide-react';
 import {
   AvailabilityStatus,
@@ -22,6 +23,8 @@ import {
   Donor,
   PrivacyLevel,
 } from '../../types';
+import { SYSTEM_ACHIEVEMENTS } from '../../data/mockData';
+import { EligibilityCooldownRing } from './EligibilityCooldownRing';
 
 interface DonorProfileViewProps {
   donor: Donor;
@@ -72,13 +75,44 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
     setContactPreference(donor.contactPreference);
   }, [donor]);
 
+  useEffect(() => {
+    if (!showShareModal && !showEditModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowShareModal(false);
+        setShowEditModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showShareModal, showEditModal]);
+
   const isAvailable = donor.availabilityStatus === 'available';
 
-  const handleCopyLink = () => {
+  const unlockedIds = new Set(donor.achievements.map((a) => a.id));
+  const nextMilestone = SYSTEM_ACHIEVEMENTS.find((a) => a.threshold > donor.donationCount);
+  const previousThreshold = (() => {
+    if (!nextMilestone) return donor.donationCount;
+    const prev = [...SYSTEM_ACHIEVEMENTS]
+      .reverse()
+      .find((a) => a.threshold <= donor.donationCount);
+    return prev ? prev.threshold : 0;
+  })();
+  const milestoneSpan = nextMilestone ? Math.max(1, nextMilestone.threshold - previousThreshold) : 1;
+  const milestoneProgressPct = nextMilestone
+    ? Math.min(100, Math.round(((donor.donationCount - previousThreshold) / milestoneSpan) * 100))
+    : 100;
+
+  const handleCopyLink = async () => {
     const shareUrl = `${window.location.origin}/?donor=${encodeURIComponent(donor.id)}`;
-    navigator.clipboard?.writeText(shareUrl);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(shareUrl);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked
+    }
   };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
@@ -120,7 +154,7 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
             {isOwner && onOpenDashboard && (
               <button
                 onClick={onOpenDashboard}
-                className="px-3 py-1.5 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md border border-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-lg"
+                className="btn-tactile px-3 py-1.5 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md border border-white/20 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg"
               >
                 <LayoutDashboard className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Portal Dashboard</span>
@@ -128,7 +162,7 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
             )}
             <button
               onClick={() => setShowShareModal(true)}
-              className="px-3.5 py-1.5 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md border border-white/20 text-white text-xs font-semibold flex items-center gap-1.5 transition-all shadow-lg"
+              className="btn-tactile px-3.5 py-1.5 rounded-xl bg-black/60 hover:bg-black/80 backdrop-blur-md border border-white/20 text-white text-xs font-semibold flex items-center gap-1.5 shadow-lg"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Share Profile</span>
@@ -193,7 +227,7 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
                 {onUpdateProfile && (
                   <button
                     onClick={() => setShowEditModal(true)}
-                    className="px-3.5 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-semibold text-xs border border-white/15 flex items-center gap-1.5 transition-colors"
+                    className="btn-tactile px-3.5 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-semibold text-xs border border-white/15 flex items-center gap-1.5"
                   >
                     <Pencil className="w-3.5 h-3.5" />
                     <span>Edit &amp; Privacy</span>
@@ -201,7 +235,7 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
                 )}
                 <button
                   onClick={onOpenRecordDonation}
-                  className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 text-white font-bold text-xs shadow-lg shadow-red-700/30 flex items-center gap-1.5 transition-all"
+                  className="btn-tactile px-4 py-2.5 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 text-white font-bold text-xs shadow-lg shadow-red-700/30 flex items-center gap-1.5"
                 >
                   <Droplet className="w-3.5 h-3.5 fill-white" />
                   <span>Record Donation</span>
@@ -272,21 +306,19 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
 
       {/* TAB 1: OVERVIEW */}
       {activeSection === 'overview' && (
-        <div className="space-y-6">
-          <div className="p-5 rounded-2xl bg-neutral-900/80 border border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="space-y-1">
+        <div className="space-y-6 animate-fade-in">
+          <div className="p-5 rounded-2xl bg-neutral-900/80 border border-white/10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
+            <div className="space-y-1.5">
               <div className="flex items-center gap-2 text-xs font-bold text-neutral-300">
                 <Clock className="w-4 h-4 text-red-400" />
                 <span>Next Estimated Eligibility</span>
               </div>
-              <p className="text-lg font-black text-white">{donor.estimatedNextEligibility}</p>
+              <p className="text-lg font-black text-white tabular-nums">{donor.estimatedNextEligibility}</p>
               <p className="text-[11px] text-neutral-400 leading-normal max-w-xl">
                 Notice: Software eligibility calculations are informational estimates based on the standard 90-day interval. Actual medical clearance is established by donor health screening on the day of donation.
               </p>
             </div>
-            <div className="px-3.5 py-1.5 rounded-xl bg-emerald-950/50 border border-emerald-800/40 text-emerald-300 text-xs font-bold shrink-0">
-              {isAvailable ? '✓ Ready to Donate' : '⏳ In Recovery Interval'}
-            </div>
+            <EligibilityCooldownRing donor={donor} />
           </div>
 
           {donor.bio && (
@@ -429,47 +461,108 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
 
       {/* TAB 3: ACHIEVEMENTS */}
       {activeSection === 'achievements' && (
-        <div className="space-y-4">
-          <div>
-            <h3 className="text-xs font-bold text-neutral-300 uppercase tracking-wider">
-              Official Sondhani Milestone Badges
-            </h3>
-            <p className="text-xs text-neutral-400">
-              Badges automatically unlock as verified donations reach each milestone tier.
-            </p>
+        <div className="space-y-5 animate-fade-in">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h3 className="text-xs font-bold text-neutral-300 uppercase tracking-wider">
+                Official Sondhani Milestone Roadmap
+              </h3>
+              <p className="text-xs text-neutral-400 mt-0.5">
+                Badges automatically unlock as verified donations reach each milestone tier.
+              </p>
+            </div>
+            <span className="text-xs font-bold text-amber-400 tabular-nums">
+              {donor.achievements.length} / {SYSTEM_ACHIEVEMENTS.length} Unlocked
+            </span>
           </div>
 
-          {donor.achievements.length === 0 ? (
-            <div className="p-8 rounded-2xl bg-neutral-900/40 border border-white/10 text-center text-xs text-neutral-400">
-              Complete your first verified donation to unlock your first Sondhani Honour Badge.
+          {/* Next Milestone Progress Strip */}
+          <div className="p-4 sm:p-5 rounded-2xl bg-neutral-900/80 border border-amber-500/20 space-y-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-bold text-white">
+                {nextMilestone
+                  ? `Next Tier: ${nextMilestone.name}`
+                  : 'Highest Honour Tier Reached — Sondhani Legend'}
+              </span>
+              <span className="font-mono font-bold text-amber-300 tabular-nums">
+                {nextMilestone
+                  ? `${donor.donationCount} / ${nextMilestone.threshold} donations`
+                  : `${donor.donationCount} verified`}
+              </span>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {donor.achievements.map((ach) => (
+            <div className="h-2 rounded-full bg-neutral-950 overflow-hidden border border-white/5">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-500 via-red-500 to-rose-500 transition-[width] duration-700 ease-out"
+                style={{ width: `${milestoneProgressPct}%` }}
+              />
+            </div>
+            {nextMilestone && (
+              <p className="text-[11px] text-neutral-400 tabular-nums">
+                {Math.max(1, nextMilestone.threshold - donor.donationCount)} more verified donation
+                {nextMilestone.threshold - donor.donationCount === 1 ? '' : 's'} to unlock {nextMilestone.name}.
+              </p>
+            )}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {SYSTEM_ACHIEVEMENTS.map((tier) => {
+              const unlocked = unlockedIds.has(tier.id) || donor.donationCount >= tier.threshold;
+              const progressRatio = Math.min(100, Math.round((donor.donationCount / tier.threshold) * 100));
+              return (
                 <div
-                  key={ach.id}
-                  className="p-5 rounded-2xl bg-neutral-900/80 border border-amber-500/20 hover:border-amber-500/40 transition-all flex items-start gap-4"
+                  key={tier.id}
+                  className={`p-5 rounded-2xl border transition-all duration-200 flex items-start gap-4 ${
+                    unlocked
+                      ? 'bg-neutral-900/80 border-amber-500/25 hover:border-amber-500/50 hover:-translate-y-0.5'
+                      : 'bg-neutral-900/40 border-white/5 opacity-80 hover:opacity-100'
+                  }`}
                 >
-                  <div className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 shrink-0">
-                    <Award className="w-6 h-6" />
+                  <div
+                    className={`p-3 rounded-xl border shrink-0 ${
+                      unlocked
+                        ? 'bg-amber-500/10 border-amber-500/30 text-amber-400'
+                        : 'bg-neutral-950 border-white/10 text-neutral-500'
+                    }`}
+                  >
+                    {unlocked ? <Award className="w-6 h-6" /> : <Lock className="w-6 h-6" />}
                   </div>
-                  <div>
-                    <div className="flex items-center gap-2 mb-1">
-                      <h4 className="font-black text-sm text-white">{ach.name}</h4>
-                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-950 text-amber-400 uppercase">
-                        {ach.rarity}
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <h4 className="font-black text-sm text-white">{tier.name}</h4>
+                      <span
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                          unlocked
+                            ? 'bg-amber-950 text-amber-400'
+                            : 'bg-neutral-950 text-neutral-400'
+                        }`}
+                      >
+                        {tier.rarity}
                       </span>
                     </div>
-                    <p className="text-xs text-neutral-300 leading-relaxed mb-2">{ach.description}</p>
-                    <div className="flex items-center justify-between text-[11px] text-neutral-500">
-                      <span>Threshold: {ach.threshold} Donations</span>
-                      <span className="text-emerald-400 font-semibold">✓ Unlocked</span>
+                    <p className="text-xs text-neutral-300 leading-relaxed mb-2">{tier.description}</p>
+                    {!unlocked && (
+                      <div className="h-1.5 rounded-full bg-neutral-950 overflow-hidden mb-2">
+                        <div
+                          className="h-full rounded-full bg-red-500/70 transition-[width] duration-500"
+                          style={{ width: `${progressRatio}%` }}
+                        />
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between text-[11px] text-neutral-500 tabular-nums">
+                      <span>Target: {tier.threshold} Donations</span>
+                      {unlocked ? (
+                        <span className="text-emerald-400 font-semibold">✓ Unlocked</span>
+                      ) : (
+                        <span className="text-neutral-400">
+                          {donor.donationCount}/{tier.threshold}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
         </div>
       )}
 
@@ -529,8 +622,13 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
 
       {/* Share Profile Modal */}
       {showShareModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="relative w-full max-w-sm rounded-3xl bg-[#0F1420] border border-white/20 p-6 shadow-2xl space-y-4 text-center">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowShareModal(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
+        >
+          <div className="relative w-full max-w-sm rounded-3xl bg-[#0F1420] border border-white/20 p-6 shadow-2xl space-y-4 text-center animate-scale-up">
             <h3 className="font-bold text-lg text-white">Share Your Digital Identity</h3>
             <p className="text-xs text-neutral-400">
               Share your permanent SZMC donor passport link with classmates and patients.
@@ -558,13 +656,13 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
             <div className="pt-2 flex items-center gap-2">
               <button
                 onClick={handleCopyLink}
-                className="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-md shadow-red-700/30 transition-all"
+                className="btn-tactile flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-md shadow-red-700/30"
               >
                 {copied ? 'Link Copied!' : 'Copy Share Link'}
               </button>
               <button
                 onClick={() => setShowShareModal(false)}
-                className="px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-semibold text-xs border border-white/10"
+                className="btn-tactile px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-semibold text-xs border border-white/10"
               >
                 Close
               </button>
@@ -575,11 +673,17 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
 
       {/* Edit Profile & Privacy Modal */}
       {showEditModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto">
-          <div className="relative w-full max-w-lg rounded-3xl bg-[#0F1420] border border-white/20 p-6 sm:p-7 shadow-2xl space-y-4 my-auto">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowEditModal(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md overflow-y-auto animate-fade-in"
+        >
+          <div className="relative w-full max-w-lg rounded-3xl bg-[#0F1420] border border-white/20 p-6 sm:p-7 shadow-2xl space-y-4 my-auto animate-scale-up">
             <button
               onClick={() => setShowEditModal(false)}
-              className="absolute top-5 right-5 p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-white/5"
+              className="btn-tactile absolute top-5 right-5 p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-white/5"
+              aria-label="Close modal"
             >
               <X className="w-5 h-5" />
             </button>

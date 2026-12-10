@@ -41,22 +41,41 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
       .catch(() => setQrDataUrl(''));
   }, [certificate?.id]);
 
+  useEffect(() => {
+    if (!certificate) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [certificate, onClose]);
+
   if (!certificate) return null;
 
   const handlePrint = () => {
     window.print();
   };
 
-  const handleCopy = () => {
+  const handleCopy = async () => {
     const url = `${window.location.origin}/?cert=${encodeURIComponent(certificate.id)}`;
-    navigator.clipboard?.writeText(url);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    try {
+      if (!navigator.clipboard?.writeText) return;
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard blocked
+    }
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md overflow-y-auto">
-      <div className="relative w-full max-w-4xl my-auto rounded-3xl bg-[#090C12] border border-white/20 p-4 sm:p-8 shadow-2xl space-y-6">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md overflow-y-auto animate-fade-in"
+    >
+      <div className="relative w-full max-w-4xl my-auto rounded-3xl bg-[#090C12] border border-white/20 p-4 sm:p-8 shadow-2xl space-y-6 animate-scale-up">
         {/* Top Control Bar */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
           <div className="flex items-center gap-2">
@@ -71,7 +90,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
           <div className="flex flex-wrap items-center gap-2">
             <button
               onClick={handlePrint}
-              className="px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold flex items-center gap-1.5 border border-white/10 transition-colors"
+              className="btn-tactile px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold flex items-center gap-1.5 border border-white/10"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>
@@ -79,7 +98,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
 
             <button
               onClick={handleCopy}
-              className="px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold flex items-center gap-1.5 border border-white/10 transition-colors"
+              className="btn-tactile px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold flex items-center gap-1.5 border border-white/10"
             >
               {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Copied' : 'Share Link'}</span>
@@ -87,7 +106,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
 
             <button
               onClick={() => onOpenVerify(certificate.id)}
-              className="px-3 py-1.5 rounded-xl bg-purple-900/60 hover:bg-purple-800 text-purple-200 text-xs font-semibold flex items-center gap-1.5 border border-purple-700/50 transition-colors"
+              className="btn-tactile px-3 py-1.5 rounded-xl bg-purple-900/60 hover:bg-purple-800 text-purple-200 text-xs font-semibold flex items-center gap-1.5 border border-purple-700/50"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Verify Online</span>
@@ -95,7 +114,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
 
             <button
               onClick={onClose}
-              className="p-1.5 rounded-xl text-neutral-400 hover:text-white hover:bg-white/10 transition-colors"
+              className="btn-tactile p-1.5 rounded-xl text-neutral-400 hover:text-white hover:bg-white/10"
               aria-label="Close certificate"
             >
               <X className="w-5 h-5" />
@@ -152,7 +171,8 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
               In profound appreciation of exemplary humanitarian dedication in completing
               <br />
               <strong className="text-[#881337] font-bold text-base">
-                {certificate.verifiedDonationCount} VERIFIED VOLUNTARY BLOOD DONATIONS
+                {certificate.verifiedDonationCount} VERIFIED VOLUNTARY BLOOD{' '}
+                {certificate.verifiedDonationCount === 1 ? 'DONATION' : 'DONATIONS'}
               </strong>
               <br />
               awarding the prestigious distinction of

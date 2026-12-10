@@ -246,5 +246,6 @@ export interface DonationCamp {
   status: 'upcoming' | 'live' | 'completed';
   description: string;
   registeredDonorsCount: number;
+  registeredDonorIds?: string[];
   isRegistered?: boolean;
 }

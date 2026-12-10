@@ -17,7 +17,12 @@ import {
   Crown,
   Plus,
   Search,
+  Download,
+  QrCode,
+  ChevronRight,
+  UsersRound,
 } from 'lucide-react';
+import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 import {
   AccountStatus,
   AdminAuditLog,
@@ -75,6 +80,12 @@ interface AdminDashboardViewProps {
     status: 'upcoming' | 'live' | 'completed';
   }) => Promise<void>;
   onUpdateCampStatus?: (campId: string, status: 'upcoming' | 'live' | 'completed') => Promise<void>;
+  onLoadCampRoster?: (campId: string) => Promise<{ ok: boolean; attendees?: Donor[]; error?: string }>;
+  onCampCheckIn?: (
+    campId: string,
+    donorIdOrPass: string,
+    notes?: string
+  ) => Promise<{ ok: boolean; error?: string }>;
   onVerifyDonor?: (donorId: string, verified: boolean, notes?: string) => Promise<void>;
   onPublishNotice: (notice: {
     title: string;
@@ -100,6 +111,25 @@ interface AdminDashboardViewProps {
   onDeleteRecord: (table: any, id: string) => Promise<void>;
 }
 
+function escapeCsvCell(val: unknown): string {
+  const raw = String(val ?? '');
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function downloadCsvFile(filename: string, headers: string[], rows: unknown[][]) {
+  const csv = [headers.map(escapeCsvCell).join(','), ...rows.map((r) => r.map(escapeCsvCell).join(','))].join('\n');
+  const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+}
+
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   authUser,
   pendingDonations = [],
@@ -120,6 +150,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onUpdateRequestStatus,
   onCreateCamp,
   onUpdateCampStatus,
+  onLoadCampRoster,
+  onCampCheckIn,
   onVerifyDonor,
   onPublishNotice,
   onToggleNotice,
@@ -146,12 +178,19 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [noticePushBell, setNoticePushBell] = useState(true);
   const [noticeExpires, setNoticeExpires] = useState('');
 
-  // Camp composer form
+  // Camp composer & QR roster check-in state
   const [campName, setCampName] = useState('');
   const [campDate, setCampDate] = useState('');
   const [campTime, setCampTime] = useState('9:00 AM - 4:00 PM');
   const [campLocation, setCampLocation] = useState('SZMC Campus, Bogura');
   const [campDesc, setCampDesc] = useState('');
+  const [activeRosterCampId, setActiveRosterCampId] = useState<string | null>(null);
+  const [rosterMap, setRosterMap] = useState<Record<string, Donor[]>>({});
+  const [rosterErrorMap, setRosterErrorMap] = useState<Record<string, string>>({});
+  const [rosterLoadingId, setRosterLoadingId] = useState<string | null>(null);
+  const [checkInInput, setCheckInInput] = useState('');
+  const [checkInBusy, setCheckInBusy] = useState(false);
+  const [checkInFeedback, setCheckInFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
   const isAdminOrSuper = authUser?.role === 'admin' || authUser?.role === 'super_admin';
   const isSuperAdmin = authUser?.role === 'super_admin';
@@ -191,7 +230,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const verifiedDonationsCount = allDonations.filter((d) => d.status === 'verified').length;
   const activeDonorsCount = donors.filter((d) => d.availabilityStatus === 'available').length;
-  const openRequestsCount = requests.filter((r) => r.status !== 'fulfilled' && r.status !== 'rejected').length;
+  const openRequestsCount = requests.filter(
+    (r) => r.status !== 'fulfilled' && r.status !== 'rejected' && r.status !== 'expired'
+  ).length;
   const unverifiedDonors = donors.filter((d) => !d.isVerifiedDonor && d.accountStatus !== 'suspended');
 
   const adminNavItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
@@ -256,6 +297,64 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     setCampDate('');
     setCampDesc('');
   };
+
+  const handleToggleRoster = async (campId: string) => {
+    if (activeRosterCampId === campId) {
+      setActiveRosterCampId(null);
+      return;
+    }
+    setActiveRosterCampId(campId);
+    setCheckInInput('');
+    setCheckInFeedback(null);
+    if (!onLoadCampRoster) return;
+    setRosterLoadingId(campId);
+    setRosterErrorMap((prev) => {
+      const next = { ...prev };
+      delete next[campId];
+      return next;
+    });
+    const res = await onLoadCampRoster(campId);
+    setRosterLoadingId(null);
+    if (res.ok && Array.isArray(res.attendees)) {
+      setRosterMap((prev) => ({ ...prev, [campId]: res.attendees! }));
+    } else {
+      setRosterErrorMap((prev) => ({ ...prev, [campId]: res.error || 'Failed to load camp roster.' }));
+    }
+  };
+
+  const handleRunCampCheckIn = async (campId: string, rawPassOrId: string) => {
+    if (!onCampCheckIn || !rawPassOrId.trim()) return;
+    setCheckInBusy(true);
+    setCheckInFeedback(null);
+    setRosterErrorMap((prev) => {
+      if (!prev[campId]) return prev;
+      const next = { ...prev };
+      delete next[campId];
+      return next;
+    });
+    const res = await onCampCheckIn(campId, rawPassOrId.trim());
+    setCheckInBusy(false);
+    if (!res.ok) {
+      setCheckInFeedback({ ok: false, msg: res.error || 'Check-in failed.' });
+      return;
+    }
+    setCheckInInput('');
+    setCheckInFeedback({ ok: true, msg: 'Donor checked in and added to Pending Verification queue.' });
+    if (onLoadCampRoster) {
+      const refreshed = await onLoadCampRoster(campId);
+      if (refreshed.ok && Array.isArray(refreshed.attendees)) {
+        setRosterMap((prev) => ({ ...prev, [campId]: refreshed.attendees! }));
+      }
+    }
+  };
+
+  const filteredDonorsForExport = donors.filter((d) => {
+    if (donorVerificationFilter === 'unverified' && d.isVerifiedDonor) return false;
+    if (donorVerificationFilter === 'verified' && !d.isVerifiedDonor) return false;
+    return `${d.fullName} ${d.bloodGroup} ${d.batch} ${d.districtArea}`
+      .toLowerCase()
+      .includes(donorSearch.trim().toLowerCase());
+  });
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
@@ -411,6 +510,82 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <div className="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Active Requests</div>
                   <div className="text-2xl font-bold text-red-400 mt-1 tabular-nums">{openRequestsCount}</div>
                   <div className="text-[11px] opacity-65 mt-0.5 tabular-nums">{notices.filter((n) => n.isActive).length} Live Notices</div>
+                </div>
+              </div>
+
+              {/* 8-Group Campus Supply vs Open Demand Matrix */}
+              <div
+                className="p-5 border space-y-4"
+                style={{
+                  backgroundColor: 'var(--bg-surface)',
+                  borderColor: 'var(--border-subtle)',
+                  borderRadius: 'var(--radius-card)',
+                }}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold">Campus Blood Group Supply vs. Open Demand</h2>
+                    <p className="text-[11px] opacity-65">
+                      Real-time readiness across all 8 ABO/Rh groups for SZMC duty planning.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      onClick={() => setActiveTab('verification')}
+                      className="btn-tactile px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-white/5"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      <span>Review Queue ({pendingDonations.length + unverifiedDonors.length})</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      onClick={() => setActiveTab('camps')}
+                      className="btn-tactile px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-white/5"
+                      style={{ borderColor: 'var(--border-subtle)' }}
+                    >
+                      <span>Camps &amp; Check-In</span>
+                      <ChevronRight className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                  {BLOOD_GROUPS.map((bg) => {
+                    const groupDonors = donors.filter((d) => d.bloodGroup === bg && d.accountStatus !== 'suspended');
+                    const readyCount = groupDonors.filter((d) => d.availabilityStatus === 'available').length;
+                    const demandUnits = requests
+                      .filter(
+                        (r) =>
+                          r.bloodGroup === bg &&
+                          r.status !== 'fulfilled' &&
+                          r.status !== 'rejected' &&
+                          r.status !== 'expired'
+                      )
+                      .reduce((sum, r) => sum + (r.unitsRequired || 0), 0);
+
+                    return (
+                      <div
+                        key={bg}
+                        className="p-3 rounded-xl border space-y-1.5"
+                        style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-black text-red-400">{bg}</span>
+                          {demandUnits > 0 ? (
+                            <span className="text-[10px] font-bold text-amber-400 tabular-nums">
+                              {demandUnits}u needed
+                            </span>
+                          ) : (
+                            <span className="text-[10px] opacity-55">No open calls</span>
+                          )}
+                        </div>
+                        <div className="text-xs font-bold tabular-nums">
+                          {readyCount} ready{' '}
+                          <span className="font-normal opacity-60">/ {groupDonors.length} total</span>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
@@ -594,6 +769,37 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           {/* 3. BLOOD REQUESTS */}
           {activeTab === 'requests' && (
             <div className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs opacity-75 tabular-nums">
+                  {requests.length} total request{requests.length === 1 ? '' : 's'} ({openRequestsCount} open)
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadCsvFile(
+                      `sondhani-blood-requests-${new Date().toISOString().slice(0, 10)}.csv`,
+                      ['ID', 'Blood Group', 'Units', 'Urgency', 'Status', 'Location', 'Requester', 'Phone', 'Required Date', 'Pledges'],
+                      requests.map((r) => [
+                        r.id,
+                        r.bloodGroup,
+                        r.unitsRequired,
+                        r.urgency,
+                        r.status,
+                        r.hospitalLocation,
+                        r.requesterName,
+                        r.contactPhone,
+                        `${r.requiredDate} ${r.requiredTime}`,
+                        r.responsesCount,
+                      ])
+                    )
+                  }
+                  className="btn-tactile px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 hover:bg-white/5"
+                  style={{ borderColor: 'var(--border-subtle)' }}
+                >
+                  <Download className="w-3.5 h-3.5 text-red-400" />
+                  <span>Export Requests CSV</span>
+                </button>
+              </div>
               {requests.map((req) => (
                 <div
                   key={req.id}
@@ -641,6 +847,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <option value="partially_fulfilled">Partially Fulfilled</option>
                       <option value="fulfilled">Fulfilled</option>
                       <option value="rejected">Rejected</option>
+                      <option value="expired">Expired</option>
                     </select>
                   </div>
                 </div>
@@ -848,49 +1055,213 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </form>
 
               <div className="space-y-2.5">
-                {camps.map((c) => (
-                  <div
-                    key={c.id}
-                    className="p-4 border flex items-center justify-between gap-3 text-xs"
-                    style={{
-                      backgroundColor: 'var(--bg-surface)',
-                      borderColor: 'var(--border-subtle)',
-                      borderRadius: 'var(--radius-card)',
-                    }}
-                  >
-                    <div>
-                      <div className="font-bold text-sm">{c.name}</div>
-                      <div className="opacity-75 mt-0.5">
-                        {c.date} • {c.time} • {c.location}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3 shrink-0">
-                      <div className="text-right">
-                        <div className="text-[11px] opacity-75 tabular-nums">
-                          {c.registeredDonorsCount} Registered
+                {camps.map((c) => {
+                  const isExpanded = activeRosterCampId === c.id;
+                  const attendees = rosterMap[c.id] || [];
+                  const rosterError = rosterErrorMap[c.id];
+                  const isLoadingRoster = rosterLoadingId === c.id;
+
+                  return (
+                    <div
+                      key={c.id}
+                      className="p-4 border space-y-3 text-xs"
+                      style={{
+                        backgroundColor: 'var(--bg-surface)',
+                        borderColor: 'var(--border-subtle)',
+                        borderRadius: 'var(--radius-card)',
+                      }}
+                    >
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div>
+                          <div className="font-bold text-sm">{c.name}</div>
+                          <div className="opacity-75 mt-0.5">
+                            {c.date} • {c.time} • {c.location}
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                          <div className="text-[11px] opacity-75 tabular-nums">
+                            {c.registeredDonorsCount} Registered
+                          </div>
+                          {onLoadCampRoster && (
+                            <button
+                              type="button"
+                              onClick={() => handleToggleRoster(c.id)}
+                              className="btn-tactile px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 hover:bg-white/5"
+                              style={{ borderColor: 'var(--border-subtle)' }}
+                            >
+                              <UsersRound className="w-3.5 h-3.5 text-red-400" />
+                              <span>{isExpanded ? 'Hide Roster' : 'Roster & Check-In'}</span>
+                            </button>
+                          )}
+                          {onUpdateCampStatus ? (
+                            <select
+                              value={c.status}
+                              onChange={(e) =>
+                                onUpdateCampStatus(c.id, e.target.value as 'upcoming' | 'live' | 'completed')
+                              }
+                              className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold"
+                              style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                            >
+                              <option value="upcoming">Upcoming</option>
+                              <option value="live">Live Now</option>
+                              <option value="completed">Completed</option>
+                            </select>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] font-bold uppercase">
+                              {c.status}
+                            </span>
+                          )}
                         </div>
                       </div>
-                      {onUpdateCampStatus ? (
-                        <select
-                          value={c.status}
-                          onChange={(e) =>
-                            onUpdateCampStatus(c.id, e.target.value as 'upcoming' | 'live' | 'completed')
-                          }
-                          className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold"
+
+                      {isExpanded && (
+                        <div
+                          className="p-3.5 rounded-xl border space-y-3 animate-fade-in"
                           style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
                         >
-                          <option value="upcoming">Upcoming</option>
-                          <option value="live">Live Now</option>
-                          <option value="completed">Completed</option>
-                        </select>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] font-bold uppercase">
-                          {c.status}
-                        </span>
+                          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                            <div className="font-bold flex items-center gap-1.5">
+                              <QrCode className="w-4 h-4 text-red-400" />
+                              <span>Camp Desk QR / Donor ID Check-In</span>
+                            </div>
+                            {attendees.length > 0 && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  downloadCsvFile(
+                                    `camp-roster-${c.id}.csv`,
+                                    ['Donor ID', 'Name', 'Blood Group', 'Batch', 'Area', 'Phone', 'Verified'],
+                                    attendees.map((a) => [
+                                      a.id,
+                                      a.fullName,
+                                      a.bloodGroup,
+                                      a.batch,
+                                      a.districtArea,
+                                      a.phoneNumber,
+                                      a.isVerifiedDonor ? 'Yes' : 'No',
+                                    ])
+                                  )
+                                }
+                                className="btn-tactile px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-white/5 self-start sm:self-auto"
+                                style={{ borderColor: 'var(--border-subtle)' }}
+                              >
+                                <Download className="w-3 h-3" />
+                                <span>Export Roster CSV</span>
+                              </button>
+                            )}
+                          </div>
+
+                          {onCampCheckIn && (
+                            c.status === 'completed' ? (
+                              <div className="p-2.5 rounded-lg border border-white/10 bg-white/5 text-[11px] opacity-75">
+                                This camp is marked completed — new check-ins are closed.
+                              </div>
+                            ) : (
+                              <div className="flex flex-col sm:flex-row gap-2">
+                                <input
+                                  type="text"
+                                  value={checkInInput}
+                                  onChange={(e) => setCheckInInput(e.target.value)}
+                                  onKeyDown={(e) => {
+                                    if (e.key === 'Enter' && checkInInput.trim() && !checkInBusy) {
+                                      e.preventDefault();
+                                      handleRunCampCheckIn(c.id, checkInInput);
+                                    }
+                                  }}
+                                  placeholder="Scan/paste Camp QR payload (SONDHANI-SZMC-CAMP|...) or Donor ID..."
+                                  className="flex-1 px-3 py-2 rounded-lg border text-xs font-mono"
+                                  style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
+                                />
+                                <button
+                                  type="button"
+                                  disabled={checkInBusy || !checkInInput.trim()}
+                                  onClick={() => handleRunCampCheckIn(c.id, checkInInput)}
+                                  className="btn-tactile px-4 py-2 rounded-lg theme-accent-bg text-white font-semibold disabled:opacity-50 shrink-0"
+                                >
+                                  {checkInBusy ? 'Checking In...' : 'Log Check-In'}
+                                </button>
+                              </div>
+                            )
+                          )}
+
+                          {checkInFeedback && (
+                            <div
+                              className={`p-2 rounded-lg text-[11px] border ${
+                                checkInFeedback.ok
+                                  ? 'bg-emerald-950/50 border-emerald-700/40 text-emerald-300'
+                                  : 'bg-red-950/50 border-red-700/40 text-red-300'
+                              }`}
+                            >
+                              {checkInFeedback.msg}
+                            </div>
+                          )}
+
+                          {isLoadingRoster ? (
+                            <p className="text-[11px] opacity-65">Loading registered attendees...</p>
+                          ) : rosterError ? (
+                            <div className="p-2.5 rounded-lg border border-red-700/40 bg-red-950/40 text-red-300 text-[11px] flex items-center justify-between gap-2">
+                              <span>{rosterError}</span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setActiveRosterCampId(null);
+                                  handleToggleRoster(c.id);
+                                }}
+                                className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold shrink-0"
+                              >
+                                Retry
+                              </button>
+                            </div>
+                          ) : attendees.length === 0 ? (
+                            <p className="text-[11px] opacity-65">No registered attendees logged for this camp yet.</p>
+                          ) : (
+                            <div className="divide-y max-h-48 overflow-y-auto" style={{ borderColor: 'var(--border-subtle)' }}>
+                              {attendees.map((att) => {
+                                const todayIso = new Date().toISOString().slice(0, 10);
+                                const alreadyCheckedInToday = allDonations.some(
+                                  (d) =>
+                                    d.donorId === att.id &&
+                                    d.location === c.name &&
+                                    d.date === todayIso &&
+                                    d.status !== 'rejected'
+                                );
+                                return (
+                                  <div key={att.id} className="py-2 flex items-center justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <div className="font-semibold truncate">
+                                        {att.fullName}{' '}
+                                        <span className="text-red-400 font-bold ml-1">{att.bloodGroup}</span>
+                                      </div>
+                                      <div className="text-[11px] opacity-65 truncate">
+                                        {att.batch} • {att.id}
+                                      </div>
+                                    </div>
+                                    {onCampCheckIn && c.status !== 'completed' && (
+                                      alreadyCheckedInToday ? (
+                                        <span className="px-2.5 py-1 rounded-lg bg-emerald-600/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-semibold shrink-0">
+                                          Checked In
+                                        </span>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          disabled={checkInBusy}
+                                          onClick={() => handleRunCampCheckIn(c.id, att.id)}
+                                          className="btn-tactile px-2.5 py-1 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 text-[11px] font-semibold shrink-0 disabled:opacity-50"
+                                        >
+                                          Check In
+                                        </button>
+                                      )
+                                    )}
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -922,7 +1293,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <button
                       key={f.id}
                       onClick={() => setDonorVerificationFilter(f.id)}
-                      className={`px-3 py-1.5 rounded-lg font-semibold transition-colors ${
+                      className={`btn-tactile px-3 py-1.5 rounded-lg font-semibold transition-colors ${
                         donorVerificationFilter === f.id
                           ? 'theme-accent-bg text-white'
                           : 'border opacity-75 hover:opacity-100'
@@ -936,6 +1307,32 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       {f.label}
                     </button>
                   ))}
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      downloadCsvFile(
+                        `sondhani-donors-roster-${new Date().toISOString().slice(0, 10)}.csv`,
+                        ['ID', 'Full Name', 'Blood Group', 'Batch', 'Hostel / Area', 'Availability', 'Verified', 'Donations', 'Phone'],
+                        filteredDonorsForExport.map((d) => [
+                          d.id,
+                          d.fullName,
+                          d.bloodGroup,
+                          d.batch,
+                          d.districtArea,
+                          d.availabilityStatus,
+                          d.isVerifiedDonor ? 'Verified' : 'Pending',
+                          d.donationCount,
+                          d.phoneNumber,
+                        ])
+                      )
+                    }
+                    className="btn-tactile px-3 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 hover:bg-white/5"
+                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                  >
+                    <Download className="w-3.5 h-3.5 text-red-400" />
+                    <span>Export CSV</span>
+                  </button>
                 </div>
               </div>
 

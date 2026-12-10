@@ -52,18 +52,18 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-4 pt-2">
               <button
                 onClick={onBecomeDonor}
-                className="w-full sm:w-auto px-7 py-3.5 rounded-xl theme-accent-gradient text-white font-bold text-sm sm:text-base shadow-lg flex items-center justify-center gap-2 transition-transform hover:-translate-y-0.5"
+                className="group btn-tactile w-full sm:w-auto px-7 py-3.5 rounded-xl theme-accent-gradient text-white font-bold text-sm sm:text-base shadow-lg hover:shadow-red-700/35 flex items-center justify-center gap-2 hover:-translate-y-0.5"
               >
-                <HeartHandshake className="w-5 h-5" />
+                <HeartHandshake className="w-5 h-5 transition-transform duration-200 group-hover:scale-110" />
                 <span>BECOME A DONOR</span>
               </button>
 
               <button
                 onClick={onFindBlood}
-                className="w-full sm:w-auto px-7 py-3.5 rounded-xl font-bold text-sm sm:text-base border flex items-center justify-center gap-2 transition-colors hover:bg-white/5"
+                className="group btn-tactile w-full sm:w-auto px-7 py-3.5 rounded-xl font-bold text-sm sm:text-base border flex items-center justify-center gap-2 hover:bg-white/5 hover:-translate-y-0.5"
                 style={{ backgroundColor: 'var(--bg-surface)', borderColor: 'var(--border-subtle)' }}
               >
-                <Search className="w-5 h-5 text-red-400" />
+                <Search className="w-5 h-5 text-red-400 transition-transform duration-200 group-hover:scale-110" />
                 <span>FIND BLOOD</span>
               </button>
             </div>

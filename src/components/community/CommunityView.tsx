@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Heart,
   MessageSquare,
@@ -43,6 +43,30 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
   const [activeCommentsPostId, setActiveCommentsPostId] = useState<string | null>(null);
   const [confirmDeletePostId, setConfirmDeletePostId] = useState<string | null>(null);
+  const [justLikedId, setJustLikedId] = useState<string | null>(null);
+  const likeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (likeTimerRef.current) window.clearTimeout(likeTimerRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!showCreateModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCreateModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showCreateModal]);
+
+  const triggerLike = (postId: string) => {
+    setJustLikedId(postId);
+    if (likeTimerRef.current) window.clearTimeout(likeTimerRef.current);
+    likeTimerRef.current = window.setTimeout(() => setJustLikedId(null), 380);
+    onLikePost(postId);
+  };
 
   const isStaff = authUser?.role === 'admin' || authUser?.role === 'super_admin';
 
@@ -123,15 +147,16 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         <div className="flex items-center gap-2">
           <button
             onClick={handleOpenDonationDraft}
-            className="px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-lg shadow-red-700/30 flex items-center gap-1.5 transition-all"
+            className="btn-tactile px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-lg shadow-red-700/30 flex items-center gap-1.5"
           >
             <Droplet className="w-3.5 h-3.5 fill-white" />
             <span>Share Donation Story</span>
           </button>
           <button
             onClick={handleOpenGeneralPost}
-            className="p-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white border border-white/10"
+            className="btn-tactile p-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white border border-white/10"
             title="Create Post"
+            aria-label="Create Post"
           >
             <PlusCircle className="w-4 h-4" />
           </button>
@@ -234,12 +259,16 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               <div className="pt-4 border-t border-white/5 flex items-center justify-between text-xs text-neutral-400">
                 <div className="flex items-center gap-4">
                   <button
-                    onClick={() => onLikePost(post.id)}
-                    className={`flex items-center gap-1.5 transition-colors ${
+                    onClick={() => triggerLike(post.id)}
+                    className={`btn-tactile flex items-center gap-1.5 transition-colors tabular-nums ${
                       post.hasLiked ? 'text-red-500 font-bold' : 'hover:text-white'
                     }`}
                   >
-                    <Heart className={`w-4 h-4 ${post.hasLiked ? 'fill-red-500' : ''}`} />
+                    <Heart
+                      className={`w-4 h-4 ${post.hasLiked ? 'fill-red-500' : ''} ${
+                        justLikedId === post.id ? 'animate-heart-pop' : ''
+                      }`}
+                    />
                     <span>{post.likesCount} Likes</span>
                   </button>
 
@@ -247,7 +276,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     onClick={() =>
                       setActiveCommentsPostId(activeCommentsPostId === post.id ? null : post.id)
                     }
-                    className="flex items-center gap-1.5 hover:text-white transition-colors"
+                    className="btn-tactile flex items-center gap-1.5 hover:text-white transition-colors tabular-nums"
                   >
                     <MessageSquare className="w-4 h-4" />
                     <span>{post.comments.length} Comments</span>
@@ -255,12 +284,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                 </div>
 
                 <button
-                  onClick={() => {
+                  onClick={async () => {
                     const shareUrl = `${window.location.origin}/?tab=community`;
-                    navigator.clipboard?.writeText(shareUrl);
-                    onNotify?.('Community feed link copied to clipboard.');
+                    try {
+                      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+                      await navigator.clipboard.writeText(shareUrl);
+                      onNotify?.('Community feed link copied to clipboard.');
+                    } catch {
+                      onNotify?.('Clipboard access is blocked in this browser.');
+                    }
                   }}
-                  className="hover:text-white transition-colors flex items-center gap-1"
+                  className="btn-tactile hover:text-white transition-colors flex items-center gap-1"
                 >
                   <Share2 className="w-3.5 h-3.5" />
                   <span>Share</span>
@@ -268,7 +302,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               </div>
 
               {(activeCommentsPostId === post.id || post.comments.length > 0) && (
-                <div className="mt-4 pt-4 border-t border-white/5 space-y-3">
+                <div className="mt-4 pt-4 border-t border-white/5 space-y-3 animate-fade-in">
                   {post.comments.map((comment) => (
                     <div key={comment.id} className="flex items-start gap-2.5 text-xs">
                       <img
@@ -319,11 +353,17 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       </div>
 
       {showCreateModal && currentDonor && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
-          <div className="relative w-full max-w-lg rounded-3xl bg-[#0E121B] border border-white/15 p-6 sm:p-8 shadow-2xl space-y-4">
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowCreateModal(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
+        >
+          <div className="relative w-full max-w-lg rounded-3xl bg-[#0E121B] border border-white/15 p-6 sm:p-8 shadow-2xl space-y-4 animate-scale-up">
             <button
               onClick={() => setShowCreateModal(false)}
-              className="absolute top-5 right-5 p-2 rounded-xl text-neutral-400 hover:text-white"
+              className="btn-tactile absolute top-5 right-5 p-2 rounded-xl text-neutral-400 hover:text-white"
+              aria-label="Close modal"
             >
               <X className="w-5 h-5" />
             </button>
@@ -383,13 +423,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2 rounded-xl bg-neutral-800 text-white text-xs"
+                  className="btn-tactile px-4 py-2 rounded-xl bg-neutral-800 text-white text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleFormSubmit}
-                  className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold shadow-md shadow-red-700/30"
+                  disabled={!content.trim()}
+                  className="btn-tactile px-5 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-bold shadow-md shadow-red-700/30"
                 >
                   Publish Post
                 </button>

@@ -70,11 +70,26 @@ export const VerifyCertificateModal: React.FC<VerifyCertificateModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      const target = certificateId || 'SDN-CERT-2026-000142';
+      const target = (certificateId || '').trim();
       setSearchId(target);
-      runVerification(target);
+      setNotFoundMsg(null);
+      if (target) {
+        runVerification(target);
+      } else {
+        setVerifiedCert(null);
+        setLoading(false);
+      }
     }
   }, [isOpen, certificateId, runVerification]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -84,7 +99,12 @@ export const VerifyCertificateModal: React.FC<VerifyCertificateModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
+    >
       <div className="relative w-full max-w-lg rounded-3xl bg-[#0B0F18] border border-emerald-500/40 p-6 sm:p-8 shadow-2xl shadow-emerald-950/30 animate-scale-up">
         <button
           onClick={onClose}
@@ -174,11 +194,16 @@ export const VerifyCertificateModal: React.FC<VerifyCertificateModalProps> = ({
               <span className="font-semibold text-neutral-300 text-right">{institution}</span>
             </div>
           </div>
-        ) : (
+        ) : notFoundMsg ? (
           <div className="p-6 rounded-2xl bg-red-950/30 border border-red-800/40 text-center space-y-2">
             <AlertTriangle className="w-6 h-6 text-red-400 mx-auto" />
-            <p className="text-xs text-red-300">
-              {notFoundMsg || `No matching certificate found in the SZMC archive for ID "${searchId}".`}
+            <p className="text-xs text-red-300">{notFoundMsg}</p>
+          </div>
+        ) : (
+          <div className="p-6 rounded-2xl bg-neutral-900/60 border border-white/10 text-center space-y-2">
+            <ShieldCheck className="w-6 h-6 text-emerald-400 mx-auto" />
+            <p className="text-xs text-neutral-300">
+              Enter a Sondhani SZMC Certificate ID above to verify its authenticity in real time.
             </p>
           </div>
         )}

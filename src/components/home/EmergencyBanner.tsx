@@ -18,12 +18,16 @@ export const EmergencyBanner: React.FC<EmergencyBannerProps> = ({
   return (
     <div className="w-full bg-gradient-to-r from-red-950/80 via-red-900/50 to-neutral-900 border-y border-red-500/40 py-2.5 sm:py-3.5 px-3 sm:px-6 relative overflow-hidden">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-red-500/10 via-transparent to-transparent pointer-events-none" />
+      <div className="absolute inset-y-0 w-1/3 bg-gradient-to-r from-transparent via-red-400/10 to-transparent pointer-events-none animate-ekg-sweep" />
       
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-2.5 md:gap-4">
+      <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-2.5 md:gap-4 relative">
         {/* Left: Urgent indicator & details */}
         <div className="flex items-center gap-2.5 sm:gap-3.5 w-full md:w-auto min-w-0">
-          <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-red-600/90 border border-red-400/40 flex items-center justify-center shrink-0 shadow-lg shadow-red-600/40 animate-pulse">
-            <ShieldAlert className="w-4 h-4 sm:w-6 sm:h-6 text-white" />
+          <div className="relative shrink-0">
+            <span className="absolute inset-0 rounded-xl border border-red-400/60 animate-ring-pulse pointer-events-none" />
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl bg-red-600/90 border border-red-400/40 flex items-center justify-center shadow-lg shadow-red-600/40 relative">
+              <ShieldAlert className="w-4 h-4 sm:w-6 sm:h-6 text-white" />
+            </div>
           </div>
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
@@ -52,17 +56,17 @@ export const EmergencyBanner: React.FC<EmergencyBannerProps> = ({
         <div className="flex items-center gap-2 w-full md:w-auto justify-end">
           <button
             onClick={() => onRespond(urgentRequest)}
-            className="min-h-[38px] px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-white text-red-700 font-bold text-xs hover:bg-neutral-100 transition-all shadow-md shadow-black/40 flex items-center gap-1.5 shrink-0"
+            className="btn-tactile min-h-[38px] px-3.5 sm:px-4 py-1.5 sm:py-2 rounded-xl bg-white text-red-700 font-bold text-xs hover:bg-neutral-100 shadow-md shadow-black/40 flex items-center gap-1.5 shrink-0"
           >
             <Droplet className="w-4 h-4 fill-red-600 text-red-600" />
             <span>RESPOND NOW</span>
           </button>
           <button
             onClick={onViewAll}
-            className="min-h-[38px] px-3 py-1.5 sm:py-2 rounded-xl bg-neutral-900/80 hover:bg-neutral-800 border border-white/10 text-xs text-neutral-300 hover:text-white transition-colors flex items-center gap-1 shrink-0"
+            className="group btn-tactile min-h-[38px] px-3 py-1.5 sm:py-2 rounded-xl bg-neutral-900/80 hover:bg-neutral-800 border border-white/10 text-xs text-neutral-300 hover:text-white flex items-center gap-1 shrink-0"
           >
             <span>All Requests</span>
-            <ArrowRight className="w-3.5 h-3.5" />
+            <ArrowRight className="w-3.5 h-3.5 transition-transform duration-150 group-hover:translate-x-0.5" />
           </button>
         </div>
       </div>

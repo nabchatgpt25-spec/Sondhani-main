@@ -50,6 +50,15 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({
     }
   }, [isOpen]);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -87,7 +96,12 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md overflow-y-auto">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md overflow-y-auto animate-fade-in"
+    >
       <div className="relative w-full max-w-xl my-8 rounded-3xl bg-[#0C101A] border border-white/15 p-6 sm:p-8 shadow-2xl shadow-red-950/40 animate-scale-up">
         <button
           onClick={onClose}

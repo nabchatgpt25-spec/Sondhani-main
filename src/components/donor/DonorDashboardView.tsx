@@ -13,6 +13,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { AvailabilityStatus, Certificate, DonationRecord, Donor } from '../../types';
+import { EligibilityCooldownRing } from './EligibilityCooldownRing';
 
 interface DonorDashboardViewProps {
   currentDonor: Donor;
@@ -80,7 +81,7 @@ export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
             <div className="flex items-center gap-2">
               <button
                 onClick={() => onStatusChange('available')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                className={`btn-tactile px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
                   isAvailable
                     ? 'bg-emerald-600 text-white shadow-md shadow-emerald-900/40'
                     : 'bg-neutral-900 text-neutral-400 hover:text-white'
@@ -91,7 +92,7 @@ export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
               </button>
               <button
                 onClick={() => onStatusChange('ineligible')}
-                className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 ${
+                className={`btn-tactile px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
                   currentDonor.availabilityStatus === 'ineligible'
                     ? 'bg-amber-600 text-white shadow-md shadow-amber-900/40'
                     : 'bg-neutral-900 text-neutral-400 hover:text-white'
@@ -146,16 +147,22 @@ export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
         </div>
       </div>
 
-      {/* Eligibility Warning */}
-      <div className="p-5 sm:p-6 rounded-2xl bg-neutral-900/80 border border-white/10 space-y-3">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-red-400" />
-            <h3 className="font-bold text-sm text-white">Estimated Next Eligibility Interval</h3>
+      {/* Eligibility Warning + Cooldown Ring */}
+      <div className="p-5 sm:p-6 rounded-2xl bg-neutral-900/80 border border-white/10 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="space-y-1">
+            <div className="flex items-center gap-2">
+              <Clock className="w-5 h-5 text-red-400" />
+              <h3 className="font-bold text-sm text-white">Estimated Next Eligibility Interval</h3>
+            </div>
+            <p className="text-xs text-neutral-400">
+              Target Date:{' '}
+              <span className="font-mono font-bold text-red-400 tabular-nums">
+                {currentDonor.estimatedNextEligibility}
+              </span>
+            </p>
           </div>
-          <span className="text-xs font-mono font-bold text-red-400 bg-red-950/60 px-2.5 py-1 rounded-lg border border-red-800/40">
-            Target: {currentDonor.estimatedNextEligibility}
-          </span>
+          <EligibilityCooldownRing donor={currentDonor} compact />
         </div>
         <div className="p-3.5 rounded-xl bg-neutral-950 border border-white/5 flex items-start gap-2.5 text-xs text-neutral-300">
           <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
@@ -173,7 +180,7 @@ export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <button
             onClick={onRequestBlood}
-            className="p-5 rounded-2xl bg-neutral-900/60 border border-white/10 hover:border-red-500/50 hover:bg-neutral-900 text-left transition-all group"
+            className="btn-tactile p-5 rounded-2xl bg-neutral-900/60 border border-white/10 hover:border-red-500/50 hover:bg-neutral-900 hover:-translate-y-0.5 text-left transition-all group"
           >
             <div className="p-3 rounded-xl bg-red-950/60 border border-red-800/40 text-red-400 w-fit mb-3 group-hover:scale-105 transition-transform">
               <ShieldAlert className="w-5 h-5" />
@@ -188,7 +195,7 @@ export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
 
           <button
             onClick={onOpenRecordDonation}
-            className="p-5 rounded-2xl bg-neutral-900/60 border border-white/10 hover:border-red-500/50 hover:bg-neutral-900 text-left transition-all group"
+            className="btn-tactile p-5 rounded-2xl bg-neutral-900/60 border border-white/10 hover:border-red-500/50 hover:bg-neutral-900 hover:-translate-y-0.5 text-left transition-all group"
           >
             <div className="p-3 rounded-xl bg-rose-950/60 border border-rose-800/40 text-rose-400 w-fit mb-3 group-hover:scale-105 transition-transform">
               <PlusCircle className="w-5 h-5" />
@@ -203,7 +210,7 @@ export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
 
           <button
             onClick={onViewCertificates}
-            className="p-5 rounded-2xl bg-neutral-900/60 border border-white/10 hover:border-purple-500/50 hover:bg-neutral-900 text-left transition-all group"
+            className="btn-tactile p-5 rounded-2xl bg-neutral-900/60 border border-white/10 hover:border-purple-500/50 hover:bg-neutral-900 hover:-translate-y-0.5 text-left transition-all group"
           >
             <div className="p-3 rounded-xl bg-purple-950/60 border border-purple-800/40 text-purple-400 w-fit mb-3 group-hover:scale-105 transition-transform">
               <FileCheck2 className="w-5 h-5" />
@@ -218,7 +225,7 @@ export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
 
           <button
             onClick={onViewProfile}
-            className="p-5 rounded-2xl bg-neutral-900/60 border border-white/10 hover:border-white/30 hover:bg-neutral-900 text-left transition-all group"
+            className="btn-tactile p-5 rounded-2xl bg-neutral-900/60 border border-white/10 hover:border-white/30 hover:bg-neutral-900 hover:-translate-y-0.5 text-left transition-all group"
           >
             <div className="p-3 rounded-xl bg-neutral-800 border border-white/10 text-neutral-300 w-fit mb-3 group-hover:scale-105 transition-transform">
               <User className="w-5 h-5" />

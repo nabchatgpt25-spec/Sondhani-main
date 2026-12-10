@@ -25,10 +25,24 @@ export const AchievementUnlockModal: React.FC<AchievementUnlockModalProps> = ({
     }
   }, [achievement]);
 
+  useEffect(() => {
+    if (!achievement) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [achievement, onClose]);
+
   if (!achievement) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md">
+    <div
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in"
+    >
       <div className="relative w-full max-w-md rounded-3xl bg-[#0F1420] border border-amber-500/40 p-6 sm:p-8 shadow-2xl shadow-amber-950/40 text-center animate-scale-up">
         <button
           onClick={onClose}

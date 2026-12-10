@@ -203,6 +203,15 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
     setDraftSettings(siteSettings || DEFAULT_SITE_SETTINGS);
   }, [siteSettings]);
 
+  useEffect(() => {
+    if (!editingRow) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setEditingRow(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editingRow]);
+
   const updateDraft = (patch: Partial<SiteSettings>) => {
     setDraftSettings((prev) => {
       const next = { ...prev, ...patch };
@@ -503,7 +512,12 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
 
         {/* Edit Modal */}
         {editingRow && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
+          <div
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setEditingRow(null);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+          >
             <div
               className="w-full max-w-md border p-6 shadow-2xl space-y-4"
               style={{
@@ -1264,28 +1278,30 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
     JSON.stringify(l).toLowerCase().includes(logSearch.trim().toLowerCase())
   );
 
+  const escapeCsvCell = (raw: unknown) => {
+    const str = raw !== null && typeof raw === 'object' ? JSON.stringify(raw) : String(raw ?? '');
+    const safe = /^[=+\-@\t\r]/.test(str) ? `'${str}` : str;
+    return `"${safe.replace(/"/g, '""')}"`;
+  };
+
   const exportCsv = () => {
     const rows = trackingTab === 'activity' ? filteredActivity : filteredAudit;
     if (rows.length === 0) return;
     const headers = Object.keys(rows[0]);
     const csvLines = [
-      headers.join(','),
+      headers.map((h) => escapeCsvCell(h)).join(','),
       ...rows.map((r) =>
-        headers
-          .map((h) => {
-            const raw = (r as Record<string, unknown>)[h];
-            const str = typeof raw === 'object' ? JSON.stringify(raw) : String(raw ?? '');
-            return `"${str.replace(/"/g, '""')}"`;
-          })
-          .join(',')
+        headers.map((h) => escapeCsvCell((r as Record<string, unknown>)[h])).join(',')
       ),
     ];
-    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+    const blob = new Blob(['\ufeff' + csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `sondhani-${trackingTab}-logs.csv`;
+    document.body.appendChild(a);
     a.click();
+    document.body.removeChild(a);
     URL.revokeObjectURL(url);
   };
 

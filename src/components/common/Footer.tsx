@@ -7,6 +7,7 @@ interface FooterProps {
   setCurrentTab: (tab: string) => void;
   onOpenEmergencyModal: () => void;
   onOpenVerifyCert?: () => void;
+  onOpenQuickJump?: () => void;
   siteSettings?: SiteSettings;
 }
 
@@ -14,6 +15,7 @@ export const Footer: React.FC<FooterProps> = ({
   setCurrentTab,
   onOpenEmergencyModal,
   onOpenVerifyCert,
+  onOpenQuickJump,
   siteSettings = DEFAULT_SITE_SETTINGS,
 }) => {
   return (
@@ -118,6 +120,13 @@ export const Footer: React.FC<FooterProps> = ({
                 <li>
                   <button onClick={onOpenVerifyCert} className="hover:text-emerald-400 transition-colors text-emerald-400">
                     Verify Certificate Authenticity
+                  </button>
+                </li>
+              )}
+              {onOpenQuickJump && (
+                <li>
+                  <button onClick={onOpenQuickJump} className="hover:text-red-400 transition-colors">
+                    Quick Jump Palette (Ctrl+K)
                   </button>
                 </li>
               )}
