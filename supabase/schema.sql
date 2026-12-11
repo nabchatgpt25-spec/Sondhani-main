@@ -1,7 +1,11 @@
 -- Sondhani SZMC Blood Donor Platform - Hardened Supabase PostgreSQL Schema
 -- Idempotent: Safe to run in Supabase Dashboard -> SQL Editor on fresh or existing databases.
 
-create extension if not exists pgcrypto;
+do $$
+begin
+  create extension if not exists pgcrypto;
+exception when others then null;
+end $$;
 
 -- =========================================================
 -- 1. CORE TABLES
@@ -59,6 +63,7 @@ alter table public.donors add column if not exists email text not null default '
 alter table public.donors add column if not exists bio text;
 alter table public.donors add column if not exists achievements jsonb not null default '[]'::jsonb;
 alter table public.donors add column if not exists is_verified_donor boolean not null default false;
+alter table public.donors alter column is_verified_donor set default false;
 alter table public.donors add column if not exists joined_date text not null default '';
 alter table public.donors add column if not exists created_at timestamptz not null default now();
 
@@ -303,86 +308,86 @@ create sequence if not exists public.certificate_serial_seq start 200;
 do $$
 begin
   alter table public.donors add constraint chk_donors_blood_group
-    check (blood_group in ('A+','A-','B+','B-','AB+','AB-','O+','O-'));
-exception when duplicate_object then null;
+    check (blood_group in ('A+','A-','B+','B-','AB+','AB-','O+','O-')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.donors add constraint chk_donors_role
-    check (role in ('donor','admin','super_admin'));
-exception when duplicate_object then null;
+    check (role in ('donor','admin','super_admin')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.donors add constraint chk_donors_account_status
-    check (account_status in ('active','suspended'));
-exception when duplicate_object then null;
+    check (account_status in ('active','suspended')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.donors add constraint chk_donors_availability
-    check (availability_status in ('available','ineligible','inactive'));
-exception when duplicate_object then null;
+    check (availability_status in ('available','ineligible','inactive')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.donors add constraint chk_donors_privacy
-    check (privacy_level in ('public','limited','private'));
-exception when duplicate_object then null;
+    check (privacy_level in ('public','limited','private')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.donors add constraint chk_donors_contact_pref
-    check (contact_preference in ('allow_request','hide_contact'));
-exception when duplicate_object then null;
+    check (contact_preference in ('allow_request','hide_contact')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.blood_requests add constraint chk_requests_urgency
-    check (urgency in ('normal','urgent','critical'));
-exception when duplicate_object then null;
+    check (urgency in ('normal','urgent','critical')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.blood_requests add constraint chk_requests_status
-    check (status in ('pending','verified','active','partially_fulfilled','fulfilled','rejected','expired'));
-exception when duplicate_object then null;
+    check (status in ('pending','verified','active','partially_fulfilled','fulfilled','rejected','expired')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.donation_records add constraint chk_donations_status
-    check (status in ('pending','verified','rejected'));
-exception when duplicate_object then null;
+    check (status in ('pending','verified','rejected')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.community_posts add constraint chk_posts_type
-    check (post_type in ('story','achievement','certificate','general'));
-exception when duplicate_object then null;
+    check (post_type in ('story','achievement','certificate','general')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.donation_camps drop constraint if exists chk_camps_status;
   alter table public.donation_camps add constraint chk_camps_status
-    check (status in ('upcoming','live','completed'));
-exception when duplicate_object then null;
+    check (status in ('upcoming','live','completed')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 do $$
 begin
   alter table public.notices add constraint chk_notices_severity
-    check (severity in ('info','urgent','critical'));
-exception when duplicate_object then null;
+    check (severity in ('info','urgent','critical')) not valid;
+exception when duplicate_object or check_violation then null;
 end $$;
 
 -- Foreign key integrity added safely
@@ -391,7 +396,7 @@ begin
   alter table public.donation_records
     add constraint fk_donation_records_donor
     foreign key (donor_id) references public.donors(id) on delete cascade not valid;
-exception when duplicate_object then null;
+exception when duplicate_object or datatype_mismatch then null;
 end $$;
 
 do $$
@@ -399,7 +404,7 @@ begin
   alter table public.certificates
     add constraint fk_certificates_donor
     foreign key (donor_id) references public.donors(id) on delete cascade not valid;
-exception when duplicate_object then null;
+exception when duplicate_object or datatype_mismatch then null;
 end $$;
 
 do $$
@@ -407,7 +412,7 @@ begin
   alter table public.camp_registrations
     add constraint fk_camp_reg_camp
     foreign key (camp_id) references public.donation_camps(id) on delete cascade not valid;
-exception when duplicate_object then null;
+exception when duplicate_object or datatype_mismatch then null;
 end $$;
 
 do $$
@@ -415,7 +420,7 @@ begin
   alter table public.post_likes
     add constraint fk_post_likes_post
     foreign key (post_id) references public.community_posts(id) on delete cascade not valid;
-exception when duplicate_object then null;
+exception when duplicate_object or datatype_mismatch then null;
 end $$;
 
 do $$
@@ -423,7 +428,7 @@ begin
   alter table public.post_comments
     add constraint fk_post_comments_post
     foreign key (post_id) references public.community_posts(id) on delete cascade not valid;
-exception when duplicate_object then null;
+exception when duplicate_object or datatype_mismatch then null;
 end $$;
 
 do $$
@@ -431,15 +436,25 @@ begin
   alter table public.request_pledges
     add constraint fk_request_pledges_request
     foreign key (request_id) references public.blood_requests(id) on delete cascade not valid;
-exception when duplicate_object then null;
+exception when duplicate_object or datatype_mismatch then null;
 end $$;
 
 -- Unique & Secondary Indexes
-create unique index if not exists idx_donors_unique_email_lower
-  on public.donors (lower(email)) where email <> '';
+do $$
+begin
+  create unique index if not exists idx_donors_unique_email_lower
+    on public.donors (lower(email)) where email <> '';
+exception when others then
+  raise notice 'Skipping idx_donors_unique_email_lower: %', sqlerrm;
+end $$;
 
-create unique index if not exists idx_donors_unique_auth_user_id
-  on public.donors (auth_user_id) where auth_user_id is not null;
+do $$
+begin
+  create unique index if not exists idx_donors_unique_auth_user_id
+    on public.donors (auth_user_id) where auth_user_id is not null;
+exception when others then
+  raise notice 'Skipping idx_donors_unique_auth_user_id: %', sqlerrm;
+end $$;
 
 create index if not exists idx_donors_blood_avail
   on public.donors (blood_group, availability_status, account_status);
@@ -537,6 +552,8 @@ declare
   ];
 begin
   foreach tbl in array all_tables loop
+    execute format('revoke all on table public.%I from public, anon, authenticated', tbl);
+    execute format('grant all privileges on table public.%I to service_role', tbl);
     execute format('drop policy if exists service_role_all_%I on public.%I', tbl, tbl);
     execute format(
       'create policy service_role_all_%I on public.%I for all to service_role using (true) with check (true)',
@@ -545,11 +562,17 @@ begin
   end loop;
 end $$;
 
--- Authenticated users can read their own donor profile / notifications directly if needed
+-- Authenticated users can read only their own donor profile (requires auth_user_id match or verified JWT email)
 drop policy if exists auth_read_own_donor on public.donors;
 create policy auth_read_own_donor on public.donors
   for select to authenticated
-  using (auth.uid()::text = auth_user_id or lower(email) = lower(coalesce(auth.jwt()->>'email', '')));
+  using (
+    auth.uid()::text = auth_user_id::text
+    or (
+      coalesce((auth.jwt()->>'email_verified')::boolean, false) = true
+      and lower(email) = lower(coalesce(auth.jwt()->>'email', ''))
+    )
+  );
 
 drop policy if exists auth_read_public_notices on public.notices;
 create policy auth_read_public_notices on public.notices
@@ -561,74 +584,87 @@ create policy auth_read_site_settings on public.site_settings
   for select to anon, authenticated
   using (true);
 
--- Explicit SQL privilege grants so service_role and public read policies never hit 42501 permission denied
-grant usage on schema public to anon, authenticated, service_role;
-grant all privileges on all tables in schema public to service_role;
-grant all privileges on all sequences in schema public to service_role;
-grant all privileges on all routines in schema public to service_role;
-grant select on public.donors to authenticated;
-grant select on public.notices to anon, authenticated;
-grant select on public.site_settings to anon, authenticated;
+-- Explicit SQL privilege grants so service_role has full access and direct client reads stay narrowly scoped
+do $$
+begin
+  grant usage on schema public to anon, authenticated, service_role;
+  grant select on public.donors to authenticated;
+  grant select on public.notices to anon, authenticated;
+  grant select on public.site_settings to anon, authenticated;
+exception when insufficient_privilege then
+  raise notice 'Skipping explicit table grants: %', sqlerrm;
+end $$;
 
-alter default privileges in schema public grant all on tables to service_role;
-alter default privileges in schema public grant all on sequences to service_role;
-alter default privileges in schema public grant all on routines to service_role;
+do $$
+begin
+  grant all privileges on all sequences in schema public to service_role;
+  grant all privileges on all routines in schema public to service_role;
+  alter default privileges in schema public grant all on tables to service_role;
+  alter default privileges in schema public grant all on sequences to service_role;
+  alter default privileges in schema public grant all on routines to service_role;
+exception when insufficient_privilege then
+  raise notice 'Skipping bulk schema/default grants: %', sqlerrm;
+end $$;
 
 -- =========================================================
 -- 5. SUPABASE STORAGE BUCKETS & POLICIES (PRODUCTION MEDIA)
 -- =========================================================
 
-insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
-values
-  ('donor-avatars', 'donor-avatars', true, 5242880, array['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
-  ('donor-covers', 'donor-covers', true, 8388608, array['image/jpeg', 'image/png', 'image/webp']),
-  ('community-media', 'community-media', true, 8388608, array['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
-  ('donation-proofs', 'donation-proofs', false, 8388608, array['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
-on conflict (id) do update
-set public = excluded.public,
-    file_size_limit = excluded.file_size_limit,
-    allowed_mime_types = excluded.allowed_mime_types;
+do $$
+begin
+  insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values
+    ('donor-avatars', 'donor-avatars', true, 5242880, array['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+    ('donor-covers', 'donor-covers', true, 8388608, array['image/jpeg', 'image/png', 'image/webp']),
+    ('community-media', 'community-media', true, 8388608, array['image/jpeg', 'image/png', 'image/webp', 'image/gif']),
+    ('donation-proofs', 'donation-proofs', false, 8388608, array['image/jpeg', 'image/png', 'image/webp', 'application/pdf'])
+  on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+exception when insufficient_privilege or undefined_table then
+  raise notice 'Skipping storage.buckets insert (managed by backend Storage API).';
+end $$;
 
-drop policy if exists public_read_sondhani_media on storage.objects;
-create policy public_read_sondhani_media on storage.objects
-  for select to anon, authenticated
-  using (bucket_id in ('donor-avatars', 'donor-covers', 'community-media'));
+do $$
+begin
+  drop policy if exists public_read_sondhani_media on storage.objects;
+  create policy public_read_sondhani_media on storage.objects
+    for select to anon, authenticated
+    using (bucket_id in ('donor-avatars', 'donor-covers', 'community-media'));
 
-drop policy if exists auth_upload_own_sondhani_media on storage.objects;
-create policy auth_upload_own_sondhani_media on storage.objects
-  for insert to authenticated
-  with check (
-    bucket_id in ('donor-avatars', 'donor-covers', 'community-media', 'donation-proofs')
-    and (storage.foldername(name))[1] = auth.uid()::text
-  );
+  drop policy if exists auth_upload_own_sondhani_media on storage.objects;
+  create policy auth_upload_own_sondhani_media on storage.objects
+    for insert to authenticated
+    with check (
+      bucket_id in ('donor-avatars', 'donor-covers', 'community-media', 'donation-proofs')
+      and (storage.foldername(name))[1] = auth.uid()::text
+    );
 
-drop policy if exists auth_update_own_sondhani_media on storage.objects;
-create policy auth_update_own_sondhani_media on storage.objects
-  for update to authenticated
-  using (
-    bucket_id in ('donor-avatars', 'donor-covers', 'community-media', 'donation-proofs')
-    and (storage.foldername(name))[1] = auth.uid()::text
-  );
+  drop policy if exists auth_update_own_sondhani_media on storage.objects;
+  create policy auth_update_own_sondhani_media on storage.objects
+    for update to authenticated
+    using (
+      bucket_id in ('donor-avatars', 'donor-covers', 'community-media', 'donation-proofs')
+      and (storage.foldername(name))[1] = auth.uid()::text
+    );
 
-drop policy if exists auth_delete_own_sondhani_media on storage.objects;
-create policy auth_delete_own_sondhani_media on storage.objects
-  for delete to authenticated
-  using (
-    bucket_id in ('donor-avatars', 'donor-covers', 'community-media', 'donation-proofs')
-    and (storage.foldername(name))[1] = auth.uid()::text
-  );
+  drop policy if exists auth_delete_own_sondhani_media on storage.objects;
+  create policy auth_delete_own_sondhani_media on storage.objects
+    for delete to authenticated
+    using (
+      bucket_id in ('donor-avatars', 'donor-covers', 'community-media', 'donation-proofs')
+      and (storage.foldername(name))[1] = auth.uid()::text
+    );
 
-drop policy if exists service_role_all_storage_objects on storage.objects;
-create policy service_role_all_storage_objects on storage.objects
-  for all to service_role
-  using (true)
-  with check (true);
-
-drop policy if exists service_role_all_storage_buckets on storage.buckets;
-create policy service_role_all_storage_buckets on storage.buckets
-  for all to service_role
-  using (true)
-  with check (true);
+  drop policy if exists service_role_all_storage_objects on storage.objects;
+  create policy service_role_all_storage_objects on storage.objects
+    for all to service_role
+    using (true)
+    with check (true);
+exception when insufficient_privilege or undefined_table then
+  raise notice 'Skipping storage.objects policies (server uses service_role Storage API).';
+end $$;
 
 -- =========================================================
 -- 6. TRANSACTIONAL DONATION VERIFICATION RPC
@@ -765,6 +801,7 @@ begin
 end;
 $$;
 
+revoke all on function public.approve_donation_tx(text, text, text, text) from public, anon, authenticated;
 grant execute on function public.approve_donation_tx(text, text, text, text) to service_role;
 
 notify pgrst, 'reload schema';

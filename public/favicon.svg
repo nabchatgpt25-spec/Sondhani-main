@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <rect width="64" height="64" rx="16" fill="#07090E"/>
+  <path d="M32 10C32 10 15 28.4 15 40.2C15 49.6 22.6 56 32 56C41.4 56 49 49.6 49 40.2C49 28.4 32 10 32 10Z" fill="url(#sondhaniGrad)"/>
+  <path d="M29 33H35V39H41V45H35V51H29V45H23V39H29V33Z" fill="#FFFFFF" fill-opacity="0.95"/>
+  <defs>
+    <linearGradient id="sondhaniGrad" x1="15" y1="10" x2="49" y2="56" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#EF4444"/>
+      <stop offset="1" stop-color="#BE123C"/>
+    </linearGradient>
+  </defs>
+</svg>

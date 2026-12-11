@@ -4,7 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
-import rateLimit from 'express-rate-limit';
+import { rateLimit } from 'express-rate-limit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type {
   AccountStatus,
@@ -50,8 +50,15 @@ import { BLOOD_GROUPS, getCompatibleDonorsFor } from './src/utils/bloodUtils.ts'
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 const SESSION_COOKIE_NAME = 'sondhani_session';
+if (
+  process.env.NODE_ENV === 'production' &&
+  !process.env.SESSION_SECRET?.trim() &&
+  !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
+) {
+  console.warn('[Security] SESSION_SECRET is not set in production; ephemeral key generated per process.');
+}
 const SESSION_SIGNING_KEY =
   process.env.SESSION_SECRET?.trim() ||
   (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
@@ -1168,6 +1175,10 @@ interface AuthedRequest extends Request {
   sessionToken?: string;
 }
 
+function escapeIlikeLiteral(value: string): string {
+  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
+}
+
 async function findDonorByAuthOrEmail(
   supabase: SupabaseClient,
   authUserId: string,
@@ -1180,15 +1191,16 @@ async function findDonorByAuthOrEmail(
     }
   }
   if (email) {
-    const byEmail = await supabase.from('donors').select('*').eq('email', email).limit(1);
+    const byEmail = await supabase
+      .from('donors')
+      .select('*')
+      .ilike('email', escapeIlikeLiteral(email))
+      .limit(1);
     if (!byEmail.error && byEmail.data && byEmail.data[0]) {
       return applyDonorOverlay(mapDonorRow(byEmail.data[0]));
     }
   }
-  const memMatch = memoryStore.donors.find(
-    (d) => (authUserId && d.authUserId === authUserId) || (email && d.email.toLowerCase() === email)
-  );
-  return memMatch ? applyDonorOverlay(memMatch) : null;
+  return null;
 }
 
 async function resolveSessionRaw(
@@ -1231,6 +1243,9 @@ async function resolveSessionRaw(
     const email = data.user.email.toLowerCase();
     let donor = await findDonorByAuthOrEmail(supabase, data.user.id, email);
     if (!donor) return null;
+    if (donor.authUserId && donor.authUserId !== data.user.id) {
+      return null;
+    }
 
     if (superAdminEmail && email === superAdminEmail && donor.role !== 'super_admin') {
       donor = { ...donor, role: 'super_admin', authUserId: data.user.id };
@@ -1970,6 +1985,8 @@ async function createServer() {
   // =========================================================
   // AUTHENTICATION ENDPOINTS (Supabase Auth + Local Fallback)
   // =========================================================
+  let superAdminClaimLock = false;
+
   app.post('/api/auth/signup', authLimiter, async (req: Request, res: Response) => {
     const body = req.body ?? {};
     const email = cleanString(body.email, 120).toLowerCase();
@@ -1989,6 +2006,17 @@ async function createServer() {
     const superAdminEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
 
     if (supabase && authClient) {
+      const existingDonorByEmail = await findDonorByAuthOrEmail(supabase, '', email);
+      if (existingDonorByEmail) {
+        return res.status(409).json({
+          error: 'An account or registered donor profile with this email already exists. Please sign in.',
+        });
+      }
+
+      if (Boolean(body.claimSuperAdmin) && superAdminClaimLock) {
+        return res.status(409).json({ error: 'Super Admin initialization is already in progress.' });
+      }
+
       const { data: existingSuper, error: superCheckErr } = await supabase
         .from('donors')
         .select('id')
@@ -2006,6 +2034,12 @@ async function createServer() {
         (!superAdminEmail && isFirstSuperAdmin && Boolean(body.claimSuperAdmin))
           ? 'super_admin'
           : 'donor';
+
+      if (assignedRole === 'super_admin') {
+        superAdminClaimLock = true;
+      }
+
+      try {
 
       let authUserId: string | null = null;
       let accessToken: string | null = null;
@@ -2138,11 +2172,19 @@ async function createServer() {
       };
 
       return res.status(201).json({ accessToken, user: authUser, donor: newDonor });
+      } finally {
+        if (assignedRole === 'super_admin') {
+          superAdminClaimLock = false;
+        }
+      }
     }
 
     // Local preview store signup
-    if (memoryStore.credentials.has(email)) {
-      return res.status(409).json({ error: 'An account with this email already exists.' });
+    if (
+      memoryStore.credentials.has(email) ||
+      memoryStore.donors.some((d) => d.email.toLowerCase() === email)
+    ) {
+      return res.status(409).json({ error: 'An account or donor profile with this email already exists.' });
     }
 
     const hasSuperAdmin = memoryStore.donors.some((d) => d.role === 'super_admin');
@@ -2270,8 +2312,25 @@ async function createServer() {
       if (signInErr || !signInData.session || !signInData.user) {
         return res.status(401).json({ error: 'Invalid email or password.' });
       }
+      if (!signInData.user.email_confirmed_at) {
+        return res.status(403).json({ error: 'Please confirm your email address before signing in.' });
+      }
 
       let donor = await findDonorByAuthOrEmail(supabase, signInData.user.id, email);
+      if (donor && donor.authUserId && donor.authUserId !== signInData.user.id) {
+        return res.status(403).json({
+          error: 'This donor profile is already linked to another authentication account.',
+        });
+      }
+      if (
+        donor &&
+        !donor.authUserId &&
+        (donor.role === 'admin' || donor.role === 'super_admin') &&
+        email !== superAdminEmail
+      ) {
+        donor = null;
+      }
+
       if (!donor) {
         const assignedRole: UserRole = superAdminEmail && email === superAdminEmail ? 'super_admin' : 'donor';
         donor = {
@@ -2426,6 +2485,9 @@ async function createServer() {
     const session = await resolveSessionRaw(req);
     const token = extractToken(req);
     if (token) {
+      if (memoryStore.revokedTokenHashes.size > 5000) {
+        memoryStore.revokedTokenHashes.clear();
+      }
       memoryStore.revokedTokenHashes.add(hashToken(token));
     }
     clearSessionCookie(req, res);
@@ -2461,14 +2523,23 @@ async function createServer() {
         .filter((d): d is Donor => Boolean(d));
       const isAdminOrSuper = viewer?.role === 'admin' || viewer?.role === 'super_admin';
       const visibleDonorIds = new Set(visibleDonors.map((d) => d.id));
-      const visibleDonations = isAdminOrSuper
+      const rawVisibleDonations = isAdminOrSuper
         ? memoryStore.donationRecords
         : viewer
         ? memoryStore.donationRecords.filter((d) => d.donorId === viewer.donorId || d.status === 'verified')
         : [];
+      const visibleDonations = rawVisibleDonations.map((d) =>
+        isAdminOrSuper || d.donorId === viewer?.donorId ? d : { ...d, proofUrl: undefined }
+      );
       const visibleCertificates = isAdminOrSuper
         ? memoryStore.certificates
         : memoryStore.certificates.filter((c) => visibleDonorIds.has(c.donorId));
+      const visibleNotices = isAdminOrSuper
+        ? memoryStore.notices
+        : memoryStore.notices.filter((n) => n.isActive);
+      const visibleSiteSettings = isAdminOrSuper
+        ? memoryStore.siteSettings
+        : { ...memoryStore.siteSettings, updatedBy: undefined };
 
       return {
         persisted: true,
@@ -2492,8 +2563,8 @@ async function createServer() {
           isRegistered: donorId ? memoryStore.campRegistrations.get(c.id)?.has(donorId) ?? false : false,
         })),
         notifications: filterNotificationsForViewer(memoryStore.notifications, viewer, readSet),
-        notices: memoryStore.notices,
-        siteSettings: memoryStore.siteSettings,
+        notices: visibleNotices,
+        siteSettings: visibleSiteSettings,
         statsSummary: computeStatsSummary(
           memoryStore.donors,
           memoryStore.requests,
@@ -2605,11 +2676,14 @@ async function createServer() {
       dbCamps = dbCamps.map((c) => ({ ...c, isRegistered: registeredCampIds.has(c.id) }));
 
       const isAdminOrSuper = viewer?.role === 'admin' || viewer?.role === 'super_admin';
-      const visibleDonations = isAdminOrSuper
+      const rawVisibleDonations = isAdminOrSuper
         ? dbDonations
         : viewer
         ? dbDonations.filter((d) => d.donorId === viewer.donorId || d.status === 'verified')
         : [];
+      const visibleDonations = rawVisibleDonations.map((d) =>
+        isAdminOrSuper || d.donorId === viewer?.donorId ? d : { ...d, proofUrl: undefined }
+      );
 
       const hasSuperAdmin = dbDonors.some((d) => d.role === 'super_admin');
       const visibleDonors = dbDonors
@@ -2619,6 +2693,13 @@ async function createServer() {
       const visibleCertificates = isAdminOrSuper
         ? dbCerts
         : dbCerts.filter((c) => visibleDonorIds.has(c.donorId));
+      const allNotices = noticesRes.error ? memoryStore.notices : (noticesRes.data ?? []).map(mapNoticeRow);
+      const visibleNotices = isAdminOrSuper ? allNotices : allNotices.filter((n) => n.isActive);
+      const rawSettings =
+        !settingsRes.error && settingsRes.data && settingsRes.data[0]
+          ? mapSiteSettingsRow(settingsRes.data[0])
+          : memoryStore.siteSettings;
+      const visibleSiteSettings = isAdminOrSuper ? rawSettings : { ...rawSettings, updatedBy: undefined };
 
       return res.json({
         persisted: true,
@@ -2636,11 +2717,8 @@ async function createServer() {
         posts: dbPosts,
         camps: dbCamps,
         notifications: filterNotificationsForViewer(dbNotifs, viewer, readNotifIds),
-        notices: noticesRes.error ? memoryStore.notices : (noticesRes.data ?? []).map(mapNoticeRow),
-        siteSettings:
-          !settingsRes.error && settingsRes.data && settingsRes.data[0]
-            ? mapSiteSettingsRow(settingsRes.data[0])
-            : memoryStore.siteSettings,
+        notices: visibleNotices,
+        siteSettings: visibleSiteSettings,
         statsSummary: computeStatsSummary(dbDonors, dbRequests, dbDonations),
       });
     } catch (err) {
@@ -5134,6 +5212,21 @@ async function createServer() {
     return res.json({ ok: true });
   });
 
+  app.use('/api', (_req: Request, res: Response) => {
+    return res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {
+    if (err?.type === 'entity.parse.failed' || err instanceof SyntaxError) {
+      return res.status(400).json({ error: 'Malformed JSON request body.' });
+    }
+    if (err?.type === 'entity.too.large') {
+      return res.status(413).json({ error: 'Request payload exceeds maximum allowed size.' });
+    }
+    console.error('Unhandled server error:', err);
+    return res.status(500).json({ error: 'Internal server error.' });
+  });
+
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -5143,15 +5236,37 @@ async function createServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
-    app.use(express.static(distPath));
+    app.use(
+      express.static(distPath, {
+        maxAge: '1y',
+        immutable: true,
+        setHeaders: (res, filePath) => {
+          if (filePath.endsWith('index.html') || filePath.endsWith('robots.txt')) {
+            res.setHeader('Cache-Control', 'no-cache');
+          }
+        },
+      })
+    );
     app.get('*', (_req: Request, res: Response) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
+  const server = app.listen(PORT, '0.0.0.0', () => {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
   });
+
+  const shutdown = (signal: string) => {
+    console.log(`${signal} received, shutting down gracefully...`);
+    server.close(() => {
+      process.exit(0);
+    });
+    setTimeout(() => process.exit(0), 5000).unref();
+  };
+
+  process.on('SIGTERM', () => shutdown('SIGTERM'));
+  process.on('SIGINT', () => shutdown('SIGINT'));
 }
 
 createServer().catch((err) => {

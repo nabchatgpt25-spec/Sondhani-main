@@ -1,4 +1,4 @@
-import { BloodGroup } from '../types';
+import type { BloodGroup } from '../types.ts';
 
 export const BLOOD_GROUPS: BloodGroup[] = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
