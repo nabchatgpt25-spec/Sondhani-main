@@ -7,73 +7,87 @@ interface MobileNavProps {
 }
 
 export const MobileNav: React.FC<MobileNavProps> = ({ currentTab = 'home', setCurrentTab }) => {
+  const isFindActive = currentTab === 'find_blood' || currentTab === 'find-blood';
+  const isRequestsActive = currentTab === 'blood_requests' || currentTab === 'emergency_requests';
+  const isProfileActive = currentTab === 'profile' || currentTab === 'dashboard';
+
+  const baseItem =
+    'min-h-[44px] min-w-[54px] flex flex-col items-center justify-center py-1 px-2 rounded-[var(--radius-sm)] transition-colors whitespace-nowrap shrink-0';
+
   return (
     <nav
-      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 backdrop-blur-xl border-t px-1.5 py-1 pb-safe"
-      style={{
-        backgroundColor: 'color-mix(in srgb, var(--bg-surface) 95%, transparent)',
-        borderColor: 'var(--border-subtle)',
-        color: 'var(--text-muted)',
-      }}
+      aria-label="Mobile navigation"
+      className="lg:hidden fixed bottom-0 left-0 right-0 z-40 h-[56px] bg-[var(--bg-surface)] border-t border-[var(--border-subtle)] px-1.5 pb-safe"
     >
-      <div className="flex items-center justify-around">
+      <div className="h-full flex items-center justify-around">
         <button
+          type="button"
           onClick={() => setCurrentTab('home')}
-          className={`min-h-[44px] min-w-[52px] flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors ${
-            currentTab === 'home' ? 'text-red-500 font-semibold' : 'opacity-80 hover:opacity-100'
+          aria-current={currentTab === 'home' ? 'page' : undefined}
+          className={`${baseItem} ${
+            currentTab === 'home'
+              ? 'text-[var(--accent-primary)] dark:text-[#F4A5B5] font-semibold'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Home className="w-5 h-5" />
-          <span className="text-[10px] font-medium mt-0.5">Home</span>
+          <Home className="w-[18px] h-[18px]" />
+          <span className="text-[10px] mt-0.5 leading-none">Home</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setCurrentTab('find_blood')}
-          className={`min-h-[44px] min-w-[52px] flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors ${
-            currentTab === 'find_blood' || currentTab === 'find-blood'
-              ? 'text-red-500 font-semibold'
-              : 'opacity-80 hover:opacity-100'
+          aria-current={isFindActive ? 'page' : undefined}
+          className={`${baseItem} ${
+            isFindActive
+              ? 'text-[var(--accent-primary)] dark:text-[#F4A5B5] font-semibold'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Search className="w-5 h-5" />
-          <span className="text-[10px] font-medium mt-0.5">Donors</span>
+          <Search className="w-[18px] h-[18px]" />
+          <span className="text-[10px] mt-0.5 leading-none">Donors</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setCurrentTab('blood_requests')}
-          className={`min-h-[44px] min-w-[52px] flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors ${
-            currentTab === 'blood_requests' || currentTab === 'emergency_requests'
-              ? 'text-red-500 font-semibold'
-              : 'opacity-85 hover:opacity-100'
+          aria-current={isRequestsActive ? 'page' : undefined}
+          className={`${baseItem} ${
+            isRequestsActive
+              ? 'text-[var(--accent-secondary)] dark:text-[#F87171] font-semibold bg-[var(--accent-secondary-soft)]'
+              : 'text-[var(--accent-secondary)] dark:text-[#F87171] font-medium'
           }`}
         >
-          <div className="relative">
-            <ShieldAlert className="w-5 h-5 text-red-500" />
-            <span className="absolute -top-0.5 -right-1 w-2 h-2 rounded-full bg-red-500 animate-ping" />
-          </div>
-          <span className="text-[10px] font-medium mt-0.5 text-red-500">Requests</span>
+          <ShieldAlert className="w-[18px] h-[18px]" />
+          <span className="text-[10px] mt-0.5 leading-none">Requests</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setCurrentTab('community')}
-          className={`min-h-[44px] min-w-[52px] flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors ${
-            currentTab === 'community' ? 'text-red-500 font-semibold' : 'opacity-80 hover:opacity-100'
+          aria-current={currentTab === 'community' ? 'page' : undefined}
+          className={`${baseItem} ${
+            currentTab === 'community'
+              ? 'text-[var(--accent-primary)] dark:text-[#F4A5B5] font-semibold'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <Users className="w-5 h-5" />
-          <span className="text-[10px] font-medium mt-0.5">Feed</span>
+          <Users className="w-[18px] h-[18px]" />
+          <span className="text-[10px] mt-0.5 leading-none">Feed</span>
         </button>
 
         <button
+          type="button"
           onClick={() => setCurrentTab('profile')}
-          className={`min-h-[44px] min-w-[52px] flex flex-col items-center justify-center py-1 px-2 rounded-lg transition-colors ${
-            currentTab === 'profile' || currentTab === 'dashboard'
-              ? 'text-red-500 font-semibold'
-              : 'opacity-80 hover:opacity-100'
+          aria-current={isProfileActive ? 'page' : undefined}
+          className={`${baseItem} ${
+            isProfileActive
+              ? 'text-[var(--accent-primary)] dark:text-[#F4A5B5] font-semibold'
+              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           }`}
         >
-          <User className="w-5 h-5" />
-          <span className="text-[10px] font-medium mt-0.5">Profile</span>
+          <User className="w-[18px] h-[18px]" />
+          <span className="text-[10px] mt-0.5 leading-none">Profile</span>
         </button>
       </div>
     </nav>

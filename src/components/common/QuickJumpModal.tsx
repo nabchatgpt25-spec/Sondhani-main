@@ -13,6 +13,10 @@ import {
   Trophy,
   UserCheck,
   X,
+  Info,
+  HelpCircle,
+  Lock,
+  FileText,
 } from 'lucide-react';
 import { BloodGroup, BloodRequest, DonationCamp, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
@@ -76,7 +80,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: 'Campus readiness overview and donor stats',
         group: 'Navigation',
         keywords: 'home stats landing overview',
-        icon: <Home className="w-4 h-4 text-neutral-400" />,
+        icon: <Home className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3]" />,
         run: () => onNavigateTab('home'),
       },
       {
@@ -85,7 +89,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: 'Search verified SZMC student donors by blood group & batch',
         group: 'Navigation',
         keywords: 'find blood directory search donors',
-        icon: <Search className="w-4 h-4 text-red-400" />,
+        icon: <Search className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />,
         run: () => onNavigateTab('find_blood'),
       },
       {
@@ -94,7 +98,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: 'Active SZMC Hospital ward alerts and pledges',
         group: 'Navigation',
         keywords: 'emergency blood requests alerts wards pledge',
-        icon: <Siren className="w-4 h-4 text-red-500" />,
+        icon: <Siren className="w-4 h-4 text-[#B92F45] dark:text-[#F4A5B5]" />,
         run: () => onNavigateTab('blood_requests'),
       },
       {
@@ -103,7 +107,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: 'Campus drives, schedule & attendee check-in pass',
         group: 'Navigation',
         keywords: 'camps donation drives schedule qr pass',
-        icon: <Tent className="w-4 h-4 text-emerald-400" />,
+        icon: <Tent className="w-4 h-4 text-[#234036] dark:text-[#A3D1BD]" />,
         run: () => onNavigateTab('camps'),
       },
       {
@@ -112,7 +116,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: 'Top verified voluntary donors and unit honors',
         group: 'Navigation',
         keywords: 'leaderboard rank top heroes',
-        icon: <Trophy className="w-4 h-4 text-amber-400" />,
+        icon: <Trophy className="w-4 h-4 text-[#92621A] dark:text-amber-300" />,
         run: () => onNavigateTab('leaderboard'),
       },
       {
@@ -121,8 +125,44 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: 'Donor journeys and unit moments',
         group: 'Navigation',
         keywords: 'community stories feed posts',
-        icon: <MessageSquareHeart className="w-4 h-4 text-pink-400" />,
+        icon: <MessageSquareHeart className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />,
         run: () => onNavigateTab('community'),
+      },
+      {
+        id: 'nav-about',
+        label: 'About Sondhani SZMC',
+        subtitle: 'Mission, campus history & voluntary principles',
+        group: 'Navigation',
+        keywords: 'about mission charter szmc history',
+        icon: <Info className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3]" />,
+        run: () => onNavigateTab('about'),
+      },
+      {
+        id: 'nav-contact',
+        label: 'Contact & 24/7 Help Desk',
+        subtitle: 'Emergency helpline coordinates & donor FAQs',
+        group: 'Navigation',
+        keywords: 'contact help helpline faq support phone email',
+        icon: <HelpCircle className="w-4 h-4 text-[#B92F45] dark:text-[#F4A5B5]" />,
+        run: () => onNavigateTab('contact'),
+      },
+      {
+        id: 'nav-privacy',
+        label: 'Privacy Policy',
+        subtitle: 'Donor contact shielding & proof confidentiality',
+        group: 'Navigation',
+        keywords: 'privacy policy phone masking security',
+        icon: <Lock className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3]" />,
+        run: () => onNavigateTab('privacy'),
+      },
+      {
+        id: 'nav-terms',
+        label: 'Terms & Conditions',
+        subtitle: 'Voluntary charter & clinical screening notice',
+        group: 'Navigation',
+        keywords: 'terms conditions rules disclaimer',
+        icon: <FileText className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3]" />,
+        run: () => onNavigateTab('terms'),
       },
     ];
 
@@ -134,7 +174,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
           subtitle: 'Availability status, eligibility timer & history',
           group: 'Navigation',
           keywords: 'dashboard portal availability cooldown',
-          icon: <LayoutDashboard className="w-4 h-4 text-sky-400" />,
+          icon: <LayoutDashboard className="w-4 h-4 text-[#202A29] dark:text-[#F4F2ED]" />,
           run: () => onNavigateTab('dashboard'),
         },
         {
@@ -143,7 +183,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
           subtitle: 'Certificates, milestone roadmap & profile share link',
           group: 'Navigation',
           keywords: 'profile passport certificates',
-          icon: <UserCheck className="w-4 h-4 text-purple-400" />,
+          icon: <UserCheck className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />,
           run: () => onNavigateTab('profile'),
         }
       );
@@ -156,7 +196,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: 'Approve donations, manage camps, CSV exports & notices',
         group: 'Navigation',
         keywords: 'admin super verification desk csv export roster',
-        icon: <ShieldCheck className="w-4 h-4 text-red-400" />,
+        icon: <ShieldCheck className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />,
         run: () => onNavigateTab('admin'),
       });
     }
@@ -168,7 +208,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: 'Broadcast urgent need to compatible SZMC donors',
         group: 'Quick Actions',
         keywords: 'post new emergency request urgent blood',
-        icon: <Plus className="w-4 h-4 text-red-400" />,
+        icon: <Plus className="w-4 h-4 text-[#B92F45] dark:text-[#F4A5B5]" />,
         run: onOpenEmergencyModal,
       },
       {
@@ -177,7 +217,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: 'Inspect an official Sondhani SZMC Certificate ID',
         group: 'Quick Actions',
         keywords: 'verify certificate id qr official authentic',
-        icon: <Award className="w-4 h-4 text-emerald-400" />,
+        icon: <Award className="w-4 h-4 text-[#234036] dark:text-[#A3D1BD]" />,
         run: onOpenVerifyCert,
       },
     ];
@@ -188,7 +228,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
       subtitle: `Open Find Blood pre-filtered to ${bg}`,
       group: 'Blood Groups',
       keywords: `blood group ${bg.toLowerCase()} donors`,
-      icon: <Droplet className="w-4 h-4 text-red-400" />,
+      icon: <Droplet className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />,
       run: () => onSelectBloodGroup(bg),
     }));
 
@@ -201,7 +241,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: `${camp.status.toUpperCase()} • ${camp.date} • ${camp.location}`,
         group: 'Active Camps',
         keywords: `camp ${camp.name} ${camp.location} ${camp.date}`,
-        icon: <Tent className="w-4 h-4 text-emerald-400" />,
+        icon: <Tent className="w-4 h-4 text-[#234036] dark:text-[#A3D1BD]" />,
         run: () => onNavigateTab('camps'),
       }));
 
@@ -214,7 +254,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         subtitle: `${req.urgency.toUpperCase()} • ${req.unitsRequired} unit${req.unitsRequired === 1 ? '' : 's'} • ${req.requesterName || 'Ward Case'}`,
         group: 'Emergency Requests',
         keywords: `emergency request ${req.bloodGroup} ${req.hospitalLocation} ${req.requesterName || ''} ${req.additionalInfo || ''} ${req.urgency}`,
-        icon: <Siren className="w-4 h-4 text-rose-400" />,
+        icon: <Siren className="w-4 h-4 text-[#B92F45] dark:text-[#F4A5B5]" />,
         run: () => (onSelectRequest ? onSelectRequest(req) : onNavigateTab('blood_requests')),
       }));
 
@@ -225,7 +265,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
           subtitle: `${donor.batch} • ${donor.districtArea} • ${donor.availabilityStatus}`,
           group: 'Donors',
           keywords: `donor ${donor.fullName} ${donor.bloodGroup} ${donor.batch} ${donor.districtArea}`,
-          icon: <UserCheck className="w-4 h-4 text-emerald-400" />,
+          icon: <UserCheck className="w-4 h-4 text-[#234036] dark:text-[#A3D1BD]" />,
           run: () => onSelectDonor(donor),
         }))
       : [];
@@ -323,37 +363,26 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4 bg-black/75 backdrop-blur-sm animate-fade-in"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4 bg-black/65 animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Quick Jump Navigation"
     >
-      <div
-        className="w-full max-w-xl rounded-2xl border shadow-2xl overflow-hidden animate-scale-up"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          color: 'var(--text-primary)',
-        }}
-      >
-        <div
-          className="flex items-center gap-3 px-4 py-3 border-b"
-          style={{ borderColor: 'var(--border-subtle)' }}
-        >
-          <Search className="w-4 h-4 text-neutral-400 shrink-0" />
+      <div className="w-full max-w-xl rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-modal)] overflow-hidden animate-scale-up">
+        <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border-subtle)]">
+          <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to section, blood group (O-), donor, ward request, or action..."
-            className="w-full bg-transparent text-sm outline-none placeholder:text-neutral-500"
-            style={{ color: 'var(--text-primary)' }}
+            className="w-full bg-transparent text-sm outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/70"
           />
           <button
             type="button"
             onClick={onClose}
-            className="btn-tactile p-1 rounded-lg text-neutral-400 hover:text-white hover:bg-white/10"
+            className="btn-tactile p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-inset)]"
             aria-label="Close Quick Jump"
           >
             <X className="w-4 h-4" />
@@ -362,7 +391,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
 
         <div className="max-h-[58vh] overflow-y-auto p-2 space-y-1">
           {filteredItems.length === 0 ? (
-            <div className="py-10 text-center text-xs text-neutral-400">
+            <div className="py-10 text-center text-xs text-[var(--text-muted)]">
               No matching pages, blood groups, or actions found.
             </div>
           ) : (
@@ -377,27 +406,26 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
                     onClose();
                     item.run();
                   }}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left transition-colors ${
+                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-[var(--radius-md)] text-left transition-colors ${
                     selected
-                      ? 'bg-red-600/15 border border-red-500/35'
-                      : 'border border-transparent hover:bg-white/5'
+                      ? 'bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/35'
+                      : 'border border-transparent hover:bg-[var(--bg-canvas)]'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span
-                      className="p-2 rounded-lg border shrink-0"
-                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-                    >
+                    <span className="p-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] shrink-0">
                       {item.icon}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-bold truncate" style={{ color: 'var(--text-primary)' }}>
+                      <p className="text-xs font-semibold truncate text-[var(--text-primary)]">
                         {item.label}
                       </p>
-                      <p className="text-[11px] text-neutral-400 truncate">{item.subtitle}</p>
+                      <p className="text-[11px] text-[var(--text-muted)] truncate">
+                        {item.subtitle}
+                      </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-semibold text-neutral-500 uppercase tracking-wider shrink-0">
+                  <span className="text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wider shrink-0">
                     {item.group}
                   </span>
                 </button>
@@ -406,10 +434,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
           )}
         </div>
 
-        <div
-          className="px-4 py-2 border-t flex items-center justify-between text-[11px] text-neutral-500"
-          style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
-        >
+        <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
           <span>Use ↑ ↓ arrows to highlight, Enter to jump</span>
           <span className="font-mono">Ctrl/Cmd + K • Esc</span>
         </div>

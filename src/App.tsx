@@ -23,6 +23,7 @@ import {
 } from './types';
 import { DEFAULT_SITE_SETTINGS } from './data/mockData';
 import { parseAuthCallbackFromUrl, stripAuthCallbackParams } from './utils/authUrl';
+import { buildFontFamilyStack } from './utils/designSystem';
 
 // Layout & Auth components
 import { Navbar } from './components/common/Navbar';
@@ -31,6 +32,7 @@ import { Footer } from './components/common/Footer';
 import { NotificationDrawer } from './components/common/NotificationDrawer';
 import { NoticeBanner } from './components/common/NoticeBanner';
 import { QuickJumpModal } from './components/common/QuickJumpModal';
+import { ToastBanner } from './components/ui';
 import { AuthModal, RecoveryCredentials } from './components/auth/AuthModal';
 
 // Home components
@@ -57,11 +59,18 @@ import { AchievementUnlockModal } from './components/achievements/AchievementUnl
 import { CertificateView } from './components/certificates/CertificateView';
 import { VerifyCertificateModal } from './components/certificates/VerifyCertificateModal';
 
-// Community, Leaderboard, Camps & Admin components
+// Community, Leaderboard, Camps, Public Info & Admin components
 import { CommunityView } from './components/community/CommunityView';
 import { LeaderboardView } from './components/leaderboard/LeaderboardView';
 import { CampsView } from './components/camps/CampsView';
 import { AdminDashboardView } from './components/admin/AdminDashboardView';
+import {
+  AboutView,
+  ContactHelpView,
+  NotFoundView,
+  PrivacyPolicyView,
+  TermsView,
+} from './components/pages/PublicInfoViews';
 import { LogIn, Search } from 'lucide-react';
 
 const VALID_TABS = new Set([
@@ -74,13 +83,19 @@ const VALID_TABS = new Set([
   'dashboard',
   'profile',
   'admin',
+  'about',
+  'contact',
+  'privacy',
+  'terms',
+  'not_found',
 ]);
 
 function normalizeTab(raw: string | null): string {
-  if (!raw) return 'home';
-  if (raw === 'find-blood') return 'find_blood';
-  if (raw === 'emergency_requests') return 'blood_requests';
-  return VALID_TABS.has(raw) ? raw : 'home';
+  if (!raw || !raw.trim()) return 'home';
+  const cleaned = raw.trim();
+  if (cleaned === 'find-blood') return 'find_blood';
+  if (cleaned === 'emergency_requests') return 'blood_requests';
+  return VALID_TABS.has(cleaned) ? cleaned : 'not_found';
 }
 
 export default function App() {
@@ -95,12 +110,24 @@ export default function App() {
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const initialDonorParam = initialParams?.get('donor') || null;
   const initialCertParam = initialParams?.get('cert') || null;
+  const initialRawTab = initialParams?.get('tab') || null;
+  const initialPathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const isUnknownPathname =
+    initialPathname !== '/' && initialPathname !== '/index.html';
   const initialTabParam = initialDonorParam
     ? 'profile'
-    : normalizeTab(initialParams?.get('tab') || null);
+    : isUnknownPathname
+    ? 'not_found'
+    : normalizeTab(initialRawTab);
+  const initialNotFoundLabel = isUnknownPathname
+    ? initialPathname
+    : initialTabParam === 'not_found' && initialRawTab
+    ? `?tab=${initialRawTab}`
+    : '';
 
   // Navigation & Auth state (access token in memory + HttpOnly session cookie on server)
   const [activeTab, setActiveTab] = useState<string>(initialTabParam);
+  const [notFoundLabel, setNotFoundLabel] = useState<string>(initialNotFoundLabel);
   const [findBloodInitialGroup, setFindBloodInitialGroup] = useState<BloodGroup | 'ALL'>('ALL');
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const accessTokenRef = useRef<string | null>(null);
@@ -207,6 +234,7 @@ export default function App() {
     (rawTab: string, options?: { donor?: Donor | null }) => {
       const targetTab = normalizeTab(rawTab);
       setActiveTab(targetTab);
+      setNotFoundLabel(targetTab === 'not_found' ? `?tab=${rawTab}` : '');
       if (options && 'donor' in options) {
         setInspectedDonor(options.donor ?? null);
       } else {
@@ -227,7 +255,9 @@ export default function App() {
             url.searchParams.set('tab', targetTab);
           }
         }
-        window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+        const nextPathname = url.pathname === '/' || url.pathname === '/index.html' ? url.pathname : '/';
+        window.history.replaceState({}, '', `${nextPathname}${url.search}`);
+        window.scrollTo(0, 0);
       }
     },
     []
@@ -245,11 +275,11 @@ export default function App() {
     root.style.setProperty('--accent-primary', siteSettings.accentPrimary);
     root.style.setProperty('--accent-secondary', siteSettings.accentSecondary);
     root.style.setProperty('--border-subtle', siteSettings.borderSubtle);
-    root.style.setProperty('--font-display', `'${siteSettings.displayFont}', system-ui, sans-serif`);
-    root.style.setProperty('--font-body', `'${siteSettings.bodyFont}', system-ui, sans-serif`);
-    root.style.setProperty('--font-mono', `'${siteSettings.monoFont}', ui-monospace, monospace`);
+    root.style.setProperty('--font-display', buildFontFamilyStack(siteSettings.displayFont, 'display'));
+    root.style.setProperty('--font-body', buildFontFamilyStack(siteSettings.bodyFont, 'body'));
+    root.style.setProperty('--font-mono', buildFontFamilyStack(siteSettings.monoFont, 'mono'));
     root.style.setProperty('--font-scale', String(siteSettings.fontScale || 1));
-    root.style.setProperty('--radius-card', `${siteSettings.borderRadius || 16}px`);
+    root.style.setProperty('--radius-card', `${siteSettings.borderRadius || 12}px`);
   }, [siteSettings]);
 
   const refreshStats = useCallback(async () => {
@@ -288,12 +318,15 @@ export default function App() {
       if (Array.isArray(data.donors)) {
         setDonors(data.donors);
         if (pendingDonorLinkRef.current) {
-          const target = data.donors.find((d: Donor) => d.id === pendingDonorLinkRef.current);
+          const requestedDonorId = pendingDonorLinkRef.current;
+          const target = data.donors.find((d: Donor) => d.id === requestedDonorId);
           pendingDonorLinkRef.current = null;
           if (target) {
             setInspectedDonor(target);
             setActiveTab('profile');
           } else {
+            setNotFoundLabel(`?donor=${requestedDonorId}`);
+            setActiveTab('not_found');
             showToast('Donor profile not found or set to private.');
           }
         }
@@ -469,16 +502,20 @@ export default function App() {
       setRequests((prev) =>
         prev.map((r) =>
           r.id === requestId
-            ? { ...r, responsesCount: data.responsesCount, hasPledged: true }
+            ? data.request
+              ? { ...r, ...data.request, hasPledged: true }
+              : { ...r, responsesCount: data.responsesCount, hasPledged: true }
             : r
         )
       );
       setSelectedEmergencyRequest((prev) =>
         prev && prev.id === requestId
-          ? { ...prev, responsesCount: data.responsesCount, hasPledged: true }
+          ? data.request
+            ? { ...prev, ...data.request, hasPledged: true }
+            : { ...prev, responsesCount: data.responsesCount, hasPledged: true }
           : prev
       );
-      showToast('Thank you! Emergency triage desk and the patient attendant have been alerted.');
+      showToast('Thank you! Emergency triage desk alerted and attendant contact unlocked.');
       return { ok: true };
     } catch {
       return { ok: false, error: 'Network error while recording pledge.' };
@@ -504,13 +541,17 @@ export default function App() {
       setRequests((prev) =>
         prev.map((r) =>
           r.id === requestId
-            ? { ...r, responsesCount: data.responsesCount, hasPledged: false }
+            ? data.request
+              ? { ...r, ...data.request, hasPledged: false }
+              : { ...r, responsesCount: data.responsesCount, hasPledged: false }
             : r
         )
       );
       setSelectedEmergencyRequest((prev) =>
         prev && prev.id === requestId
-          ? { ...prev, responsesCount: data.responsesCount, hasPledged: false }
+          ? data.request
+            ? { ...prev, ...data.request, hasPledged: false }
+            : { ...prev, responsesCount: data.responsesCount, hasPledged: false }
           : prev
       );
       showToast('Your pledge has been withdrawn.');
@@ -1125,7 +1166,11 @@ export default function App() {
       showToast('Failed to update availability status.');
       return;
     }
-    const updated = { ...currentDonor, availabilityStatus: status };
+    const updated: Donor = {
+      ...currentDonor,
+      availabilityStatus: status,
+      ...(status === 'available' ? { estimatedNextEligibility: 'Ready' } : {}),
+    };
     setCurrentDonor(updated);
     setDonors((prev) => prev.map((d) => (d.id === currentDonor.id ? updated : d)));
     setInspectedDonor((prev) => (prev && prev.id === currentDonor.id ? updated : prev));
@@ -1178,7 +1223,7 @@ export default function App() {
 
   return (
     <div
-      className="site-shell min-h-screen flex flex-col selection:bg-red-600 selection:text-white"
+      className="site-shell min-h-screen flex flex-col selection:bg-[#761D32] selection:text-white"
       style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
     >
       {/* Top Navbar */}
@@ -1218,6 +1263,11 @@ export default function App() {
           <div className="space-y-4">
             <HeroSection
               siteSettings={siteSettings}
+              statsSummary={statsSummary}
+              onSelectBloodGroup={(bg) => {
+                setFindBloodInitialGroup(bg);
+                navigateTab('find_blood');
+              }}
               onFindBlood={() => navigateTab('find_blood')}
               onBecomeDonor={() => {
                 if (!authUser) {
@@ -1263,6 +1313,7 @@ export default function App() {
         {(activeTab === 'find-blood' || activeTab === 'find_blood') && (
           <FindBloodView
             donors={donors}
+            isLoading={isBootstrapping}
             initialBloodGroup={findBloodInitialGroup}
             onRequestBlood={() => setIsRequestModalOpen(true)}
             onSelectDonor={(donor) => navigateTab('profile', { donor })}
@@ -1273,6 +1324,8 @@ export default function App() {
         {(activeTab === 'blood_requests' || activeTab === 'emergency_requests') && (
           <BloodRequestsView
             requests={requests}
+            isLoading={isBootstrapping}
+            isSignedIn={Boolean(authUser)}
             onSelectRequest={(req) => setSelectedEmergencyRequest(req)}
             onPostRequest={() => setIsRequestModalOpen(true)}
             onNotify={showToast}
@@ -1292,22 +1345,24 @@ export default function App() {
               onStatusChange={handleStatusChange}
             />
           ) : (
-            <div className="max-w-md mx-auto my-16 p-8 rounded-3xl bg-neutral-900/80 border border-white/10 text-center space-y-4">
-              <h2 className="text-xl font-black text-white">Donor Portal Sign-In Required</h2>
-              <p className="text-xs text-neutral-400 leading-relaxed">
+            <div className="max-w-md mx-auto my-16 p-8 rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] text-center space-y-4 shadow-sm">
+              <h2 className="font-display text-xl font-semibold text-[#202A29] dark:text-[#F4F2ED]">
+                Donor Portal Sign-In Required
+              </h2>
+              <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3] leading-relaxed">
                 Sign in with your Sondhani SZMC account to view your personal dashboard, toggle availability, and record verified donations.
               </p>
               <div className="flex flex-wrap justify-center gap-2.5 pt-2">
                 <button
                   onClick={() => setIsAuthModalOpen(true)}
-                  className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-1.5"
+                  className="px-5 py-2.5 rounded-xl bg-[#761D32] hover:bg-[#5E1628] text-white text-xs font-semibold flex items-center gap-1.5"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Sign In / Register</span>
                 </button>
                 <button
                   onClick={() => navigateTab('find_blood')}
-                  className="px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold flex items-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl bg-[#EFECE5] dark:bg-[#192029] hover:bg-[#E2DDD5] dark:hover:bg-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold flex items-center gap-1.5"
                 >
                   <Search className="w-4 h-4" />
                   <span>Browse Donors</span>
@@ -1333,25 +1388,28 @@ export default function App() {
               }}
               onOpenDashboard={() => navigateTab('dashboard')}
               onUpdateProfile={handleUpdateProfile}
+              accessToken={accessToken}
               isOwner={Boolean(authUser && currentDonor && targetProfileDonor.id === currentDonor.id)}
             />
           ) : (
-            <div className="max-w-md mx-auto my-16 p-8 rounded-3xl bg-neutral-900/80 border border-white/10 text-center space-y-4">
-              <h2 className="text-xl font-black text-white">Your Digital Donor Passport</h2>
-              <p className="text-xs text-neutral-400 leading-relaxed">
+            <div className="max-w-md mx-auto my-16 p-8 rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] text-center space-y-4 shadow-sm">
+              <h2 className="font-display text-xl font-semibold text-[#202A29] dark:text-[#F4F2ED]">
+                Your Digital Donor Passport
+              </h2>
+              <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3] leading-relaxed">
                 Sign in to access your personal donor profile, digital passport link, and official verified certificates, or select a donor from the SZMC directory.
               </p>
               <div className="flex flex-wrap justify-center gap-2.5 pt-2">
                 <button
                   onClick={() => setIsAuthModalOpen(true)}
-                  className="px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white text-xs font-bold flex items-center gap-1.5"
+                  className="px-5 py-2.5 rounded-xl bg-[#761D32] hover:bg-[#5E1628] text-white text-xs font-semibold flex items-center gap-1.5"
                 >
                   <LogIn className="w-4 h-4" />
                   <span>Sign In / Register</span>
                 </button>
                 <button
                   onClick={() => navigateTab('find_blood')}
-                  className="px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold flex items-center gap-1.5"
+                  className="px-4 py-2.5 rounded-xl bg-[#EFECE5] dark:bg-[#192029] hover:bg-[#E2DDD5] dark:hover:bg-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold flex items-center gap-1.5"
                 >
                   <Search className="w-4 h-4" />
                   <span>Donor Directory</span>
@@ -1374,6 +1432,7 @@ export default function App() {
               showToast('Please sign in to publish, like, or comment on stories.');
             }}
             onNotify={showToast}
+            accessToken={accessToken}
           />
         )}
 
@@ -1397,6 +1456,7 @@ export default function App() {
         {activeTab === 'admin' && (
           <AdminDashboardView
             authUser={authUser}
+            accessToken={accessToken}
             pendingDonations={donationRecords.filter((d) => d.status === 'pending')}
             allDonations={donationRecords}
             requests={requests}
@@ -1428,6 +1488,47 @@ export default function App() {
             onBroadcastNotification={handleBroadcastNotification}
             onEditRecord={handleEditRecord}
             onDeleteRecord={handleDeleteRecord}
+          />
+        )}
+
+        {activeTab === 'about' && (
+          <AboutView
+            siteSettings={siteSettings}
+            onNavigate={(tab) => navigateTab(tab)}
+            onBecomeDonor={() => {
+              if (!authUser) {
+                setAuthModalInitialMode('signup');
+                setIsAuthModalOpen(true);
+              } else if (currentDonor) {
+                navigateTab('dashboard');
+              } else {
+                setIsOnboardingModalOpen(true);
+              }
+            }}
+          />
+        )}
+
+        {activeTab === 'contact' && (
+          <ContactHelpView
+            siteSettings={siteSettings}
+            onPostEmergency={() => setIsRequestModalOpen(true)}
+            onNavigate={(tab) => navigateTab(tab)}
+            onNotify={showToast}
+          />
+        )}
+
+        {activeTab === 'privacy' && (
+          <PrivacyPolicyView onNavigate={(tab) => navigateTab(tab)} />
+        )}
+
+        {activeTab === 'terms' && (
+          <TermsView onNavigate={(tab) => navigateTab(tab)} />
+        )}
+
+        {activeTab === 'not_found' && (
+          <NotFoundView
+            requestedPath={notFoundLabel}
+            onNavigate={(tab) => navigateTab(tab)}
           />
         )}
       </main>
@@ -1528,6 +1629,7 @@ export default function App() {
         onPledgeResponse={handlePledgeEmergency}
         onWithdrawPledge={handleWithdrawPledge}
         accessToken={accessToken}
+        isSignedIn={Boolean(authUser)}
         canInspectResponders={Boolean(
           authUser &&
             selectedEmergencyRequest &&
@@ -1553,6 +1655,7 @@ export default function App() {
           currentDonorId={currentDonor.id}
           currentDonationCount={currentDonor.donationCount}
           donorBloodGroup={currentDonor.bloodGroup}
+          accessToken={accessToken}
           onSubmit={handleSubmitDonation}
         />
       )}
@@ -1560,6 +1663,7 @@ export default function App() {
       <OnboardingModal
         isOpen={isOnboardingModalOpen}
         initialDonor={currentDonor}
+        accessToken={accessToken}
         onClose={() => setIsOnboardingModalOpen(false)}
         onComplete={handleOnboardingComplete}
       />
@@ -1624,16 +1728,10 @@ export default function App() {
       />
 
       {toastMessage && (
-        <div
-          className="fixed bottom-20 md:bottom-6 right-4 sm:right-6 z-50 max-w-sm rounded-2xl border px-4 py-3 text-xs font-medium shadow-2xl"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--accent-primary)',
-            color: 'var(--text-primary)',
-          }}
-        >
-          {toastMessage}
-        </div>
+        <ToastBanner
+          message={toastMessage}
+          onDismiss={() => setToastMessage(null)}
+        />
       )}
     </div>
   );

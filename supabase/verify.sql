@@ -29,7 +29,16 @@ expected_fks(name, tbl) as (
     ('fk_camp_reg_camp', 'camp_registrations'),
     ('fk_post_likes_post', 'post_likes'),
     ('fk_post_comments_post', 'post_comments'),
-    ('fk_request_pledges_request', 'request_pledges')
+    ('fk_request_pledges_request', 'request_pledges'),
+    ('fk_blood_requests_requester', 'blood_requests'),
+    ('fk_community_posts_author', 'community_posts'),
+    ('fk_post_comments_author', 'post_comments'),
+    ('fk_camp_reg_donor', 'camp_registrations'),
+    ('fk_post_likes_donor', 'post_likes'),
+    ('fk_request_pledges_donor', 'request_pledges'),
+    ('fk_contact_requests_target', 'donor_contact_requests'),
+    ('fk_contact_requests_requester', 'donor_contact_requests'),
+    ('fk_notification_reads_donor', 'notification_reads')
 ),
 expected_chks(name, tbl) as (
   values

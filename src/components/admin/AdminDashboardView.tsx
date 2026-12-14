@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ShieldCheck,
   CheckCircle2,
@@ -21,6 +21,8 @@ import {
   QrCode,
   ChevronRight,
   UsersRound,
+  FileCheck2,
+  Loader2,
 } from 'lucide-react';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 import {
@@ -41,6 +43,7 @@ import {
   UserActivityLog,
   UserRole,
 } from '../../types';
+import { Modal } from '../ui';
 import { SuperAdminSection, SuperAdminStudioPanels } from './SuperAdminStudioPanels';
 
 type AdminTab =
@@ -54,6 +57,7 @@ type AdminTab =
 
 interface AdminDashboardViewProps {
   authUser: AuthUser | null;
+  accessToken?: string | null;
   pendingDonations: DonationRecord[];
   allDonations: DonationRecord[];
   requests: BloodRequest[];
@@ -132,6 +136,7 @@ function downloadCsvFile(filename: string, headers: string[], rows: unknown[][])
 
 export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   authUser,
+  accessToken,
   pendingDonations = [],
   allDonations = [],
   requests = [],
@@ -191,6 +196,73 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const [checkInInput, setCheckInInput] = useState('');
   const [checkInBusy, setCheckInBusy] = useState(false);
   const [checkInFeedback, setCheckInFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
+  const [proofPreview, setProofPreview] = useState<{
+    donationId: string;
+    donorId: string;
+    blobUrl: string | null;
+    mimeType: string;
+    loading: boolean;
+    error: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (proofPreview?.blobUrl) {
+        URL.revokeObjectURL(proofPreview.blobUrl);
+      }
+    };
+  }, [proofPreview?.blobUrl]);
+
+  const closeProofPreview = () => {
+    setProofPreview((prev) => {
+      if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
+      return null;
+    });
+  };
+
+  const openProofPreview = async (don: DonationRecord) => {
+    if (!don.proofUrl) return;
+    setProofPreview((prev) => {
+      if (prev?.blobUrl) URL.revokeObjectURL(prev.blobUrl);
+      return {
+        donationId: don.id,
+        donorId: don.donorId,
+        blobUrl: null,
+        mimeType: '',
+        loading: true,
+        error: null,
+      };
+    });
+    try {
+      const res = await fetch(don.proofUrl, {
+        credentials: 'same-origin',
+        headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined,
+      });
+      if (!res.ok) {
+        const errPayload = await res.json().catch(() => ({}));
+        throw new Error(errPayload?.error || 'Unable to load proof file.');
+      }
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      setProofPreview({
+        donationId: don.id,
+        donorId: don.donorId,
+        blobUrl,
+        mimeType: blob.type || res.headers.get('content-type') || 'image/jpeg',
+        loading: false,
+        error: null,
+      });
+    } catch (err: any) {
+      setProofPreview({
+        donationId: don.id,
+        donorId: don.donorId,
+        blobUrl: null,
+        mimeType: '',
+        loading: false,
+        error: err?.message || 'Unable to load proof slip.',
+      });
+    }
+  };
 
   const isAdminOrSuper = authUser?.role === 'admin' || authUser?.role === 'super_admin';
   const isSuperAdmin = authUser?.role === 'super_admin';
@@ -209,7 +281,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           <div className="w-12 h-12 rounded-2xl theme-accent-gradient text-white flex items-center justify-center mx-auto">
             <Lock className="w-6 h-6" />
           </div>
-          <h1 className="text-xl font-bold">Restricted Admin & Governance Portal</h1>
+          <h1 className="font-display text-xl font-semibold text-[#202A29] dark:text-[#F4F2ED]">
+            Restricted Admin &amp; Governance Portal
+          </h1>
           <p className="text-xs opacity-75 leading-relaxed">
             {authUser
               ? `You are currently signed in as ${authUser.email} (role: ${authUser.role}). Only authorized Admin or Super Admin accounts can access this portal.`
@@ -220,7 +294,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               onClick={onOpenAuth}
               className="px-5 py-2.5 rounded-xl theme-accent-bg text-white text-xs font-semibold"
             >
-              Sign In with Email & Password
+              Sign In with Email &amp; Password
             </button>
           )}
         </div>
@@ -375,14 +449,14 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               </div>
               <div className="min-w-0">
                 <div className="text-xs font-bold truncate">{authUser.fullName}</div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-red-400">
+                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#761D32] dark:text-[#F4A5B5]">
                   {isSuperAdmin ? 'Super Admin' : 'Admin Desk'}
                 </div>
               </div>
             </div>
 
             <div className="space-y-1 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="text-[10px] font-bold uppercase tracking-wider opacity-55 px-2 pb-1">
+              <div className="text-[10px] font-bold uppercase tracking-wider opacity-60 px-2 pb-1">
                 Operations
               </div>
               {adminNavItems.map((item) => (
@@ -390,7 +464,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between transition-colors ${
-                    activeTab === item.id ? 'theme-accent-bg text-white font-semibold' : 'opacity-80 hover:bg-white/5'
+                    activeTab === item.id
+                      ? 'theme-accent-bg text-white font-semibold'
+                      : 'opacity-85 hover:bg-[#EFECE5] dark:hover:bg-[#192029]'
                   }`}
                 >
                   <span className="flex items-center gap-2">
@@ -398,7 +474,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     <span>{item.label}</span>
                   </span>
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-black/30 text-[10px] font-bold tabular-nums">
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${
+                        activeTab === item.id
+                          ? 'bg-white/20 text-white'
+                          : 'bg-[#EFECE5] dark:bg-[#192029] text-[#202A29] dark:text-[#F4F2ED]'
+                      }`}
+                    >
                       {item.badge}
                     </span>
                   )}
@@ -408,7 +490,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
             {isSuperAdmin && (
               <div className="space-y-1 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-400 px-2 pb-1">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#92621A] dark:text-amber-300 px-2 pb-1">
                   Super Admin Controls
                 </div>
                 {superAdminNavItems.map((item) => (
@@ -416,7 +498,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     key={item.id}
                     onClick={() => setActiveTab(item.id)}
                     className={`w-full px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors ${
-                      activeTab === item.id ? 'theme-accent-bg text-white font-semibold' : 'opacity-80 hover:bg-white/5'
+                      activeTab === item.id
+                        ? 'theme-accent-bg text-white font-semibold'
+                        : 'opacity-85 hover:bg-[#EFECE5] dark:hover:bg-[#192029]'
                     }`}
                   >
                     {item.icon}
@@ -443,11 +527,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <div className="text-[11px] opacity-65 font-medium">
                 Governance / {isSuperAdmin ? 'Super Admin' : 'Admin'} / {activeLabel}
               </div>
-              <h1 className="text-xl font-bold tracking-tight mt-0.5">{activeLabel}</h1>
+              <h1 className="font-display text-xl font-semibold tracking-tight mt-0.5">{activeLabel}</h1>
             </div>
-            <div className="text-xs opacity-75">
+            <div className="text-xs opacity-80">
               Access Scope:{' '}
-              <strong className="font-semibold text-red-400">
+              <strong className="font-semibold text-[#761D32] dark:text-[#F4A5B5]">
                 {isSuperAdmin
                   ? 'Full Unrestricted Access'
                   : 'Verification, Requests, Camps & Notices'}
@@ -469,7 +553,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 >
                   <div className="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Total Donors</div>
                   <div className="text-2xl font-bold mt-1 tabular-nums">{donors.length}</div>
-                  <div className="text-[11px] text-emerald-400 mt-0.5 tabular-nums">{activeDonorsCount} Available</div>
+                  <div className="text-[11px] text-[#234036] dark:text-[#A3D1BD] font-semibold mt-0.5 tabular-nums">
+                    {activeDonorsCount} Available
+                  </div>
                 </div>
                 <div
                   className="p-4 border"
@@ -480,7 +566,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   }}
                 >
                   <div className="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Pending Queue</div>
-                  <div className="text-2xl font-bold text-amber-400 mt-1 tabular-nums">
+                  <div className="text-2xl font-bold text-[#92621A] dark:text-amber-300 mt-1 tabular-nums">
                     {pendingDonations.length + unverifiedDonors.length}
                   </div>
                   <div className="text-[11px] opacity-65 mt-0.5 tabular-nums">
@@ -508,7 +594,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   }}
                 >
                   <div className="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Active Requests</div>
-                  <div className="text-2xl font-bold text-red-400 mt-1 tabular-nums">{openRequestsCount}</div>
+                  <div className="text-2xl font-bold text-[#B92F45] dark:text-[#F4A5B5] mt-1 tabular-nums">
+                    {openRequestsCount}
+                  </div>
                   <div className="text-[11px] opacity-65 mt-0.5 tabular-nums">{notices.filter((n) => n.isActive).length} Live Notices</div>
                 </div>
               </div>
@@ -532,7 +620,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       onClick={() => setActiveTab('verification')}
-                      className="btn-tactile px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-white/5"
+                      className="btn-tactile px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
                       style={{ borderColor: 'var(--border-subtle)' }}
                     >
                       <span>Review Queue ({pendingDonations.length + unverifiedDonors.length})</span>
@@ -540,7 +628,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     </button>
                     <button
                       onClick={() => setActiveTab('camps')}
-                      className="btn-tactile px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-white/5"
+                      className="btn-tactile px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
                       style={{ borderColor: 'var(--border-subtle)' }}
                     >
                       <span>Camps &amp; Check-In</span>
@@ -570,18 +658,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
                       >
                         <div className="flex items-center justify-between">
-                          <span className="text-xs font-black text-red-400">{bg}</span>
+                          <span className="font-mono text-xs font-bold text-[#761D32] dark:text-[#F4A5B5]">{bg}</span>
                           {demandUnits > 0 ? (
-                            <span className="text-[10px] font-bold text-amber-400 tabular-nums">
+                            <span className="text-[10px] font-bold text-[#92621A] dark:text-amber-300 tabular-nums">
                               {demandUnits}u needed
                             </span>
                           ) : (
-                            <span className="text-[10px] opacity-55">No open calls</span>
+                            <span className="text-[10px] opacity-60">No open calls</span>
                           )}
                         </div>
                         <div className="text-xs font-bold tabular-nums">
                           {readyCount} ready{' '}
-                          <span className="font-normal opacity-60">/ {groupDonors.length} total</span>
+                          <span className="font-normal opacity-65">/ {groupDonors.length} total</span>
                         </div>
                       </div>
                     );
@@ -644,10 +732,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className="font-bold text-sm">{d.fullName}</span>
-                          <span className="px-2 py-0.5 rounded bg-red-600/20 text-red-400 font-bold">
+                          <span className="font-mono px-2 py-0.5 rounded bg-[#761D32]/10 dark:bg-[#761D32]/30 text-[#761D32] dark:text-[#F4A5B5] font-bold">
                             {d.bloodGroup}
                           </span>
-                          <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[10px] font-bold uppercase">
+                          <span className="px-2 py-0.5 rounded bg-[#FEF7E6] dark:bg-amber-950/40 text-[#92621A] dark:text-amber-300 border border-[#E5C98B] dark:border-amber-700/40 text-[10px] font-bold uppercase">
                             Unverified Donor
                           </span>
                         </div>
@@ -667,7 +755,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             await onVerifyDonor(d.id, true);
                             setVerifyingDonorId(null);
                           }}
-                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
+                          className="px-4 py-2 rounded-lg bg-[#1B5E44] hover:bg-[#144733] disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>{verifyingDonorId === d.id ? 'Verifying...' : 'Verify SZMC Donor'}</span>
@@ -693,7 +781,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       borderRadius: 'var(--radius-card)',
                     }}
                   >
-                    <CheckCircle2 className="w-9 h-9 text-emerald-400 mx-auto mb-2" />
+                    <CheckCircle2 className="w-9 h-9 text-[#234036] dark:text-[#A3D1BD] mx-auto mb-2" />
                     <h3 className="text-sm font-bold">All Submissions Verified</h3>
                     <p className="text-xs opacity-70 mt-1">There are no pending donations awaiting review.</p>
                   </div>
@@ -711,11 +799,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                         <div>
                           <span className="font-bold text-sm mr-2">Donation #{don.donationNumber}</span>
-                          <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 text-[10px] font-bold uppercase">
+                          <span className="px-2 py-0.5 rounded bg-[#FEF7E6] dark:bg-amber-950/40 text-[#92621A] dark:text-amber-300 border border-[#E5C98B] dark:border-amber-700/40 text-[10px] font-bold uppercase">
                             Pending
                           </span>
                           <p className="opacity-75 mt-1">
-                            {don.location} • Group: <strong className="text-red-400">{don.bloodGroup}</strong> • Date: {don.date}
+                            {don.location} • Group:{' '}
+                            <strong className="font-mono text-[#761D32] dark:text-[#F4A5B5]">{don.bloodGroup}</strong> • Date: {don.date}
                           </p>
                         </div>
                         <span className="font-mono text-[11px] opacity-70">Donor: {don.donorId}</span>
@@ -732,14 +821,15 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                       {don.proofUrl && (
                         <div>
-                          <a
-                            href={don.proofUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-sky-400 hover:text-sky-300 underline"
+                          <button
+                            type="button"
+                            onClick={() => openProofPreview(don)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-semibold text-[#761D32] dark:text-[#F4A5B5] hover:bg-[#761D32]/5 transition-colors"
+                            style={{ borderColor: 'var(--border-subtle)' }}
                           >
-                            View Attached Blood Bank Proof Slip
-                          </a>
+                            <FileCheck2 className="w-3.5 h-3.5" />
+                            <span>View Attached Blood Bank Proof Slip</span>
+                          </button>
                         </div>
                       )}
 
@@ -756,20 +846,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           onClick={() =>
                             onRejectDonation(don.id, verificationNotes[don.id] || 'Verification criteria not met')
                           }
-                          className="px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-white/5"
+                          className="px-3.5 py-2 rounded-lg border text-xs font-semibold flex items-center justify-center gap-1.5 hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
                           style={{ borderColor: 'var(--border-subtle)' }}
                         >
-                          <XCircle className="w-3.5 h-3.5 text-rose-400" />
+                          <XCircle className="w-3.5 h-3.5 text-[#B92F45] dark:text-[#F4A5B5]" />
                           <span>Reject</span>
                         </button>
                         <button
                           onClick={() =>
                             onApproveDonation(don.id, verificationNotes[don.id] || 'Verified by Sondhani Admin Desk')
                           }
-                          className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center justify-center gap-1.5"
+                          className="px-4 py-2 rounded-lg bg-[#1B5E44] hover:bg-[#144733] text-white text-xs font-semibold flex items-center justify-center gap-1.5"
                         >
                           <CheckCircle2 className="w-3.5 h-3.5" />
-                          <span>Approve & Issue Certificate</span>
+                          <span>Approve &amp; Issue Certificate</span>
                         </button>
                       </div>
                     </div>
@@ -806,10 +896,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       ])
                     )
                   }
-                  className="btn-tactile px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 hover:bg-white/5"
+                  className="btn-tactile px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
                   style={{ borderColor: 'var(--border-subtle)' }}
                 >
-                  <Download className="w-3.5 h-3.5 text-red-400" />
+                  <Download className="w-3.5 h-3.5 text-[#761D32] dark:text-[#F4A5B5]" />
                   <span>Export Requests CSV</span>
                 </button>
               </div>
@@ -828,10 +918,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase text-white ${
                           req.urgency === 'critical'
-                            ? 'bg-red-600'
+                            ? 'bg-[#B92F45]'
                             : req.urgency === 'urgent'
-                            ? 'bg-amber-600'
-                            : 'bg-emerald-600'
+                            ? 'bg-[#92621A]'
+                            : 'bg-[#234036]'
                         }`}
                       >
                         {req.urgency}
@@ -972,7 +1062,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   >
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] font-bold uppercase">
+                        <span className="px-2 py-0.5 rounded bg-[#EFECE5] dark:bg-[#192029] text-[#202A29] dark:text-[#E2E6E4] text-[10px] font-bold uppercase">
                           {n.severity}
                         </span>
                         <span className="font-bold text-sm">{n.title}</span>
@@ -986,8 +1076,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       onClick={() => onToggleNotice(n.id, !n.isActive)}
                       className={`px-3 py-1.5 rounded-lg border text-xs font-semibold shrink-0 ${
                         n.isActive
-                          ? 'border-emerald-500/40 text-emerald-400'
-                          : 'border-neutral-500/40 opacity-70'
+                          ? 'border-[#8CA69A]/60 text-[#234036] dark:text-[#A3D1BD] bg-[#EAF3EF] dark:bg-[#142921]'
+                          : 'border-[#E2DDD5] dark:border-[#232B33] opacity-75'
                       }`}
                     >
                       {n.isActive ? 'Active (Click to Pause)' : 'Paused (Click to Activate)'}
@@ -1011,7 +1101,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 }}
               >
                 <h2 className="text-sm font-bold flex items-center gap-1.5">
-                  <Plus className="w-4 h-4 text-red-400" />
+                  <Plus className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />
                   <span>Schedule New Donation Camp</span>
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1099,10 +1189,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             <button
                               type="button"
                               onClick={() => handleToggleRoster(c.id)}
-                              className="btn-tactile px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 hover:bg-white/5"
+                              className="btn-tactile px-2.5 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
                               style={{ borderColor: 'var(--border-subtle)' }}
                             >
-                              <UsersRound className="w-3.5 h-3.5 text-red-400" />
+                              <UsersRound className="w-3.5 h-3.5 text-[#761D32] dark:text-[#F4A5B5]" />
                               <span>{isExpanded ? 'Hide Roster' : 'Roster & Check-In'}</span>
                             </button>
                           )}
@@ -1120,7 +1210,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               <option value="completed">Completed</option>
                             </select>
                           ) : (
-                            <span className="px-2 py-0.5 rounded bg-white/10 text-[10px] font-bold uppercase">
+                            <span className="px-2 py-0.5 rounded bg-[#EFECE5] dark:bg-[#192029] text-[10px] font-bold uppercase">
                               {c.status}
                             </span>
                           )}
@@ -1134,7 +1224,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         >
                           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                             <div className="font-bold flex items-center gap-1.5">
-                              <QrCode className="w-4 h-4 text-red-400" />
+                              <QrCode className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />
                               <span>Camp Desk QR / Donor ID Check-In</span>
                             </div>
                             {attendees.length > 0 && (
@@ -1155,7 +1245,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     ])
                                   )
                                 }
-                                className="btn-tactile px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-white/5 self-start sm:self-auto"
+                                className="btn-tactile px-2.5 py-1 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-[#EFECE5] dark:hover:bg-[#192029] self-start sm:self-auto"
                                 style={{ borderColor: 'var(--border-subtle)' }}
                               >
                                 <Download className="w-3 h-3" />
@@ -1166,7 +1256,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
                           {onCampCheckIn && (
                             c.status === 'completed' ? (
-                              <div className="p-2.5 rounded-lg border border-white/10 bg-white/5 text-[11px] opacity-75">
+                              <div className="p-2.5 rounded-lg border border-[#E2DDD5] dark:border-[#232B33] bg-[#EFECE5]/60 dark:bg-[#192029] text-[11px] opacity-80">
                                 This camp is marked completed — new check-ins are closed.
                               </div>
                             ) : (
@@ -1201,8 +1291,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             <div
                               className={`p-2 rounded-lg text-[11px] border ${
                                 checkInFeedback.ok
-                                  ? 'bg-emerald-950/50 border-emerald-700/40 text-emerald-300'
-                                  : 'bg-red-950/50 border-red-700/40 text-red-300'
+                                  ? 'bg-[#EAF3EF] dark:bg-[#142921] border-[#8CA69A]/50 text-[#234036] dark:text-[#A3D1BD]'
+                                  : 'bg-[#B92F45]/10 border-[#B92F45]/35 text-[#B92F45] dark:text-[#F4A5B5]'
                               }`}
                             >
                               {checkInFeedback.msg}
@@ -1212,7 +1302,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                           {isLoadingRoster ? (
                             <p className="text-[11px] opacity-65">Loading registered attendees...</p>
                           ) : rosterError ? (
-                            <div className="p-2.5 rounded-lg border border-red-700/40 bg-red-950/40 text-red-300 text-[11px] flex items-center justify-between gap-2">
+                            <div className="p-2.5 rounded-lg border border-[#B92F45]/35 bg-[#B92F45]/10 text-[#B92F45] dark:text-[#F4A5B5] text-[11px] flex items-center justify-between gap-2">
                               <span>{rosterError}</span>
                               <button
                                 type="button"
@@ -1220,7 +1310,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                   setActiveRosterCampId(null);
                                   handleToggleRoster(c.id);
                                 }}
-                                className="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold shrink-0"
+                                className="px-2 py-0.5 rounded bg-[#761D32] text-white font-semibold shrink-0"
                               >
                                 Retry
                               </button>
@@ -1243,7 +1333,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     <div className="min-w-0">
                                       <div className="font-semibold truncate">
                                         {att.fullName}{' '}
-                                        <span className="text-red-400 font-bold ml-1">{att.bloodGroup}</span>
+                                        <span className="font-mono text-[#761D32] dark:text-[#F4A5B5] font-bold ml-1">
+                                          {att.bloodGroup}
+                                        </span>
                                       </div>
                                       <div className="text-[11px] opacity-65 truncate">
                                         {att.batch} • {att.id}
@@ -1251,7 +1343,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                     </div>
                                     {onCampCheckIn && c.status !== 'completed' && (
                                       alreadyCheckedInToday ? (
-                                        <span className="px-2.5 py-1 rounded-lg bg-emerald-600/10 border border-emerald-500/30 text-emerald-400 text-[11px] font-semibold shrink-0">
+                                        <span className="px-2.5 py-1 rounded-lg bg-[#EAF3EF] dark:bg-[#142921] border border-[#8CA69A]/50 text-[#234036] dark:text-[#A3D1BD] text-[11px] font-semibold shrink-0">
                                           Checked In
                                         </span>
                                       ) : (
@@ -1259,7 +1351,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                           type="button"
                                           disabled={checkInBusy}
                                           onClick={() => handleRunCampCheckIn(c.id, att.id)}
-                                          className="btn-tactile px-2.5 py-1 rounded-lg bg-emerald-600/20 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-600/30 text-[11px] font-semibold shrink-0 disabled:opacity-50"
+                                          className="btn-tactile px-2.5 py-1 rounded-lg bg-[#1B5E44] hover:bg-[#144733] text-white text-[11px] font-semibold shrink-0 disabled:opacity-50"
                                         >
                                           Check In
                                         </button>
@@ -1340,10 +1432,10 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                         ])
                       )
                     }
-                    className="btn-tactile px-3 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 hover:bg-white/5"
+                    className="btn-tactile px-3 py-1.5 rounded-lg border font-semibold flex items-center gap-1.5 hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
                     style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
                   >
-                    <Download className="w-3.5 h-3.5 text-red-400" />
+                    <Download className="w-3.5 h-3.5 text-[#761D32] dark:text-[#F4A5B5]" />
                     <span>Export CSV</span>
                   </button>
                 </div>
@@ -1384,18 +1476,20 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                             <div className="font-semibold">{d.fullName}</div>
                             <div className="text-[11px] opacity-65 uppercase">{d.role}</div>
                           </td>
-                          <td className="py-3 px-4 font-bold text-red-400">{d.bloodGroup}</td>
+                          <td className="py-3 px-4 font-mono font-bold text-[#761D32] dark:text-[#F4A5B5]">
+                            {d.bloodGroup}
+                          </td>
                           <td className="py-3 px-4 opacity-80">
                             {d.batch} • {d.districtArea}
                           </td>
                           <td className="py-3 px-4">
                             {d.isVerifiedDonor ? (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 text-[10px] font-bold uppercase">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EAF3EF] dark:bg-[#142921] text-[#234036] dark:text-[#A3D1BD] border border-[#8CA69A]/50 text-[10px] font-bold uppercase">
                                 <CheckCircle2 className="w-3 h-3" />
                                 Verified
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 text-[10px] font-bold uppercase">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FEF7E6] dark:bg-amber-950/40 text-[#92621A] dark:text-amber-300 border border-[#E5C98B] dark:border-amber-700/40 text-[10px] font-bold uppercase">
                                 Pending
                               </span>
                             )}
@@ -1415,8 +1509,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                                 }}
                                 className={`px-3 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors disabled:opacity-50 ${
                                   d.isVerifiedDonor
-                                    ? 'border-amber-500/40 text-amber-300 hover:bg-amber-500/10'
-                                    : 'border-emerald-500/40 bg-emerald-600/20 text-emerald-300 hover:bg-emerald-600/30'
+                                    ? 'border-[#E5C98B] dark:border-amber-700/50 text-[#92621A] dark:text-amber-300 hover:bg-[#FEF7E6] dark:hover:bg-amber-950/30'
+                                    : 'border-[#8CA69A]/60 bg-[#EAF3EF] dark:bg-[#142921] text-[#234036] dark:text-[#A3D1BD] hover:opacity-90'
                                 }`}
                               >
                                 {verifyingDonorId === d.id
@@ -1463,6 +1557,64 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           )}
         </section>
       </div>
+
+      <Modal
+        isOpen={Boolean(proofPreview)}
+        onClose={closeProofPreview}
+        title="Donation Proof Slip"
+        subtitle={proofPreview ? `Record ${proofPreview.donationId} • Donor ${proofPreview.donorId}` : undefined}
+        maxWidthClass="max-w-2xl"
+        footer={
+          <>
+            {proofPreview?.blobUrl && (
+              <a
+                href={proofPreview.blobUrl}
+                download={`sondhani-proof-${proofPreview.donationId}${
+                  proofPreview.mimeType.includes('pdf') ? '.pdf' : '.jpg'
+                }`}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#EFECE5] dark:bg-[#192029] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold hover:opacity-90"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span>Download File</span>
+              </a>
+            )}
+            <button
+              type="button"
+              onClick={closeProofPreview}
+              className="px-4 py-2 rounded-xl bg-[#761D32] text-white text-xs font-semibold hover:bg-[#5E1627]"
+            >
+              Close
+            </button>
+          </>
+        }
+      >
+        {proofPreview?.loading ? (
+          <div className="py-12 flex flex-col items-center justify-center gap-2 text-xs opacity-75">
+            <Loader2 className="w-6 h-6 animate-spin text-[#761D32] dark:text-[#F4A5B5]" />
+            <span>Loading protected proof file...</span>
+          </div>
+        ) : proofPreview?.error ? (
+          <div className="p-4 rounded-xl bg-[#FDF2F4] dark:bg-[#221116] border border-[#B92F45]/35 text-xs text-[#641626] dark:text-[#FAD7DD]">
+            {proofPreview.error}
+          </div>
+        ) : proofPreview?.blobUrl ? (
+          proofPreview.mimeType.includes('pdf') ? (
+            <iframe
+              src={proofPreview.blobUrl}
+              title={`Proof slip ${proofPreview.donationId}`}
+              className="w-full h-[65vh] rounded-xl border border-[#E2DDD5] dark:border-[#232B33] bg-white"
+            />
+          ) : (
+            <div className="rounded-xl overflow-hidden border border-[#E2DDD5] dark:border-[#232B33] bg-[#F7F5F1] dark:bg-[#0B0E11] flex items-center justify-center max-h-[65vh]">
+              <img
+                src={proofPreview.blobUrl}
+                alt={`Donation proof slip for ${proofPreview.donationId}`}
+                className="max-h-[64vh] w-auto object-contain"
+              />
+            </div>
+          )
+        ) : null}
+      </Modal>
     </div>
   );
 };

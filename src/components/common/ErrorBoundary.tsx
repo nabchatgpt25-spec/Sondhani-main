@@ -1,5 +1,6 @@
 import React from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { Button, Card } from '../ui';
 
 interface ErrorBoundaryState {
   hasError: boolean;
@@ -27,29 +28,33 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.hasError) {
       return (
-        <div className="min-h-screen bg-[#07090E] text-white flex items-center justify-center p-6">
-          <div className="max-w-md w-full rounded-3xl bg-[#0E121B] border border-white/10 p-7 text-center space-y-4 shadow-2xl">
-            <div className="w-14 h-14 rounded-2xl bg-red-600/20 border border-red-500/30 flex items-center justify-center mx-auto text-red-400">
-              <AlertTriangle className="w-7 h-7" />
+        <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] flex items-center justify-center p-6">
+          <Card padding="lg" className="max-w-md w-full text-center space-y-4 shadow-[var(--shadow-md)]">
+            <div className="w-12 h-12 rounded-[var(--radius-md)] bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] flex items-center justify-center mx-auto text-[var(--accent-secondary)]">
+              <AlertTriangle className="w-6 h-6" />
             </div>
-            <h1 className="text-xl font-black">Something went wrong</h1>
-            <p className="text-xs text-neutral-400 leading-relaxed">
-              The interface encountered an unexpected error. Your session and saved donor records remain intact.
-            </p>
+            <div className="space-y-1.5">
+              <h1 className="font-display text-xl font-bold text-[var(--text-primary)]">
+                Something went wrong
+              </h1>
+              <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                The interface encountered an unexpected error. Your session and saved donor records remain intact.
+              </p>
+            </div>
             {this.state.errorMessage && (
-              <p className="text-[11px] font-mono text-red-300/80 bg-black/40 border border-white/5 rounded-xl px-3 py-2 break-words">
+              <p className="text-[11px] font-mono text-[var(--status-danger-text)] bg-[var(--status-danger-bg)] border border-[var(--status-danger-border)] rounded-[var(--radius-sm)] px-3 py-2 break-words">
                 {this.state.errorMessage}
               </p>
             )}
-            <button
-              type="button"
+            <Button
+              variant="primary"
+              size="md"
               onClick={() => window.location.reload()}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs shadow-lg shadow-red-700/30 transition-colors"
+              leftIcon={<RotateCcw className="w-3.5 h-3.5" />}
             >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reload Application</span>
-            </button>
-          </div>
+              Reload Application
+            </Button>
+          </Card>
         </div>
       );
     }

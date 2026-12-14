@@ -78,13 +78,13 @@ interface SuperAdminStudioPanelsProps {
 }
 
 const DISPLAY_FONTS = [
+  'Fraunces',
+  'Playfair Display',
+  'Lora',
   'Plus Jakarta Sans',
   'Outfit',
   'Manrope',
   'Bricolage Grotesque',
-  'Playfair Display',
-  'Fraunces',
-  'Lora',
 ];
 
 const BODY_FONTS = ['DM Sans', 'Public Sans', 'Plus Jakarta Sans', 'Manrope', 'Outfit', 'Lora'];
@@ -93,16 +93,35 @@ const MONO_FONTS = ['JetBrains Mono', 'IBM Plex Mono', 'Space Mono'];
 
 const THEME_PRESETS: Array<{ name: string; values: Partial<SiteSettings> }> = [
   {
-    name: 'Crimson Dark (Default)',
+    name: 'Editorial Ivory (Default)',
+    values: {
+      themeMode: 'light',
+      bgCanvas: '#F7F5F1',
+      bgSurface: '#FFFFFF',
+      textPrimary: '#202A29',
+      textMuted: '#525E5C',
+      accentPrimary: '#761D32',
+      accentSecondary: '#B92F45',
+      borderSubtle: '#E2DDD5',
+      displayFont: 'Fraunces',
+      bodyFont: 'DM Sans',
+      monoFont: 'JetBrains Mono',
+    },
+  },
+  {
+    name: 'Obsidian Clinical (Dark)',
     values: {
       themeMode: 'dark',
-      bgCanvas: '#07090E',
-      bgSurface: '#0E121B',
-      textPrimary: '#F8FAFC',
-      textMuted: '#94A3B8',
-      accentPrimary: '#DC2626',
-      accentSecondary: '#E11D48',
-      borderSubtle: '#1E293B',
+      bgCanvas: '#0B0E11',
+      bgSurface: '#12171E',
+      textPrimary: '#F4F2ED',
+      textMuted: '#9BA6A3',
+      accentPrimary: '#9E2843',
+      accentSecondary: '#D9465D',
+      borderSubtle: '#232B33',
+      displayFont: 'Fraunces',
+      bodyFont: 'DM Sans',
+      monoFont: 'JetBrains Mono',
     },
   },
   {
@@ -113,8 +132,8 @@ const THEME_PRESETS: Array<{ name: string; values: Partial<SiteSettings> }> = [
       bgSurface: '#FFFFFF',
       textPrimary: '#0F172A',
       textMuted: '#475569',
-      accentPrimary: '#DC2626',
-      accentSecondary: '#B91C1C',
+      accentPrimary: '#B92F45',
+      accentSecondary: '#761D32',
       borderSubtle: '#CBD5E1',
     },
   },
@@ -129,19 +148,6 @@ const THEME_PRESETS: Array<{ name: string; values: Partial<SiteSettings> }> = [
       accentPrimary: '#059669',
       accentSecondary: '#10B981',
       borderSubtle: '#134E4A',
-    },
-  },
-  {
-    name: 'Editorial Ivory',
-    values: {
-      themeMode: 'light',
-      bgCanvas: '#FAF7F2',
-      bgSurface: '#FFFFFF',
-      textPrimary: '#1C1917',
-      textMuted: '#57534E',
-      accentPrimary: '#B91C1C',
-      accentSecondary: '#991B1B',
-      borderSubtle: '#E7E5E4',
     },
   },
 ];
@@ -356,7 +362,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold flex items-center gap-2">
-              <Database className="w-5 h-5 text-red-400" />
+              <Database className="w-5 h-5 text-[#761D32] dark:text-[#F4A5B5]" />
               <span>Full Database Explorer (Super Admin CRUD)</span>
             </h2>
             <p className="text-xs opacity-70">
@@ -373,7 +379,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                 setTablePage(1);
               }}
               placeholder="Filter records..."
-              className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
+              className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs focus:outline-none focus:border-[#761D32]"
               style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
             />
           </div>
@@ -437,7 +443,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                     {editableTables.has(selectedTable) && (
                       <button
                         onClick={() => openEditModal(row)}
-                        className="px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1 hover:bg-white/5"
+                        className="px-2.5 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1 hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
                         style={{ borderColor: 'var(--border-subtle)' }}
                       >
                         <Pencil className="w-3.5 h-3.5" />
@@ -453,7 +459,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                               await onDeleteRecord(selectedTable, row.id);
                               setConfirmDeleteId(null);
                             }}
-                            className="px-2.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold flex items-center gap-1"
+                            className="px-2.5 py-1.5 rounded-lg bg-[#B92F45] text-white text-xs font-semibold flex items-center gap-1"
                           >
                             <Check className="w-3.5 h-3.5" />
                             <span>Confirm</span>
@@ -469,7 +475,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                       ) : (
                         <button
                           onClick={() => setConfirmDeleteId(row.id)}
-                          className="px-2.5 py-1.5 rounded-lg border border-red-500/30 text-red-400 hover:bg-red-500/10 text-xs font-medium flex items-center gap-1"
+                          className="px-2.5 py-1.5 rounded-lg border border-[#B92F45]/35 text-[#B92F45] dark:text-[#F4A5B5] hover:bg-[#B92F45]/10 text-xs font-medium flex items-center gap-1"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>Delete</span>
@@ -516,7 +522,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
             onClick={(e) => {
               if (e.target === e.currentTarget) setEditingRow(null);
             }}
-            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm"
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65"
           >
             <div
               className="w-full max-w-md border p-6 shadow-2xl space-y-4"
@@ -618,8 +624,8 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold flex items-center gap-2">
-              <UserCog className="w-5 h-5 text-red-400" />
-              <span>Roles & Account Governance</span>
+              <UserCog className="w-5 h-5 text-[#761D32] dark:text-[#F4A5B5]" />
+              <span>Roles &amp; Account Governance</span>
             </h2>
             <p className="text-xs opacity-70">
               Promote donors to Admin or Super Admin, revoke privileges, or suspend accounts immediately.
@@ -691,8 +697,8 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                       <span
                         className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase ${
                           user.accountStatus === 'suspended'
-                            ? 'bg-red-500/15 text-red-400 border border-red-500/30'
-                            : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                            ? 'bg-[#B92F45]/10 text-[#B92F45] dark:text-[#F4A5B5] border border-[#B92F45]/35'
+                            : 'bg-[#EAF3EF] dark:bg-[#142921] text-[#234036] dark:text-[#A3D1BD] border border-[#8CA69A]/50'
                         }`}
                       >
                         {user.accountStatus}
@@ -709,8 +715,8 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                           }
                           className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
                             user.accountStatus === 'suspended'
-                              ? 'border-emerald-500/40 text-emerald-400 hover:bg-emerald-500/10'
-                              : 'border-red-500/40 text-red-400 hover:bg-red-500/10'
+                              ? 'border-[#8CA69A]/60 text-[#234036] dark:text-[#A3D1BD] hover:bg-[#EAF3EF] dark:hover:bg-[#142921]'
+                              : 'border-[#B92F45]/40 text-[#B92F45] dark:text-[#F4A5B5] hover:bg-[#B92F45]/10'
                           }`}
                         >
                           {user.accountStatus === 'suspended' ? 'Reactivate' : 'Suspend'}
@@ -776,8 +782,8 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-bold flex items-center gap-2">
-              <Palette className="w-5 h-5 text-red-400" />
-              <span>Full Website Appearance & Site Studio</span>
+              <Palette className="w-5 h-5 text-[#761D32] dark:text-[#F4A5B5]" />
+              <span>Full Website Appearance &amp; Site Studio</span>
             </h2>
             <p className="text-xs opacity-70">
               Live-customize colors, light/dark mode, typography, layout scale, visibility, and institutional copy across the entire website.
@@ -791,7 +797,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                 await onResetSiteSettings();
                 setSavingSettings(false);
               }}
-              className="px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 hover:bg-white/5"
+              className="px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
               style={{ borderColor: 'var(--border-subtle)' }}
             >
               <RotateCcw className="w-3.5 h-3.5" />
@@ -983,7 +989,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                     step="0.05"
                     value={draftSettings.fontScale}
                     onChange={(e) => updateDraft({ fontScale: Number(e.target.value) })}
-                    className="w-full accent-red-600"
+                    className="w-full accent-[#761D32]"
                   />
                 </div>
                 <div>
@@ -998,7 +1004,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                     step="2"
                     value={draftSettings.borderRadius}
                     onChange={(e) => updateDraft({ borderRadius: Number(e.target.value) })}
-                    className="w-full accent-red-600"
+                    className="w-full accent-[#761D32]"
                   />
                 </div>
               </div>
@@ -1167,7 +1173,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
       <div className="space-y-4">
         <div>
           <h2 className="text-lg font-bold flex items-center gap-2">
-            <Send className="w-5 h-5 text-red-400" />
+            <Send className="w-5 h-5 text-[#761D32] dark:text-[#F4A5B5]" />
             <span>Notification Broadcaster</span>
           </h2>
           <p className="text-xs opacity-70">
@@ -1318,8 +1324,8 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold flex items-center gap-2">
-            <Activity className="w-5 h-5 text-red-400" />
-            <span>Legal User Tracking & Audit Logs</span>
+            <Activity className="w-5 h-5 text-[#761D32] dark:text-[#F4A5B5]" />
+            <span>Legal User Tracking &amp; Audit Logs</span>
           </h2>
           <p className="text-xs opacity-70">
             Session activity, donor actions, device user-agent metadata, and immutable admin audit logs.
@@ -1329,7 +1335,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
         <button
           type="button"
           onClick={exportCsv}
-          className="px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 self-start hover:bg-white/5"
+          className="px-3 py-2 rounded-lg border text-xs font-semibold flex items-center gap-1.5 self-start hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
           style={{ borderColor: 'var(--border-subtle)' }}
         >
           <Download className="w-3.5 h-3.5" />
@@ -1475,7 +1481,9 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                     </td>
                     <td className="py-3 px-4">
                       <div className="font-medium">{log.actorEmail}</div>
-                      <div className="text-[10px] uppercase text-amber-400 font-semibold">{log.actorRole}</div>
+                      <div className="text-[10px] uppercase text-[#92621A] dark:text-amber-300 font-semibold">
+                        {log.actorRole}
+                      </div>
                     </td>
                     <td className="py-3 px-4 font-semibold">{log.action}</td>
                     <td className="py-3 px-4 font-mono text-[11px]">
@@ -1521,7 +1529,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
       )}
 
       <div className="p-3 rounded-xl border text-[11px] opacity-75 flex items-center gap-2" style={{ borderColor: 'var(--border-subtle)' }}>
-        <ShieldAlert className="w-4 h-4 text-amber-400 shrink-0" />
+        <ShieldAlert className="w-4 h-4 text-[#92621A] dark:text-amber-300 shrink-0" />
         <span>Audit and activity logs are append-only and cannot be edited or deleted from the client UI.</span>
       </div>
     </div>

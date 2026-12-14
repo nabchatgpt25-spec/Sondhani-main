@@ -39,6 +39,7 @@ interface EmergencyDetailModalProps {
   onPledgeResponse: (requestId: string) => Promise<{ ok: boolean; error?: string }>;
   onWithdrawPledge?: (requestId: string) => Promise<{ ok: boolean; error?: string }>;
   canInspectResponders?: boolean;
+  isSignedIn?: boolean;
   accessToken?: string | null;
 }
 
@@ -48,6 +49,7 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
   onPledgeResponse,
   onWithdrawPledge,
   canInspectResponders = false,
+  isSignedIn = false,
   accessToken,
 }) => {
   const [pledged, setPledged] = useState(Boolean(request?.hasPledged));
@@ -172,89 +174,89 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 overflow-y-auto animate-fade-in"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative w-full max-w-lg rounded-3xl bg-[#0E121B] border border-red-500/40 p-6 sm:p-8 shadow-2xl shadow-red-950/60 animate-scale-up">
+      <div className="relative w-full max-w-lg my-auto rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#B92F45]/35 p-6 sm:p-7 shadow-xl animate-scale-up">
         <button
+          type="button"
           onClick={onClose}
-          className="btn-tactile absolute top-5 right-5 p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-white/5"
+          className="absolute top-5 right-5 p-2 rounded-xl text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
           aria-label="Close emergency detail"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Emergency header */}
-        <div className="flex items-center gap-3 mb-6">
-          <div className="relative shrink-0">
-            <span className="absolute inset-0 rounded-2xl border border-red-400/50 animate-ring-pulse pointer-events-none" />
-            <div className="p-3.5 rounded-2xl bg-gradient-to-br from-red-600 to-rose-700 text-white shadow-lg shadow-red-700/40 relative">
-              <ShieldAlert className="w-7 h-7" />
-            </div>
+        <div className="flex items-center gap-3.5 mb-6 pr-8">
+          <div className="p-3 rounded-xl bg-[#B92F45] text-white shrink-0">
+            <ShieldAlert className="w-6 h-6" />
           </div>
           <div>
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-950 text-[11px] font-black uppercase tracking-wider text-red-400 border border-red-800/40">
-              SZMC Hospital {request.urgency.toUpperCase()} Call
+            <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#B92F45] dark:text-[#F87171]">
+              SZMC Hospital · {request.urgency.toUpperCase()} Call
             </div>
-            <h2 className="text-2xl font-black text-white mt-0.5">
+            <h2 className="font-display text-2xl font-bold text-[#202A29] dark:text-[#F4F2ED] mt-0.5">
               {request.bloodGroup} Blood Required
             </h2>
           </div>
         </div>
 
         {/* Info Grid */}
-        <div className="rounded-2xl bg-neutral-900/80 border border-white/10 p-4.5 space-y-3 text-xs mb-5">
-          <div className="flex items-center justify-between py-1 border-b border-white/5">
-            <span className="text-neutral-400 flex items-center gap-2">
-              <Droplet className="w-4 h-4 text-red-400" />
-              <span>Units Needed:</span>
+        <div className="rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] p-4 space-y-2.5 text-xs mb-5">
+          <div className="flex items-center justify-between py-1 border-b border-[#E2DDD5] dark:border-[#232B33]">
+            <span className="text-[#525E5C] dark:text-[#9BA6A3] flex items-center gap-2">
+              <Droplet className="w-4 h-4 text-[#B92F45] dark:text-[#F87171]" />
+              <span>Units Needed</span>
             </span>
-            <span className="font-bold text-white text-sm">
+            <span className="font-mono font-bold text-[#202A29] dark:text-[#F4F2ED] text-sm tabular-nums">
               {request.unitsRequired} {request.unitsRequired === 1 ? 'Unit (Bag)' : 'Units (Bags)'}
             </span>
           </div>
 
-          <div className="flex items-center justify-between py-1 border-b border-white/5">
-            <span className="text-neutral-400 flex items-center gap-2">
-              <Clock className="w-4 h-4 text-amber-400" />
-              <span>Time Window:</span>
+          <div className="flex items-center justify-between py-1 border-b border-[#E2DDD5] dark:border-[#232B33]">
+            <span className="text-[#525E5C] dark:text-[#9BA6A3] flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#92621A] dark:text-[#FBBF24]" />
+              <span>Time Window</span>
             </span>
-            <span className="font-bold text-amber-300">
-              {request.requiredDate} • {request.requiredTime}
+            <span className="font-mono font-semibold text-[#92621A] dark:text-[#FBBF24] tabular-nums">
+              {request.requiredDate} · {request.requiredTime}
             </span>
           </div>
 
-          <div className="flex items-center justify-between py-1 border-b border-white/5 gap-3">
-            <span className="text-neutral-400 flex items-center gap-2 shrink-0">
-              <MapPin className="w-4 h-4 text-neutral-400" />
-              <span>Location:</span>
+          <div className="flex items-center justify-between py-1 border-b border-[#E2DDD5] dark:border-[#232B33] gap-3">
+            <span className="text-[#525E5C] dark:text-[#9BA6A3] flex items-center gap-2 shrink-0">
+              <MapPin className="w-4 h-4" />
+              <span>Location</span>
             </span>
-            <span className="font-medium text-white text-right">{request.hospitalLocation}</span>
+            <span className="font-medium text-[#202A29] dark:text-[#F4F2ED] text-right">
+              {request.hospitalLocation}
+            </span>
           </div>
 
-          <div className="flex items-center justify-between py-1 border-b border-white/5">
-            <span className="text-neutral-400 flex items-center gap-2">
-              <User className="w-4 h-4 text-neutral-400" />
-              <span>Attendant:</span>
+          <div className="flex items-center justify-between py-1 border-b border-[#E2DDD5] dark:border-[#232B33]">
+            <span className="text-[#525E5C] dark:text-[#9BA6A3] flex items-center gap-2">
+              <User className="w-4 h-4" />
+              <span>Attendant</span>
             </span>
-            <span className="font-medium text-white">{request.requesterName}</span>
+            <span className="font-medium text-[#202A29] dark:text-[#F4F2ED]">{request.requesterName}</span>
           </div>
 
           <div className="flex items-center justify-between py-1">
-            <span className="text-neutral-400 flex items-center gap-2">
-              <Phone className="w-4 h-4 text-emerald-400" />
-              <span>Direct Hotline:</span>
+            <span className="text-[#525E5C] dark:text-[#9BA6A3] flex items-center gap-2">
+              <Phone className="w-4 h-4 text-[#234036] dark:text-[#A3D1BD]" />
+              <span>Direct Hotline</span>
             </span>
             {isPhoneMasked ? (
-              <span className="font-mono font-semibold text-neutral-300">
-                {request.contactPhone} (Sign in to reveal)
+              <span className="font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3]">
+                {request.contactPhone} ({isSignedIn ? 'Pledge below to reveal' : 'Sign in & pledge to reveal'})
               </span>
             ) : (
               <a
                 href={sanitizeTelHref(request.contactPhone)}
-                className="font-mono font-bold text-emerald-400 hover:underline"
+                className="font-mono font-bold text-[#234036] dark:text-[#A3D1BD] hover:underline"
               >
                 {request.contactPhone}
               </a>
@@ -264,28 +266,28 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
 
         {/* Patient Clinical Info */}
         {request.additionalInfo && (
-          <div className="p-3.5 rounded-xl bg-neutral-900/50 border border-white/5 text-xs text-neutral-300 mb-5">
-            <p className="font-semibold text-neutral-200 mb-1">Clinical Context:</p>
-            <p className="text-neutral-400">{request.additionalInfo}</p>
+          <div className="p-3.5 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] text-xs mb-5">
+            <p className="font-semibold text-[#202A29] dark:text-[#F4F2ED] mb-1">Clinical Context</p>
+            <p className="text-[#525E5C] dark:text-[#9BA6A3] leading-relaxed">{request.additionalInfo}</p>
           </div>
         )}
 
-        {/* Authorized Pledged Responders Roster (Request Owner & Admin Desk Only) */}
+        {/* Authorized Pledged Responders Roster */}
         {canInspectResponders && (
-          <div className="mb-5 rounded-2xl bg-neutral-900/70 border border-white/10 p-4 space-y-2.5">
+          <div className="mb-5 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] p-4 space-y-2.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-white flex items-center gap-1.5">
-                <Users className="w-4 h-4 text-red-400" />
+              <span className="font-semibold text-[#202A29] dark:text-[#F4F2ED] flex items-center gap-1.5">
+                <Users className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />
                 <span>Pledged SZMC Responders</span>
               </span>
-              <span className="text-[11px] font-mono text-neutral-400 tabular-nums">
+              <span className="text-[11px] font-mono text-[#525E5C] dark:text-[#9BA6A3] tabular-nums">
                 {loadingResponders ? 'Loading...' : `${responders.length} donor${responders.length === 1 ? '' : 's'}`}
               </span>
             </div>
             {respondersError ? (
-              <p className="text-[11px] text-red-300">{respondersError}</p>
+              <p className="text-[11px] text-[#B92F45] dark:text-[#F87171]">{respondersError}</p>
             ) : !loadingResponders && responders.length === 0 ? (
-              <p className="text-[11px] text-neutral-400">
+              <p className="text-[11px] text-[#525E5C] dark:text-[#9BA6A3]">
                 No donors have pledged yet. Use Share Alert to reach compatible SZMC batches quickly.
               </p>
             ) : (
@@ -293,25 +295,25 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
                 {responders.map((resp) => (
                   <div
                     key={resp.id}
-                    className="p-2.5 rounded-xl bg-neutral-950/80 border border-white/5 flex items-center justify-between gap-2 text-xs"
+                    className="p-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] flex items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <div className="font-bold text-white truncate flex items-center gap-1.5">
+                      <div className="font-semibold text-[#202A29] dark:text-[#F4F2ED] truncate flex items-center gap-1.5">
                         <span>{resp.fullName}</span>
-                        <span className="px-1.5 py-0.5 rounded bg-red-950 text-red-300 text-[10px] font-black">
+                        <span className="px-1.5 py-0.5 rounded bg-[#761D32] text-white text-[10px] font-mono font-bold">
                           {resp.bloodGroup}
                         </span>
                       </div>
-                      <p className="text-[11px] text-neutral-400 truncate">
-                        {resp.batch} • {resp.districtArea}
+                      <p className="text-[11px] text-[#525E5C] dark:text-[#9BA6A3] truncate">
+                        {resp.batch} · {resp.districtArea}
                       </p>
                     </div>
                     {resp.phoneNumber.startsWith('Protected') ? (
-                      <span className="text-[10px] text-neutral-400 shrink-0">Admin Desk</span>
+                      <span className="text-[10px] text-[#525E5C] dark:text-[#9BA6A3] shrink-0">Admin Desk</span>
                     ) : (
                       <a
                         href={sanitizeTelHref(resp.phoneNumber)}
-                        className="text-[11px] font-mono font-bold text-emerald-400 hover:underline shrink-0"
+                        className="text-[11px] font-mono font-bold text-[#234036] dark:text-[#A3D1BD] hover:underline shrink-0"
                       >
                         {resp.phoneNumber}
                       </a>
@@ -324,28 +326,28 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
         )}
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-red-950/50 border border-red-500/40 text-xs text-red-300 flex items-start gap-2">
+          <div className="mb-4 p-3 rounded-xl bg-[#FDF2F4] dark:bg-[#221116] border border-[#B92F45]/35 text-xs text-[#641626] dark:text-[#FAD7DD] flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
         {pledged ? (
-          <div className="p-4 rounded-2xl bg-emerald-950/40 border border-emerald-800/40 text-center space-y-2 animate-scale-up">
-            <div className="flex items-center justify-center gap-1.5 text-emerald-400 font-bold text-sm">
+          <div className="p-4 rounded-xl bg-[#8CA69A]/15 dark:bg-[#8CA69A]/10 border border-[#8CA69A]/40 text-center space-y-2 animate-scale-up">
+            <div className="flex items-center justify-center gap-1.5 text-[#234036] dark:text-[#A3D1BD] font-bold text-sm">
               <CheckCircle2 className="w-5 h-5" />
               <span>You Pledged to Respond!</span>
             </div>
-            <p className="text-xs text-neutral-300">
+            <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3]">
               The requester and Sondhani SZMC Duty Desk have been notified. Please report to the transfusion desk.
             </p>
             <div className="pt-1 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={handleCopyAlert}
-                className="btn-tactile px-4 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 text-xs font-semibold flex items-center gap-1.5"
+                className="min-h-[36px] px-4 py-1.5 rounded-xl bg-[#FFFFFF] dark:bg-[#192029] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold flex items-center gap-1.5"
               >
-                {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Share2 className="w-3.5 h-3.5" />}
+                {copied ? <Check className="w-3.5 h-3.5 text-[#3B6B58]" /> : <Share2 className="w-3.5 h-3.5" />}
                 <span>{copied ? 'Alert Copied!' : 'Share Alert'}</span>
               </button>
               {onWithdrawPledge && !isClosed && (
@@ -353,15 +355,16 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
                   type="button"
                   onClick={handleWithdraw}
                   disabled={withdrawing}
-                  className="btn-tactile px-3.5 py-1.5 rounded-xl bg-neutral-900 hover:bg-neutral-800 text-neutral-300 border border-white/10 text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
+                  className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#FFFFFF] dark:bg-[#192029] text-[#525E5C] dark:text-[#9BA6A3] border border-[#E2DDD5] dark:border-[#232B33] text-xs font-semibold flex items-center gap-1.5 disabled:opacity-50"
                 >
                   {withdrawing ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Undo2 className="w-3.5 h-3.5" />}
                   <span>{withdrawing ? 'Withdrawing...' : 'Withdraw Pledge'}</span>
                 </button>
               )}
               <button
+                type="button"
                 onClick={onClose}
-                className="btn-tactile px-5 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold"
+                className="min-h-[36px] px-5 py-1.5 rounded-xl bg-[#761D32] text-white text-xs font-semibold"
               >
                 Done
               </button>
@@ -372,25 +375,26 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
             <button
               type="button"
               onClick={handleCopyAlert}
-              className="btn-tactile py-3 px-3.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-neutral-200 font-semibold text-xs flex items-center justify-center gap-1.5 border border-white/10"
+              className="min-h-[44px] py-2.5 px-3.5 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] hover:bg-[#EFECE5] dark:hover:bg-[#232B33] text-[#202A29] dark:text-[#F4F2ED] font-semibold text-xs flex items-center justify-center gap-1.5 border border-[#E2DDD5] dark:border-[#232B33]"
               title="Copy formatted emergency alert for WhatsApp or Messenger"
             >
-              {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Share2 className="w-4 h-4" />}
+              {copied ? <Check className="w-4 h-4 text-[#3B6B58]" /> : <Share2 className="w-4 h-4" />}
               <span>{copied ? 'Copied!' : 'Share Alert'}</span>
             </button>
             {!isPhoneMasked && (
               <a
                 href={sanitizeTelHref(request.contactPhone)}
-                className="btn-tactile flex-1 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs flex items-center justify-center gap-2 border border-white/10"
+                className="min-h-[44px] flex-1 py-2.5 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] hover:bg-[#EFECE5] dark:hover:bg-[#232B33] text-[#202A29] dark:text-[#F4F2ED] font-semibold text-xs flex items-center justify-center gap-2 border border-[#E2DDD5] dark:border-[#232B33]"
               >
-                <Phone className="w-4 h-4 text-red-400" />
+                <Phone className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />
                 <span>Call Attendant</span>
               </a>
             )}
             <button
+              type="button"
               onClick={handlePledge}
               disabled={loading}
-              className="btn-tactile flex-1 py-3 rounded-xl bg-gradient-to-r from-red-600 to-rose-700 hover:from-red-500 hover:to-rose-600 disabled:opacity-60 text-white font-bold text-xs shadow-lg shadow-red-700/40 flex items-center justify-center gap-2"
+              className="min-h-[44px] flex-1 py-2.5 rounded-xl bg-[#B92F45] hover:bg-[#9E2438] disabled:opacity-60 text-white font-semibold text-xs flex items-center justify-center gap-2 transition-colors"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Heart className="w-4 h-4 fill-white" />}
               <span>{loading ? 'Recording Pledge...' : 'I Can Donate'}</span>
@@ -401,4 +405,3 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
     </div>
   );
 };
-

@@ -186,39 +186,37 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     }
   };
 
+  const inputClass =
+    'w-full py-2.5 rounded-xl border border-[#E2DDD5] dark:border-[#232B33] bg-[#F7F5F1] dark:bg-[#0B0E11] text-[#202A29] dark:text-[#F4F2ED] placeholder:text-[#525E5C]/70 text-xs focus:outline-none focus:border-[#761D32]';
+
   return (
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Sondhani SZMC Account"
     >
-      <div
-        className="relative w-full max-w-md border p-6 sm:p-7 shadow-2xl max-h-[92vh] overflow-y-auto"
-        style={{
-          backgroundColor: 'var(--bg-surface)',
-          borderColor: 'var(--border-subtle)',
-          borderRadius: 'var(--radius-card)',
-          color: 'var(--text-primary)',
-        }}
-      >
+      <div className="relative w-full max-w-md rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] p-6 sm:p-7 shadow-2xl max-h-[92vh] overflow-y-auto animate-scale-up">
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-lg opacity-70 hover:opacity-100 transition-opacity"
+          className="absolute top-4 right-4 p-2 rounded-lg text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029] transition-colors"
           aria-label="Close sign in dialog"
         >
           <X className="w-5 h-5" />
         </button>
 
         <div className="flex items-center gap-3 mb-5">
-          <div className="p-2.5 rounded-xl theme-accent-gradient text-white">
+          <div className="p-2.5 rounded-xl bg-[#761D32] text-white shrink-0">
             <Lock className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold tracking-tight">
+            <h2 className="font-display text-lg font-semibold tracking-tight text-[#202A29] dark:text-[#F4F2ED]">
               {mode === 'recovery' ? 'Set New Password' : 'Sondhani SZMC Account'}
             </h2>
-            <p className="text-xs opacity-70">
+            <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3]">
               {mode === 'recovery'
                 ? 'Choose a new password for your Sondhani account'
                 : 'Email & password authentication via Supabase'}
@@ -228,10 +226,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
         {/* Mode Switcher */}
         {mode !== 'recovery' && (
-          <div
-            className="grid grid-cols-2 gap-1 p-1 rounded-xl mb-5 border"
-            style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
-          >
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl mb-5 border border-[#E2DDD5] dark:border-[#232B33] bg-[#EFECE5] dark:bg-[#161D24]">
             <button
               type="button"
               onClick={() => {
@@ -240,7 +235,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setInfoMessage(null);
               }}
               className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-                mode === 'login' ? 'theme-accent-bg text-white' : 'opacity-75 hover:opacity-100'
+                mode === 'login'
+                  ? 'bg-[#761D32] text-white shadow-sm'
+                  : 'text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED]'
               }`}
             >
               Sign In
@@ -253,7 +250,9 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setInfoMessage(null);
               }}
               className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-                mode === 'signup' ? 'theme-accent-bg text-white' : 'opacity-75 hover:opacity-100'
+                mode === 'signup'
+                  ? 'bg-[#761D32] text-white shadow-sm'
+                  : 'text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED]'
               }`}
             >
               Create Account
@@ -262,13 +261,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         )}
 
         {error && (
-          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-400">
+          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-[#B92F45]/10 border border-[#B92F45]/35 text-xs text-[#B92F45] dark:text-[#F4A5B5]">
             {error}
           </div>
         )}
 
         {infoMessage && (
-          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-300 flex items-start gap-2">
+          <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-[#EAF3EF] dark:bg-[#142921] border border-[#8CA69A]/50 text-xs text-[#234036] dark:text-[#A3D1BD] flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{infoMessage}</span>
           </div>
@@ -278,43 +277,33 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {mode === 'signup' && (
             <>
               <div>
-                <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525E5C] dark:text-[#9BA6A3] mb-1">
                   Full Name
                 </label>
                 <div className="relative">
-                  <User className="w-4 h-4 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <User className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. Dr. Tanvir Hossain"
-                    className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
+                    className={`${inputClass} pl-9 pr-3`}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525E5C] dark:text-[#9BA6A3] mb-1">
                     Blood Group
                   </label>
                   <div className="relative">
-                    <Droplet className="w-4 h-4 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Droplet className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5] absolute left-3 top-1/2 -translate-y-1/2" />
                     <select
                       value={bloodGroup}
                       onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
+                      className={`${inputClass} pl-9 pr-3`}
                     >
                       {BLOOD_GROUPS.map((bg) => (
                         <option key={bg} value={bg}>
@@ -326,7 +315,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525E5C] dark:text-[#9BA6A3] mb-1">
                     Batch / Role
                   </label>
                   <input
@@ -335,55 +324,40 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     value={batch}
                     onChange={(e) => setBatch(e.target.value)}
                     placeholder="SZMC 3rd Year"
-                    className="w-full px-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
-                    style={{
-                      backgroundColor: 'var(--bg-canvas)',
-                      borderColor: 'var(--border-subtle)',
-                      color: 'var(--text-primary)',
-                    }}
+                    className={`${inputClass} px-3`}
                   />
                 </div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525E5C] dark:text-[#9BA6A3] mb-1">
                     Phone Number
                   </label>
                   <div className="relative">
-                    <Phone className="w-3.5 h-3.5 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <Phone className="w-3.5 h-3.5 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="tel"
                       value={phoneNumber}
                       onChange={(e) => setPhoneNumber(e.target.value)}
                       placeholder="017XX-XXXXXX"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
+                      className={`${inputClass} pl-9 pr-3`}
                     />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525E5C] dark:text-[#9BA6A3] mb-1">
                     Campus / Area
                   </label>
                   <div className="relative">
-                    <MapPin className="w-3.5 h-3.5 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <MapPin className="w-3.5 h-3.5 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={districtArea}
                       onChange={(e) => setDistrictArea(e.target.value)}
                       placeholder="Bogura"
-                      className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
-                      style={{
-                        backgroundColor: 'var(--bg-canvas)',
-                        borderColor: 'var(--border-subtle)',
-                        color: 'var(--text-primary)',
-                      }}
+                      className={`${inputClass} pl-9 pr-3`}
                     />
                   </div>
                 </div>
@@ -393,23 +367,18 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           {mode !== 'recovery' && (
             <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525E5C] dark:text-[#9BA6A3] mb-1">
                 Email Address
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Mail className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@szmc.edu.bd"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
+                  className={`${inputClass} pl-9 pr-3`}
                 />
               </div>
             </div>
@@ -418,7 +387,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           {mode !== 'forgot' && (
             <div>
               <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525E5C] dark:text-[#9BA6A3]">
                   {mode === 'recovery' ? 'New Password' : 'Password'}
                 </label>
                 {mode === 'login' && (
@@ -429,14 +398,14 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                       setError(null);
                       setInfoMessage(null);
                     }}
-                    className="text-[11px] text-red-400 hover:underline font-medium"
+                    className="text-[11px] text-[#761D32] dark:text-[#F4A5B5] hover:underline font-medium"
                   >
                     Forgot password?
                   </button>
                 )}
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="password"
                   required
@@ -445,12 +414,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimum 6 characters"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
+                  className={`${inputClass} pl-9 pr-3`}
                 />
               </div>
             </div>
@@ -458,11 +422,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
           {mode === 'recovery' && (
             <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#525E5C] dark:text-[#9BA6A3] mb-1">
                 Confirm New Password
               </label>
               <div className="relative">
-                <Lock className="w-4 h-4 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
                 <input
                   type="password"
                   required
@@ -471,37 +435,26 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
                   placeholder="Re-enter your new password"
-                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
-                  style={{
-                    backgroundColor: 'var(--bg-canvas)',
-                    borderColor: 'var(--border-subtle)',
-                    color: 'var(--text-primary)',
-                  }}
+                  className={`${inputClass} pl-9 pr-3`}
                 />
               </div>
             </div>
           )}
 
           {mode === 'signup' && bootstrapNeedsSuperAdmin && (
-            <label
-              className="flex items-start gap-2.5 p-3 rounded-xl border cursor-pointer text-xs"
-              style={{
-                borderColor: 'var(--border-subtle)',
-                backgroundColor: 'var(--bg-canvas)',
-              }}
-            >
+            <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[#E2DDD5] dark:border-[#232B33] bg-[#F7F5F1] dark:bg-[#0B0E11] cursor-pointer text-xs">
               <input
                 type="checkbox"
                 checked={claimSuperAdmin}
                 onChange={(e) => setClaimSuperAdmin(e.target.checked)}
-                className="mt-0.5 accent-red-600"
+                className="mt-0.5 accent-[#761D32]"
               />
               <div>
-                <div className="font-semibold flex items-center gap-1.5">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
+                <div className="font-semibold flex items-center gap-1.5 text-[#202A29] dark:text-[#F4F2ED]">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#92621A] dark:text-amber-300" />
                   <span>Initialize Primary Super Admin Account</span>
                 </div>
-                <p className="text-[11px] opacity-70 mt-0.5">
+                <p className="text-[11px] text-[#525E5C] dark:text-[#9BA6A3] mt-0.5">
                   No Super Admin exists yet. Check this to grant full governance, role management, and live site customization to this first account.
                 </p>
               </div>
@@ -511,7 +464,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 rounded-xl theme-accent-gradient text-white font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-60 transition-opacity"
+            className="w-full py-2.5 rounded-xl bg-[#761D32] hover:bg-[#5E1628] text-white font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>
@@ -533,7 +486,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setError(null);
                 setInfoMessage(null);
               }}
-              className="w-full py-2 text-xs opacity-75 hover:opacity-100"
+              className="w-full py-2 text-xs text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED]"
             >
               Back to Sign In
             </button>

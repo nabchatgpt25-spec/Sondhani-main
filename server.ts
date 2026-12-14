@@ -46,6 +46,12 @@ import {
   SYSTEM_ACHIEVEMENTS,
 } from './src/data/mockData.ts';
 import { BLOOD_GROUPS, getCompatibleDonorsFor } from './src/utils/bloodUtils.ts';
+import {
+  escapeIlikeLiteral,
+  maskPhone,
+  sanitizeImageUrl,
+  sanitizeRequestForViewer,
+} from './src/utils/security.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -103,8 +109,7 @@ const VALID_FONTS = new Set([
   'Space Mono',
 ]);
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
-const DEFAULT_AVATAR_URL =
-  'https://images.unsplash.com/photo-1535713875002-d1d0cf377fde?w=240&auto=format&fit=crop&q=80';
+const DEFAULT_AVATAR_URL = '';
 
 let cachedSupabaseAdmin: SupabaseClient | null = null;
 let cachedSupabaseAdminKey = '';
@@ -455,29 +460,6 @@ function urlMatchesRequestHost(urlString: string, requestHost: string): boolean 
   }
 }
 
-function sanitizeImageUrl(value: unknown): string | undefined {
-  if (typeof value !== 'string') return undefined;
-  const trimmed = value.trim();
-  if (!trimmed) return undefined;
-  if (trimmed.startsWith('/api/uploads/preview/') || trimmed.startsWith('/api/uploads/proof?path=')) {
-    return trimmed.slice(0, 500);
-  }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
-      return trimmed.slice(0, 500);
-    }
-  } catch {
-    return undefined;
-  }
-  return undefined;
-}
-
-function maskPhone(phone: string): string {
-  if (!phone || phone.length < 7) return '017••••••';
-  return `${phone.slice(0, 3)}••••••${phone.slice(-2)}`;
-}
-
 function sanitizeDonorForViewer(donor: Donor, viewer?: AuthUser | null): Donor | null {
   const isPrivileged = viewer?.role === 'admin' || viewer?.role === 'super_admin';
   const isSelf = viewer?.donorId === donor.id;
@@ -500,15 +482,6 @@ function sanitizeDonorForViewer(donor: Donor, viewer?: AuthUser | null): Donor |
     phoneNumber:
       donor.contactPreference === 'hide_contact' ? 'Protected (Admin Desk)' : maskPhone(donor.phoneNumber),
     email: '',
-  };
-}
-
-function sanitizeRequestForViewer(reqItem: BloodRequest, viewer?: AuthUser | null): BloodRequest {
-  if (viewer) return reqItem;
-  return {
-    ...reqItem,
-    contactPhone: maskPhone(reqItem.contactPhone),
-    requesterDonorId: undefined,
   };
 }
 
@@ -824,7 +797,12 @@ function toNoticeRow(notice: Notice) {
 function mapSiteSettingsRow(row: Record<string, any>): SiteSettings {
   return {
     id: String(row.id || 'global'),
-    themeMode: row.theme_mode === 'light' ? 'light' : 'dark',
+    themeMode:
+      row.theme_mode === 'dark'
+        ? 'dark'
+        : row.theme_mode === 'light'
+        ? 'light'
+        : DEFAULT_SITE_SETTINGS.themeMode,
     bgCanvas: String(row.bg_canvas || DEFAULT_SITE_SETTINGS.bgCanvas),
     bgSurface: String(row.bg_surface || DEFAULT_SITE_SETTINGS.bgSurface),
     textPrimary: String(row.text_primary || DEFAULT_SITE_SETTINGS.textPrimary),
@@ -836,7 +814,7 @@ function mapSiteSettingsRow(row: Record<string, any>): SiteSettings {
     bodyFont: String(row.body_font || DEFAULT_SITE_SETTINGS.bodyFont),
     monoFont: String(row.mono_font || DEFAULT_SITE_SETTINGS.monoFont),
     fontScale: Number(row.font_scale ?? 1),
-    borderRadius: Number(row.border_radius ?? 16),
+    borderRadius: Number(row.border_radius ?? DEFAULT_SITE_SETTINGS.borderRadius),
     brandName: String(row.brand_name || DEFAULT_SITE_SETTINGS.brandName),
     brandSubtext: String(row.brand_subtext || DEFAULT_SITE_SETTINGS.brandSubtext),
     heroHeadline: String(row.hero_headline || DEFAULT_SITE_SETTINGS.heroHeadline),
@@ -1175,10 +1153,6 @@ interface AuthedRequest extends Request {
   sessionToken?: string;
 }
 
-function escapeIlikeLiteral(value: string): string {
-  return value.replace(/[\\%_]/g, (ch) => `\\${ch}`);
-}
-
 async function findDonorByAuthOrEmail(
   supabase: SupabaseClient,
   authUserId: string,
@@ -1332,11 +1306,18 @@ function sanitizeSiteSettingsInput(body: Record<string, any>, actorEmail: string
   const scaleRaw = Number(body.fontScale);
   const fontScale = Number.isFinite(scaleRaw) ? Math.min(1.2, Math.max(0.85, scaleRaw)) : 1;
   const radiusRaw = Number(body.borderRadius);
-  const borderRadius = Number.isFinite(radiusRaw) ? Math.min(28, Math.max(4, Math.round(radiusRaw))) : 16;
+  const borderRadius = Number.isFinite(radiusRaw)
+    ? Math.min(28, Math.max(4, Math.round(radiusRaw)))
+    : DEFAULT_SITE_SETTINGS.borderRadius;
 
   return {
     id: 'global',
-    themeMode: body.themeMode === 'light' ? 'light' : 'dark',
+    themeMode:
+      body.themeMode === 'dark'
+        ? 'dark'
+        : body.themeMode === 'light'
+        ? 'light'
+        : DEFAULT_SITE_SETTINGS.themeMode,
     bgCanvas: pickColor(body.bgCanvas, DEFAULT_SITE_SETTINGS.bgCanvas),
     bgSurface: pickColor(body.bgSurface, DEFAULT_SITE_SETTINGS.bgSurface),
     textPrimary: pickColor(body.textPrimary, DEFAULT_SITE_SETTINGS.textPrimary),
@@ -1861,6 +1842,25 @@ async function createServer() {
     if (!adminClient) {
       return res.status(404).json({ error: 'Proof storage unavailable.' });
     }
+    const downloaded = await adminClient.storage.from('donation-proofs').download(rawPath);
+    if (!downloaded.error && downloaded.data) {
+      const arrayBuf = await downloaded.data.arrayBuffer();
+      const buffer = Buffer.from(arrayBuf);
+      const ext = rawPath.split('.').pop()?.toLowerCase();
+      const fallbackMime =
+        ext === 'pdf'
+          ? 'application/pdf'
+          : ext === 'png'
+          ? 'image/png'
+          : ext === 'webp'
+          ? 'image/webp'
+          : 'image/jpeg';
+      res.setHeader('Content-Type', downloaded.data.type || fallbackMime);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'private, max-age=120');
+      return res.send(buffer);
+    }
+
     const { data, error } = await adminClient.storage.from('donation-proofs').createSignedUrl(rawPath, 180);
     if (error || !data?.signedUrl) {
       return res.status(404).json({ error: 'Proof file not found.' });
@@ -1961,7 +1961,11 @@ async function createServer() {
     let cert: Certificate | null = null;
 
     if (supabase) {
-      const { data, error } = await supabase.from('certificates').select('*').ilike('id', id).limit(1);
+      const { data, error } = await supabase
+        .from('certificates')
+        .select('*')
+        .ilike('id', escapeIlikeLiteral(id))
+        .limit(1);
       if (error) return res.status(500).json({ verified: false, error: 'Failed to query certificate archive.' });
       if (data && data[0]) cert = mapCertificateRow(data[0]);
     } else {
@@ -2662,10 +2666,13 @@ async function createServer() {
         sessionUser: viewer,
         sessionDonor: session?.donor ?? null,
         donors: visibleDonors,
-        requests: memoryStore.requests.map((r) => ({
-          ...sanitizeRequestForViewer(r, viewer),
-          hasPledged: donorId ? memoryStore.requestPledges.get(r.id)?.has(donorId) ?? false : false,
-        })),
+        requests: memoryStore.requests.map((r) => {
+          const hasPledged = donorId ? memoryStore.requestPledges.get(r.id)?.has(donorId) ?? false : false;
+          return {
+            ...sanitizeRequestForViewer(r, viewer, hasPledged),
+            hasPledged,
+          };
+        }),
         donationRecords: visibleDonations,
         certificates: visibleCertificates,
         posts: memoryStore.posts.map((p) => ({
@@ -2822,10 +2829,13 @@ async function createServer() {
         sessionUser: viewer,
         sessionDonor: session?.donor ?? null,
         donors: visibleDonors,
-        requests: dbRequests.map((r) => ({
-          ...sanitizeRequestForViewer(r, viewer),
-          hasPledged: pledgedRequestIds.has(r.id),
-        })),
+        requests: dbRequests.map((r) => {
+          const hasPledged = pledgedRequestIds.has(r.id);
+          return {
+            ...sanitizeRequestForViewer(r, viewer, hasPledged),
+            hasPledged,
+          };
+        }),
         donationRecords: visibleDonations,
         certificates: visibleCertificates,
         posts: dbPosts,
@@ -2914,7 +2924,7 @@ async function createServer() {
     await insertNotificationResilient(supabase, adminNotif);
 
     let donorNotifs: InternalNotification[] = [];
-    if (initialStatus === 'verified' || urgency === 'critical') {
+    if (initialStatus === 'verified') {
       donorNotifs = await notifyCompatibleDonorsForRequest(supabase, requestRecord);
     }
 
@@ -2933,7 +2943,7 @@ async function createServer() {
       (isStaff ? adminNotif : null);
 
     return res.status(201).json({
-      request: requestRecord,
+      request: sanitizeRequestForViewer(requestRecord, session?.authUser ?? null, false),
       notification: viewerNotif,
       notifiedDonorsCount: donorNotifs.length,
     });
@@ -3046,7 +3056,20 @@ async function createServer() {
       `Pledged to respond to blood request ${id}`
     );
 
-    return res.json({ ok: true, responsesCount: updatedCount, hasPledged: true });
+    const pledgedRequestView = targetRequest
+      ? sanitizeRequestForViewer(
+          { ...targetRequest, responsesCount: updatedCount, hasPledged: true },
+          req.authUser!,
+          true
+        )
+      : undefined;
+
+    return res.json({
+      ok: true,
+      responsesCount: updatedCount,
+      hasPledged: true,
+      request: pledgedRequestView,
+    });
   });
 
   app.delete('/api/requests/:id/pledge', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -3056,6 +3079,7 @@ async function createServer() {
     const donorId = req.authUser!.donorId;
     const supabase = await getOperationalSupabase();
     let updatedCount = 0;
+    let targetRequest: BloodRequest | null = null;
 
     if (supabase) {
       const { data: existing, error: fetchErr } = await supabase
@@ -3064,7 +3088,7 @@ async function createServer() {
         .eq('id', id)
         .single();
       if (fetchErr || !existing) return res.status(404).json({ error: 'Blood request not found.' });
-      const targetRequest = mapRequestRow(existing);
+      targetRequest = mapRequestRow(existing);
       if (
         targetRequest.status === 'fulfilled' ||
         targetRequest.status === 'rejected' ||
@@ -3086,6 +3110,7 @@ async function createServer() {
             ok: true,
             responsesCount: targetRequest.responsesCount,
             hasPledged: false,
+            request: sanitizeRequestForViewer({ ...targetRequest, hasPledged: false }, req.authUser!, false),
           });
         }
         const { error: delErr } = await supabase
@@ -3101,6 +3126,7 @@ async function createServer() {
             ok: true,
             responsesCount: targetRequest.responsesCount,
             hasPledged: false,
+            request: sanitizeRequestForViewer({ ...targetRequest, hasPledged: false }, req.authUser!, false),
           });
         }
         set.delete(donorId);
@@ -3131,11 +3157,13 @@ async function createServer() {
           ok: true,
           responsesCount: currentReq.responsesCount,
           hasPledged: false,
+          request: sanitizeRequestForViewer({ ...currentReq, hasPledged: false }, req.authUser!, false),
         });
       }
       set.delete(donorId);
       updatedCount = Math.max(0, currentReq.responsesCount - 1);
       memoryStore.requests[idx] = { ...currentReq, responsesCount: updatedCount };
+      targetRequest = memoryStore.requests[idx];
     }
 
     await recordUserActivity(
@@ -3146,7 +3174,20 @@ async function createServer() {
       `Withdrew pledge for blood request ${id}`
     );
 
-    return res.json({ ok: true, responsesCount: updatedCount, hasPledged: false });
+    const withdrawnRequestView = targetRequest
+      ? sanitizeRequestForViewer(
+          { ...targetRequest, responsesCount: updatedCount, hasPledged: false },
+          req.authUser!,
+          false
+        )
+      : undefined;
+
+    return res.json({
+      ok: true,
+      responsesCount: updatedCount,
+      hasPledged: false,
+      request: withdrawnRequestView,
+    });
   });
 
   app.get('/api/requests/:id/responders', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -3443,10 +3484,14 @@ async function createServer() {
     }
 
     const supabase = await getOperationalSupabase();
+    const updatePatch =
+      status === 'available'
+        ? { availability_status: status, estimated_next_eligibility: 'Ready' }
+        : { availability_status: status };
     if (supabase) {
       const { data, error } = await supabase
         .from('donors')
-        .update({ availability_status: status })
+        .update(updatePatch)
         .eq('id', id)
         .select('id')
         .maybeSingle();
@@ -3455,7 +3500,11 @@ async function createServer() {
     } else {
       const idx = memoryStore.donors.findIndex((d) => d.id === id);
       if (idx === -1) return res.status(404).json({ error: 'Donor not found.' });
-      memoryStore.donors[idx] = { ...memoryStore.donors[idx], availabilityStatus: status };
+      memoryStore.donors[idx] = {
+        ...memoryStore.donors[idx],
+        availabilityStatus: status,
+        ...(status === 'available' ? { estimatedNextEligibility: 'Ready' } : {}),
+      };
     }
 
     await recordUserActivity(
@@ -4106,19 +4155,32 @@ async function createServer() {
         if (updatedDonorRow) {
           const donorMapped = applyDonorOverlay(mapDonorRow(updatedDonorRow));
           const existingIds = new Set(donorMapped.achievements.map((a) => a.id));
-          const newlyUnlocked: Achievement[] = [];
+          const missingAchievements: Achievement[] = [];
           for (const tier of SYSTEM_ACHIEVEMENTS) {
             if (donorMapped.donationCount >= tier.threshold && !existingIds.has(tier.id)) {
-              newlyUnlocked.push({ ...tier, unlockedAt: new Date().toISOString().slice(0, 10) });
+              missingAchievements.push({ ...tier, unlockedAt: new Date().toISOString().slice(0, 10) });
             }
           }
-          if (newlyUnlocked.length > 0) {
-            donorMapped.achievements = [...donorMapped.achievements, ...newlyUnlocked];
+          if (missingAchievements.length > 0) {
+            donorMapped.achievements = [...donorMapped.achievements, ...missingAchievements];
             await supabase
               .from('donors')
               .update({ achievements: donorMapped.achievements })
               .eq('id', donorMapped.id);
           }
+
+          const prevCount = Number(
+            rpcPayload.prevCount ?? Math.max(0, donorMapped.donationCount - 1)
+          );
+          const crossedTiers = donorMapped.achievements.filter(
+            (a) => a.threshold <= donorMapped.donationCount && a.threshold > prevCount
+          );
+          const unlockedAchievement =
+            missingAchievements.length > 0
+              ? missingAchievements[missingAchievements.length - 1]
+              : crossedTiers.length > 0
+              ? crossedTiers[crossedTiers.length - 1]
+              : null;
 
           await recordAdminAudit(supabase, actor, 'verify_donation', 'donation_records', id, {
             donorId: donorMapped.id,
@@ -4131,7 +4193,7 @@ async function createServer() {
             donation: updatedDonRow ? mapDonationRow(updatedDonRow) : undefined,
             donor: donorMapped,
             certificate: certRow ? mapCertificateRow(certRow) : undefined,
-            unlockedAchievement: newlyUnlocked.length > 0 ? newlyUnlocked[newlyUnlocked.length - 1] : null,
+            unlockedAchievement,
             notification: notifRow ? mapNotificationRow(notifRow) : undefined,
           });
         }

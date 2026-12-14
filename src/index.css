@@ -1,19 +1,111 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ==========================================================================
+   SONDHANI SZMC — GLOBAL DESIGN TOKENS
+   Direction: Luxury Medical + Swiss Minimal + Modern Social Community
+   ========================================================================== */
+
 :root {
-  --bg-canvas: #07090E;
-  --bg-surface: #0E121B;
-  --text-primary: #F8FAFC;
-  --text-muted: #94A3B8;
-  --accent-primary: #DC2626;
-  --accent-secondary: #E11D48;
-  --border-subtle: #1E293B;
-  --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-body: 'DM Sans', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  /* Core Surfaces */
+  --bg-canvas: #F7F5F1;
+  --bg-surface: #FFFFFF;
+  --bg-inset: #EFECE5;
+  --bg-elevated: #FFFFFF;
+
+  /* Ink & Borders */
+  --text-primary: #202A29;
+  --text-secondary: #394442;
+  --text-muted: #525E5C;
+  --border-subtle: #E2DDD5;
+  --border-strong: #CFC8BC;
+
+  /* Brand & Accents */
+  --accent-primary: #761D32;
+  --accent-primary-hover: #5E1628;
+  --accent-primary-soft: rgba(118, 29, 50, 0.08);
+  --accent-secondary: #B92F45;
+  --accent-secondary-hover: #9E2438;
+  --accent-secondary-soft: rgba(185, 47, 69, 0.10);
+  --accent-sage: #8CA69A;
+  --accent-sage-ink: #234036;
+
+  /* Semantic Status Surfaces (AA Contrast) */
+  --status-success-bg: rgba(140, 166, 154, 0.18);
+  --status-success-border: rgba(59, 107, 88, 0.28);
+  --status-success-text: #234036;
+
+  --status-warning-bg: #FEF9EE;
+  --status-warning-border: rgba(217, 119, 6, 0.30);
+  --status-warning-text: #78350F;
+
+  --status-danger-bg: #FDF2F4;
+  --status-danger-border: rgba(185, 47, 69, 0.30);
+  --status-danger-text: #641626;
+
+  --status-neutral-bg: #EFECE5;
+  --status-neutral-border: #E2DDD5;
+  --status-neutral-text: #525E5C;
+
+  /* Typography */
+  --font-display: 'Manrope', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+  --font-editorial: 'Fraunces', 'Noto Serif Bengali', Georgia, serif;
+  --font-body: 'DM Sans', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
   --font-scale: 1;
-  --radius-card: 16px;
+
+  /* Radii & Elevation */
+  --radius-xs: 6px;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-card: 12px;
+  --radius-lg: 16px;
+
+  --shadow-xs: 0 1px 2px rgba(32, 42, 41, 0.04);
+  --shadow-sm: 0 2px 8px -2px rgba(32, 42, 41, 0.06), 0 1px 2px rgba(32, 42, 41, 0.04);
+  --shadow-md: 0 12px 28px -8px rgba(32, 42, 41, 0.10), 0 2px 6px rgba(32, 42, 41, 0.05);
+  --shadow-modal: 0 24px 48px -12px rgba(15, 20, 19, 0.24);
+}
+
+html.dark,
+html[data-theme="dark"] {
+  --bg-canvas: #0B0E11;
+  --bg-surface: #12171E;
+  --bg-inset: #192029;
+  --bg-elevated: #161C24;
+
+  --text-primary: #F4F2ED;
+  --text-secondary: #D4D8D5;
+  --text-muted: #9BA6A3;
+  --border-subtle: #232B33;
+  --border-strong: #323D48;
+
+  --accent-primary-hover: #8E233C;
+  --accent-primary-soft: rgba(158, 40, 67, 0.20);
+  --accent-secondary-hover: #D43E56;
+  --accent-secondary-soft: rgba(217, 70, 93, 0.18);
+  --accent-sage-ink: #A3D1BD;
+
+  --status-success-bg: rgba(59, 107, 88, 0.22);
+  --status-success-border: rgba(140, 166, 154, 0.30);
+  --status-success-text: #A3D1BD;
+
+  --status-warning-bg: #221A0E;
+  --status-warning-border: rgba(217, 119, 6, 0.35);
+  --status-warning-text: #FDE68A;
+
+  --status-danger-bg: #221116;
+  --status-danger-border: rgba(185, 47, 69, 0.38);
+  --status-danger-text: #FAD7DD;
+
+  --status-neutral-bg: #192029;
+  --status-neutral-border: #232B33;
+  --status-neutral-text: #9BA6A3;
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.25);
+  --shadow-sm: 0 4px 12px -2px rgba(0, 0, 0, 0.35);
+  --shadow-md: 0 14px 32px -8px rgba(0, 0, 0, 0.50);
+  --shadow-modal: 0 24px 60px -12px rgba(0, 0, 0, 0.72);
 }
 
 html {
@@ -24,183 +116,103 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-body);
+  line-height: 1.55;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
 
 h1, h2, h3, .font-display {
   font-family: var(--font-display);
+  letter-spacing: -0.02em;
+}
+
+.font-editorial {
+  font-family: var(--font-editorial);
 }
 
 .font-mono, code, pre {
   font-family: var(--font-mono);
 }
 
-.tabular-nums {
+.tabular-nums,
+.sdn-tabular {
   font-variant-numeric: tabular-nums;
 }
 
+/* Reusable Semantic Utility Surfaces */
 .theme-canvas {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
 }
 
-.theme-surface {
+.theme-surface,
+.sdn-card {
   background-color: var(--bg-surface);
-  border-color: var(--border-subtle);
+  border: 1px solid var(--border-subtle);
   border-radius: var(--radius-card);
+  box-shadow: var(--shadow-xs);
+}
+
+.theme-inset,
+.sdn-surface-inset {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-subtle);
+}
+
+.sdn-divider {
+  border-color: var(--border-subtle);
 }
 
 .theme-accent-bg {
   background-color: var(--accent-primary);
+  color: #ffffff;
 }
 
 .theme-accent-gradient {
   background-image: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));
-}
-
-/* Semantic light-mode surface adaptation when Super Admin toggles light mode */
-html[data-theme="light"] .site-shell {
-  background-color: var(--bg-canvas);
-  color: var(--text-primary);
-}
-
-html[data-theme="light"] .site-shell .bg-neutral-900\/30,
-html[data-theme="light"] .site-shell .bg-neutral-900\/40,
-html[data-theme="light"] .site-shell .bg-neutral-900\/60,
-html[data-theme="light"] .site-shell .bg-neutral-900\/70,
-html[data-theme="light"] .site-shell .bg-neutral-900\/80,
-html[data-theme="light"] .site-shell .bg-neutral-900\/90,
-html[data-theme="light"] .site-shell .bg-neutral-900,
-html[data-theme="light"] .site-shell .bg-neutral-950\/40,
-html[data-theme="light"] .site-shell .bg-neutral-950\/50,
-html[data-theme="light"] .site-shell .bg-neutral-950\/60,
-html[data-theme="light"] .site-shell .bg-neutral-950\/70,
-html[data-theme="light"] .site-shell .bg-neutral-950\/80,
-html[data-theme="light"] .site-shell .bg-neutral-950\/90,
-html[data-theme="light"] .site-shell .bg-neutral-950,
-html[data-theme="light"] .site-shell .bg-neutral-800\/80,
-html[data-theme="light"] .site-shell .bg-neutral-800,
-html[data-theme="light"] .site-shell .bg-\[\#06080D\],
-html[data-theme="light"] .site-shell .bg-\[\#07090E\],
-html[data-theme="light"] .site-shell .bg-\[\#080B11\]\/90,
-html[data-theme="light"] .site-shell .bg-\[\#080B11\]\/95,
-html[data-theme="light"] .site-shell .bg-\[\#090C12\],
-html[data-theme="light"] .site-shell .bg-\[\#0A0D15\],
-html[data-theme="light"] .site-shell .bg-\[\#0B0F18\],
-html[data-theme="light"] .site-shell .bg-\[\#0C101A\],
-html[data-theme="light"] .site-shell .bg-\[\#0E121B\],
-html[data-theme="light"] .site-shell .bg-\[\#0F1420\] {
-  background-color: var(--bg-surface);
-  color: var(--text-primary);
-}
-
-html[data-theme="light"] .site-shell .text-white {
-  color: var(--text-primary);
-}
-
-html[data-theme="light"] .site-shell .text-neutral-200,
-html[data-theme="light"] .site-shell .text-neutral-300,
-html[data-theme="light"] .site-shell .text-neutral-400,
-html[data-theme="light"] .site-shell .text-neutral-500 {
-  color: var(--text-muted);
-}
-
-html[data-theme="light"] .site-shell .text-red-200,
-html[data-theme="light"] .site-shell .text-red-300 {
-  color: #B91C1C;
-}
-
-html[data-theme="light"] .site-shell .text-red-400 {
-  color: #DC2626;
-}
-
-html[data-theme="light"] .site-shell .text-rose-300,
-html[data-theme="light"] .site-shell .text-rose-400 {
-  color: #BE123C;
-}
-
-html[data-theme="light"] .site-shell .text-emerald-200,
-html[data-theme="light"] .site-shell .text-emerald-300,
-html[data-theme="light"] .site-shell .text-emerald-400 {
-  color: #047857;
-}
-
-html[data-theme="light"] .site-shell .text-amber-200,
-html[data-theme="light"] .site-shell .text-amber-300,
-html[data-theme="light"] .site-shell .text-amber-400 {
-  color: #B45309;
-}
-
-html[data-theme="light"] .site-shell .text-purple-200,
-html[data-theme="light"] .site-shell .text-purple-300,
-html[data-theme="light"] .site-shell .text-purple-400 {
-  color: #6D28D9;
-}
-
-html[data-theme="light"] .site-shell .bg-white\/5,
-html[data-theme="light"] .site-shell .bg-white\/10 {
-  background-color: rgba(15, 23, 42, 0.05);
-}
-
-html[data-theme="light"] .site-shell .bg-red-950\/30,
-html[data-theme="light"] .site-shell .bg-red-950\/40,
-html[data-theme="light"] .site-shell .bg-red-950\/50,
-html[data-theme="light"] .site-shell .bg-red-950\/60 {
-  background-color: rgba(220, 38, 38, 0.08);
-}
-
-html[data-theme="light"] .site-shell .bg-emerald-950\/30,
-html[data-theme="light"] .site-shell .bg-emerald-950\/40,
-html[data-theme="light"] .site-shell .bg-emerald-950\/50,
-html[data-theme="light"] .site-shell .bg-emerald-950\/60 {
-  background-color: rgba(5, 150, 105, 0.08);
-}
-
-html[data-theme="light"] .site-shell .bg-amber-950\/30,
-html[data-theme="light"] .site-shell .bg-amber-950\/40,
-html[data-theme="light"] .site-shell .bg-amber-950\/50,
-html[data-theme="light"] .site-shell .bg-amber-950\/60 {
-  background-color: rgba(217, 119, 6, 0.08);
-}
-
-html[data-theme="light"] .site-shell .bg-purple-950\/30,
-html[data-theme="light"] .site-shell .bg-purple-950\/40,
-html[data-theme="light"] .site-shell .bg-purple-950\/50,
-html[data-theme="light"] .site-shell .bg-purple-950\/60 {
-  background-color: rgba(124, 58, 237, 0.08);
-}
-
-html[data-theme="light"] .site-shell .border-white\/5,
-html[data-theme="light"] .site-shell .border-white\/10,
-html[data-theme="light"] .site-shell .border-white\/15,
-html[data-theme="light"] .site-shell .border-white\/20 {
-  border-color: var(--border-subtle);
-}
-
-/* Keep solid accent buttons and nested spans crisp white in both light and dark modes */
-html[data-theme="light"] .site-shell .bg-red-600,
-html[data-theme="light"] .site-shell .bg-red-600 *,
-html[data-theme="light"] .site-shell .bg-red-600\/90,
-html[data-theme="light"] .site-shell .bg-red-600\/90 *,
-html[data-theme="light"] .site-shell .bg-emerald-600,
-html[data-theme="light"] .site-shell .bg-emerald-600 *,
-html[data-theme="light"] .site-shell .bg-amber-600,
-html[data-theme="light"] .site-shell .bg-amber-600 *,
-html[data-theme="light"] .site-shell .bg-purple-600,
-html[data-theme="light"] .site-shell .bg-purple-600 *,
-html[data-theme="light"] .site-shell .bg-gradient-to-br.from-red-600,
-html[data-theme="light"] .site-shell .bg-gradient-to-br.from-red-600 *,
-html[data-theme="light"] .site-shell .bg-gradient-to-r.from-red-600,
-html[data-theme="light"] .site-shell .bg-gradient-to-r.from-red-600 *,
-html[data-theme="light"] .site-shell .theme-accent-gradient,
-html[data-theme="light"] .site-shell .theme-accent-gradient *,
-html[data-theme="light"] .site-shell .theme-accent-bg,
-html[data-theme="light"] .site-shell .theme-accent-bg * {
   color: #ffffff;
 }
 
-/* Option A Micro-Interactions & Motion Primitives (compositor-only) */
+/* Accessible Focus Rings */
+.theme-focus:focus-visible,
+.sdn-focus-ring:focus-visible,
+button:focus-visible,
+a:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Loading Skeleton Shimmer */
+@keyframes sdn-shimmer {
+  0% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 0.35;
+  }
+  100% {
+    opacity: 0.65;
+  }
+}
+
+.sdn-skeleton {
+  background-color: var(--bg-inset);
+  border-radius: var(--radius-sm);
+  animation: sdn-shimmer 1.6s ease-in-out infinite;
+}
+
+/* Restrained Luxury Medical Motion Primitives (compositor-only) */
 @keyframes sdn-fade-in {
   from {
     opacity: 0;
@@ -213,7 +225,7 @@ html[data-theme="light"] .site-shell .theme-accent-bg * {
 @keyframes sdn-scale-up {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.97);
+    transform: translate3d(0, 6px, 0) scale(0.98);
   }
   to {
     opacity: 1;
@@ -224,7 +236,7 @@ html[data-theme="light"] .site-shell .theme-accent-bg * {
 @keyframes sdn-drawer-in {
   from {
     opacity: 0;
-    transform: translate3d(28px, 0, 0);
+    transform: translate3d(24px, 0, 0);
   }
   to {
     opacity: 1;
@@ -236,34 +248,11 @@ html[data-theme="light"] .site-shell .theme-accent-bg * {
   0% {
     transform: scale(1);
   }
-  35% {
-    transform: scale(1.36);
-  }
-  70% {
-    transform: scale(0.9);
+  40% {
+    transform: scale(1.25);
   }
   100% {
     transform: scale(1);
-  }
-}
-
-@keyframes sdn-ring-pulse {
-  0% {
-    opacity: 0.65;
-    transform: scale(0.95);
-  }
-  100% {
-    opacity: 0;
-    transform: scale(1.55);
-  }
-}
-
-@keyframes sdn-ekg-sweep {
-  0% {
-    transform: translate3d(-100%, 0, 0);
-  }
-  100% {
-    transform: translate3d(220%, 0, 0);
   }
 }
 
@@ -280,26 +269,19 @@ html[data-theme="light"] .site-shell .theme-accent-bg * {
 }
 
 .animate-heart-pop {
-  animation: sdn-heart-pop 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-ring-pulse {
-  animation: sdn-ring-pulse 1.8s cubic-bezier(0.16, 1, 0.3, 1) infinite;
-}
-
-.animate-ekg-sweep {
-  animation: sdn-ekg-sweep 4.2s linear infinite;
+  animation: sdn-heart-pop 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 .btn-tactile {
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
     background-color 150ms ease,
     border-color 150ms ease,
+    color 150ms ease,
     box-shadow 150ms ease;
 }
 
 .btn-tactile:active:not(:disabled) {
-  transform: scale(0.97);
+  transform: scale(0.98);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -307,9 +289,7 @@ html[data-theme="light"] .site-shell .theme-accent-bg * {
   .animate-scale-up,
   .animate-drawer-in,
   .animate-heart-pop,
-  .animate-ring-pulse,
-  .animate-ekg-sweep,
-  .animate-pulse {
+  .sdn-skeleton {
     animation: none !important;
   }
 

@@ -57,7 +57,7 @@ export const CampsView: React.FC<CampsViewProps> = ({
     QRCode.toDataURL(payload, {
       width: 180,
       margin: 1,
-      color: { dark: '#0F172A', light: '#FFFFFF' },
+      color: { dark: '#202A29', light: '#FFFFFF' },
     })
       .then((url) => setQrDataUrl(url))
       .catch(() => setQrDataUrl(''));
@@ -75,23 +75,23 @@ export const CampsView: React.FC<CampsViewProps> = ({
   return (
     <div className="py-8 sm:py-12 max-w-6xl mx-auto px-4 sm:px-6 space-y-8">
       {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-white/10 pb-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E2DDD5] dark:border-[#232B33] pb-6">
         <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-amber-400 uppercase tracking-wider mb-1">
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#761D32] dark:text-[#F4A5B5] uppercase tracking-wider mb-1">
             <Tent className="w-4 h-4" />
             <span>Shaheed Ziaur Rahman Medical College Campus Drives</span>
           </div>
-          <h1 className="text-3xl sm:text-4xl font-black text-white">
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#202A29] dark:text-[#F4F2ED]">
             Sondhani Donation Camps
           </h1>
-          <p className="text-xs sm:text-sm text-neutral-400 mt-1 max-w-2xl">
+          <p className="text-xs sm:text-sm text-[#525E5C] dark:text-[#9BA6A3] mt-1 max-w-2xl">
             Join voluntary blood donation camps hosted at Shaheed Ziaur Rahman Medical College and Bogura districts.
             Pre-register for paperless QR check-in, hemoglobin screening, and verified donor credits.
           </p>
         </div>
 
         {/* Status Filter Tabs */}
-        <div className="flex items-center gap-1 p-1 rounded-xl bg-neutral-900 border border-white/10 self-start md:self-auto shrink-0 overflow-x-auto max-w-full">
+        <div className="flex items-center gap-1 p-1 rounded-xl bg-[#EFECE5] dark:bg-[#161D24] border border-[#E2DDD5] dark:border-[#232B33] self-start md:self-auto shrink-0 overflow-x-auto max-w-full">
           {(
             [
               { id: 'all', label: 'All', count: counts.all },
@@ -103,10 +103,10 @@ export const CampsView: React.FC<CampsViewProps> = ({
             <button
               key={tab.id}
               onClick={() => setStatusFilter(tab.id)}
-              className={`btn-tactile px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap tabular-nums ${
+              className={`btn-tactile px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap tabular-nums transition-colors ${
                 statusFilter === tab.id
-                  ? 'bg-red-600 text-white shadow-md shadow-red-700/30'
-                  : 'text-neutral-400 hover:text-white'
+                  ? 'bg-[#761D32] text-white shadow-sm'
+                  : 'text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED]'
               }`}
             >
               {tab.label} ({tab.count})
@@ -117,15 +117,17 @@ export const CampsView: React.FC<CampsViewProps> = ({
 
       {/* Camps List */}
       {filteredCamps.length === 0 ? (
-        <div className="rounded-3xl bg-neutral-900/40 border border-white/10 p-12 text-center max-w-lg mx-auto space-y-2">
-          <Tent className="w-10 h-10 text-neutral-600 mx-auto" />
-          <h3 className="font-bold text-white text-sm">No Camps in This Category</h3>
-          <p className="text-xs text-neutral-400">
+        <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] p-12 text-center max-w-lg mx-auto space-y-2.5">
+          <Tent className="w-10 h-10 text-[#525E5C] dark:text-[#9BA6A3] mx-auto" />
+          <h3 className="font-semibold text-[#202A29] dark:text-[#F4F2ED] text-sm">
+            No Camps in This Category
+          </h3>
+          <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3]">
             Check another status tab or watch the Notice Board for upcoming SZMC blood drives.
           </p>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-5">
           {filteredCamps.map((camp) => {
             const isLive = camp.status === 'live';
             const isUpcoming = camp.status === 'upcoming';
@@ -134,29 +136,33 @@ export const CampsView: React.FC<CampsViewProps> = ({
             return (
               <div
                 key={camp.id}
-                className={`rounded-3xl border p-6 sm:p-7 backdrop-blur-xl transition-all duration-200 shadow-xl hover:-translate-y-0.5 ${
+                className={`rounded-2xl border p-6 sm:p-7 transition-all duration-200 shadow-sm ${
                   isLive
-                    ? 'bg-gradient-to-br from-red-950/40 via-neutral-900 to-neutral-900 border-red-500/50 ring-1 ring-red-500/30'
-                    : 'bg-neutral-900/60 border-white/10 hover:border-white/25'
+                    ? 'bg-[#FFFFFF] dark:bg-[#12171E] border-[#B92F45]/60 ring-1 ring-[#B92F45]/25'
+                    : 'bg-[#FFFFFF] dark:bg-[#12171E] border-[#E2DDD5] dark:border-[#232B33] hover:border-[#761D32]/40'
                 }`}
               >
                 <div className="flex flex-col md:flex-row md:items-start justify-between gap-4 mb-4">
                   <div>
                     <div className="flex items-center gap-2 mb-2 flex-wrap">
                       <span
-                        className={`px-3 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider ${
+                        className={`px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider ${
                           isLive
-                            ? 'bg-red-600 text-white animate-pulse'
+                            ? 'bg-[#B92F45] text-white'
                             : isUpcoming
-                            ? 'bg-amber-500/20 text-amber-300 border border-amber-500/30'
-                            : 'bg-neutral-800 text-neutral-400'
+                            ? 'bg-[#FEF7E6] dark:bg-amber-950/40 text-[#92621A] dark:text-amber-300 border border-[#E5C98B] dark:border-amber-700/40'
+                            : 'bg-[#EFECE5] dark:bg-[#192029] text-[#525E5C] dark:text-[#9BA6A3]'
                         }`}
                       >
                         {camp.status}
                       </span>
-                      <span className="text-xs text-neutral-400">• Organized by {camp.organizer}</span>
+                      <span className="text-xs text-[#525E5C] dark:text-[#9BA6A3]">
+                        • Organized by {camp.organizer}
+                      </span>
                     </div>
-                    <h2 className="text-xl sm:text-2xl font-black text-white">{camp.name}</h2>
+                    <h2 className="font-display text-xl sm:text-2xl font-semibold text-[#202A29] dark:text-[#F4F2ED]">
+                      {camp.name}
+                    </h2>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -164,9 +170,9 @@ export const CampsView: React.FC<CampsViewProps> = ({
                       <button
                         type="button"
                         onClick={() => setPassCamp(camp)}
-                        className="btn-tactile px-4 py-2.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white border border-white/15 font-bold text-xs flex items-center gap-1.5"
+                        className="btn-tactile px-4 py-2.5 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] hover:bg-[#EFECE5] dark:hover:bg-[#192029] text-[#202A29] dark:text-[#F4F2ED] border border-[#E2DDD5] dark:border-[#232B33] font-semibold text-xs flex items-center gap-1.5"
                       >
-                        <QrCode className="w-4 h-4 text-red-400" />
+                        <QrCode className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />
                         <span>Check-In Pass</span>
                       </button>
                     )}
@@ -174,17 +180,17 @@ export const CampsView: React.FC<CampsViewProps> = ({
                     <button
                       onClick={() => onToggleRegister(camp.id)}
                       disabled={isCompleted}
-                      className={`btn-tactile px-5 py-2.5 rounded-xl font-bold text-xs shrink-0 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${
+                      className={`btn-tactile px-5 py-2.5 rounded-xl font-semibold text-xs shrink-0 flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed ${
                         camp.isRegistered
-                          ? 'bg-emerald-950 text-emerald-300 border border-emerald-800/60'
+                          ? 'bg-[#EAF3EF] dark:bg-[#142921] text-[#234036] dark:text-[#A3D1BD] border border-[#8CA69A]/60'
                           : isLive
-                          ? 'bg-red-600 hover:bg-red-500 text-white shadow-lg shadow-red-700/40'
-                          : 'bg-white hover:bg-neutral-200 text-neutral-950'
+                          ? 'bg-[#B92F45] hover:bg-[#9C2336] text-white shadow-sm'
+                          : 'bg-[#761D32] hover:bg-[#5E1628] text-white shadow-sm'
                       }`}
                     >
                       {camp.isRegistered ? (
                         <>
-                          <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                          <CheckCircle2 className="w-4 h-4 text-[#234036] dark:text-[#A3D1BD]" />
                           <span>Registered</span>
                         </>
                       ) : isCompleted ? (
@@ -196,38 +202,38 @@ export const CampsView: React.FC<CampsViewProps> = ({
                   </div>
                 </div>
 
-                <p className="text-xs sm:text-sm text-neutral-300 leading-relaxed mb-6 max-w-3xl">
+                <p className="text-xs sm:text-sm text-[#525E5C] dark:text-[#B5BEBB] leading-relaxed mb-6 max-w-3xl">
                   {camp.description}
                 </p>
 
                 {/* Camp Meta Info Grid */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-white/10 text-xs text-neutral-300">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-4 border-t border-[#E2DDD5] dark:border-[#232B33] text-xs text-[#202A29] dark:text-[#E2E6E4]">
                   <div className="flex items-center gap-2">
-                    <Calendar className="w-4 h-4 text-neutral-400 shrink-0" />
+                    <Calendar className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5] shrink-0" />
                     <span>
-                      <strong>Date:</strong> {camp.date}
+                      <strong className="font-semibold">Date:</strong> {camp.date}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <Clock className="w-4 h-4 text-neutral-400 shrink-0" />
+                    <Clock className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5] shrink-0" />
                     <span>
-                      <strong>Time:</strong> {camp.time}
+                      <strong className="font-semibold">Time:</strong> {camp.time}
                     </span>
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <MapPin className="w-4 h-4 text-neutral-400 shrink-0" />
+                    <MapPin className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5] shrink-0" />
                     <span className="truncate">
-                      <strong>Location:</strong> {camp.location}
+                      <strong className="font-semibold">Location:</strong> {camp.location}
                     </span>
                   </div>
                 </div>
 
-                <div className="mt-4 flex items-center gap-2 text-xs text-neutral-400 tabular-nums">
-                  <Users className="w-4 h-4 text-red-400" />
+                <div className="mt-4 flex items-center gap-2 text-xs text-[#525E5C] dark:text-[#9BA6A3] tabular-nums">
+                  <Users className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />
                   <span>
-                    <strong className="text-white">{camp.registeredDonorsCount}</strong> donors registered for this camp
+                    <strong className="text-[#202A29] dark:text-[#F4F2ED]">{camp.registeredDonorsCount}</strong> donors registered for this camp
                   </span>
                 </div>
               </div>
@@ -242,29 +248,34 @@ export const CampsView: React.FC<CampsViewProps> = ({
           onClick={(e) => {
             if (e.target === e.currentTarget) setPassCamp(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fade-in"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label="SZMC Camp Check-In Pass"
         >
-          <div className="relative w-full max-w-sm rounded-3xl bg-[#0E121B] border border-red-500/35 p-6 shadow-2xl space-y-5 text-center animate-scale-up">
+          <div className="relative w-full max-w-sm rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#761D32]/35 p-6 shadow-2xl space-y-5 text-center animate-scale-up">
             <button
               onClick={() => setPassCamp(null)}
-              className="btn-tactile absolute top-4 right-4 p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-white/5"
+              className="btn-tactile absolute top-4 right-4 p-2 rounded-xl text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
               aria-label="Close check-in pass"
             >
               <X className="w-5 h-5" />
             </button>
 
             <div className="space-y-1 pt-1">
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-red-950/80 border border-red-700/40 text-[10px] font-black uppercase tracking-wider text-red-300">
-                <Droplet className="w-3 h-3 fill-red-400 text-red-400" />
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md bg-[#761D32]/10 dark:bg-[#761D32]/30 border border-[#761D32]/25 text-[10px] font-bold uppercase tracking-wider text-[#761D32] dark:text-[#F4A5B5]">
+                <Droplet className="w-3 h-3 fill-current" />
                 <span>SZMC Camp Check-In Pass</span>
               </span>
-              <h3 className="text-lg font-black text-white leading-snug pt-1">{passCamp.name}</h3>
-              <p className="text-xs text-neutral-400">
+              <h3 className="font-display text-lg font-semibold text-[#202A29] dark:text-[#F4F2ED] leading-snug pt-1">
+                {passCamp.name}
+              </h3>
+              <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3]">
                 {passCamp.date} • {passCamp.location}
               </p>
             </div>
 
-            <div className="mx-auto w-fit p-3 rounded-2xl bg-white shadow-xl border-2 border-red-500/20">
+            <div className="mx-auto w-fit p-3 rounded-xl bg-white shadow-sm border border-[#E2DDD5]">
               {qrDataUrl ? (
                 <img
                   src={qrDataUrl}
@@ -272,43 +283,48 @@ export const CampsView: React.FC<CampsViewProps> = ({
                   className="w-40 h-40 rounded-lg"
                 />
               ) : (
-                <div className="w-40 h-40 flex items-center justify-center text-neutral-800">
+                <div className="w-40 h-40 flex items-center justify-center text-[#202A29]">
                   <QrCode className="w-16 h-16" />
                 </div>
               )}
             </div>
 
-            <div className="rounded-2xl bg-neutral-950/90 border border-white/10 p-3.5 text-left space-y-1.5 text-xs">
+            <div className="rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] p-3.5 text-left space-y-1.5 text-xs">
               <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-white truncate">{currentDonor.fullName}</span>
-                <span className="px-2 py-0.5 rounded-lg bg-red-600 text-white font-black text-[11px] shrink-0">
+                <span className="font-semibold text-[#202A29] dark:text-[#F4F2ED] truncate">
+                  {currentDonor.fullName}
+                </span>
+                <span className="font-mono px-2 py-0.5 rounded-md bg-[#761D32] text-white font-bold text-[11px] shrink-0">
                   {currentDonor.bloodGroup}
                 </span>
               </div>
-              <p className="text-neutral-400">{currentDonor.batch}</p>
-              <div className="pt-1 border-t border-white/5 flex items-center justify-between gap-2">
-                <p className="text-[10px] font-mono text-neutral-500 truncate">
+              <p className="text-[#525E5C] dark:text-[#9BA6A3]">{currentDonor.batch}</p>
+              <div className="pt-1.5 border-t border-[#E2DDD5] dark:border-[#232B33] flex items-center justify-between gap-2">
+                <p className="text-[10px] font-mono text-[#525E5C] dark:text-[#9BA6A3] truncate">
                   PASS ID: {passCamp.id.toUpperCase()} · {currentDonor.id.toUpperCase()}
                 </p>
                 <button
                   type="button"
                   onClick={() => {
                     const payload = `SONDHANI-SZMC-CAMP|${passCamp.id}|${currentDonor.id}|${currentDonor.bloodGroup}`;
-                    navigator.clipboard?.writeText(payload).then(() => {
-                      setPassCopied(true);
-                      setTimeout(() => setPassCopied(false), 2000);
-                    }).catch(() => {});
+                    navigator.clipboard
+                      ?.writeText(payload)
+                      .then(() => {
+                        setPassCopied(true);
+                        setTimeout(() => setPassCopied(false), 2000);
+                      })
+                      .catch(() => {});
                   }}
-                  className="btn-tactile px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-[10px] font-semibold text-neutral-200 flex items-center gap-1 shrink-0"
+                  className="btn-tactile px-2 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#12171E] hover:bg-[#EFECE5] dark:hover:bg-[#192029] border border-[#E2DDD5] dark:border-[#232B33] text-[10px] font-semibold text-[#202A29] dark:text-[#F4F2ED] flex items-center gap-1 shrink-0"
                 >
                   {passCopied ? (
                     <>
-                      <Check className="w-3 h-3 text-emerald-400" />
-                      <span className="text-emerald-300">Copied</span>
+                      <Check className="w-3 h-3 text-[#234036] dark:text-[#A3D1BD]" />
+                      <span className="text-[#234036] dark:text-[#A3D1BD]">Copied</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="w-3 h-3 text-neutral-400" />
+                      <Copy className="w-3 h-3 text-[#525E5C] dark:text-[#9BA6A3]" />
                       <span>Copy Pass</span>
                     </>
                   )}
@@ -316,7 +332,7 @@ export const CampsView: React.FC<CampsViewProps> = ({
               </div>
             </div>
 
-            <p className="text-[11px] text-neutral-400 leading-relaxed">
+            <p className="text-[11px] text-[#525E5C] dark:text-[#9BA6A3] leading-relaxed">
               Present this QR pass or copy the pass code at the Sondhani registration desk for hemoglobin screening and donation credit logging.
             </p>
           </div>

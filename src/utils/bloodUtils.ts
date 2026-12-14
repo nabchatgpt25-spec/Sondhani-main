@@ -75,3 +75,109 @@ export const generateCertificateId = (seedNumber: number): string => {
   const padded = String(seedNumber).padStart(6, '0');
   return `SDN-CERT-${year}-${padded}`;
 };
+
+export const STANDARD_REST_DAYS = 90;
+const DAY_MS = 1000 * 60 * 60 * 24;
+
+function parseUtcDayMs(value?: string | null): number | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'ready') return null;
+  const isoDay = trimmed.slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(isoDay)) {
+    const parsed = Date.parse(trimmed);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  const ms = Date.parse(`${isoDay}T00:00:00Z`);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+export interface DonorEligibilityInput {
+  availabilityStatus: 'available' | 'ineligible' | 'inactive';
+  lastDonationDate?: string;
+  estimatedNextEligibility?: string;
+}
+
+export interface DonorEligibilitySummary {
+  state: 'available' | 'cooldown' | 'cooldown_elapsed' | 'inactive';
+  daysElapsed: number;
+  daysRemaining: number;
+  totalDays: number;
+  percent: number;
+  nextEligibleDate: string;
+  readyForReminder: boolean;
+}
+
+export function evaluateDonorEligibility(
+  donor: DonorEligibilityInput,
+  todayIso: string = new Date().toISOString().slice(0, 10)
+): DonorEligibilitySummary {
+  const todayMs = parseUtcDayMs(todayIso) ?? Date.now();
+  const lastMs = parseUtcDayMs(donor.lastDonationDate);
+  const rawNextMs = parseUtcDayMs(donor.estimatedNextEligibility);
+  const effectiveNextMs =
+    rawNextMs !== null ? rawNextMs : lastMs !== null ? lastMs + STANDARD_REST_DAYS * DAY_MS : null;
+  const derivedNextDate =
+    donor.estimatedNextEligibility && donor.estimatedNextEligibility.toLowerCase() !== 'ready'
+      ? donor.estimatedNextEligibility
+      : effectiveNextMs !== null
+      ? new Date(effectiveNextMs).toISOString().slice(0, 10)
+      : 'Ready';
+
+  if (donor.availabilityStatus === 'inactive') {
+    return {
+      state: 'inactive',
+      daysElapsed: 0,
+      daysRemaining: 0,
+      totalDays: STANDARD_REST_DAYS,
+      percent: 0,
+      nextEligibleDate: donor.estimatedNextEligibility || 'Paused',
+      readyForReminder: false,
+    };
+  }
+
+  if (
+    donor.availabilityStatus === 'available' ||
+    (donor.estimatedNextEligibility || '').trim().toLowerCase() === 'ready'
+  ) {
+    return {
+      state: 'available',
+      daysElapsed: STANDARD_REST_DAYS,
+      daysRemaining: 0,
+      totalDays: STANDARD_REST_DAYS,
+      percent: 100,
+      nextEligibleDate: 'Ready',
+      readyForReminder: false,
+    };
+  }
+
+  if (effectiveNextMs !== null) {
+    const totalDays =
+      lastMs !== null && effectiveNextMs > lastMs
+        ? Math.max(1, Math.round((effectiveNextMs - lastMs) / DAY_MS))
+        : STANDARD_REST_DAYS;
+    const daysRemaining = Math.max(0, Math.ceil((effectiveNextMs - todayMs) / DAY_MS));
+    const daysElapsed = Math.max(0, Math.min(totalDays, totalDays - daysRemaining));
+    const percent = Math.round((daysElapsed / totalDays) * 100);
+    const elapsed = daysRemaining === 0;
+    return {
+      state: elapsed ? 'cooldown_elapsed' : 'cooldown',
+      daysElapsed,
+      daysRemaining,
+      totalDays,
+      percent,
+      nextEligibleDate: derivedNextDate,
+      readyForReminder: elapsed,
+    };
+  }
+
+  return {
+    state: 'cooldown',
+    daysElapsed: 45,
+    daysRemaining: 45,
+    totalDays: STANDARD_REST_DAYS,
+    percent: 50,
+    nextEligibleDate: donor.estimatedNextEligibility || 'In Cooldown',
+    readyForReminder: false,
+  };
+}

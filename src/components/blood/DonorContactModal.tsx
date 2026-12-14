@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { X, ShieldCheck, Send, CheckCircle2, Loader2, AlertCircle } from 'lucide-react';
 import { Donor } from '../../types';
 import { maskPhoneNumber } from '../../utils/bloodUtils';
+import { DonorAvatar } from '../common/DonorAvatar';
 
 interface DonorContactModalProps {
   donor: Donor | null;
@@ -78,43 +79,45 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
     }
   };
 
+  const inputClass =
+    'w-full px-3 py-2.5 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs focus:outline-none focus:border-[#761D32] dark:focus:border-[#F4A5B5]';
+
   return (
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 animate-fade-in"
     >
-      <div className="relative w-full max-w-md rounded-3xl bg-[#0E121B] border border-white/15 p-6 sm:p-7 shadow-2xl">
+      <div className="relative w-full max-w-md rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] p-6 sm:p-7 shadow-xl animate-scale-up">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
+          className="absolute top-5 right-5 p-2 rounded-xl text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029] transition-colors"
           aria-label="Close contact dialog"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <div className="flex items-center gap-3 mb-5">
-          <img
-            src={donor.avatarUrl}
-            alt={donor.fullName}
-            className="w-12 h-12 rounded-xl object-cover ring-2 ring-red-500/40"
-          />
+        <div className="flex items-center gap-3 mb-5 pr-8">
+          <DonorAvatar src={donor.avatarUrl} name={donor.fullName} className="w-12 h-12 rounded-xl" />
           <div>
-            <h3 className="font-bold text-base text-white">{donor.fullName}</h3>
-            <p className="text-xs text-neutral-400">
-              {donor.bloodGroup} • {donor.batch}
+            <h3 className="font-display font-bold text-base text-[#202A29] dark:text-[#F4F2ED]">
+              {donor.fullName}
+            </h3>
+            <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3] font-mono">
+              {donor.bloodGroup} · {donor.batch}
             </p>
           </div>
         </div>
 
         {/* Privacy Note */}
-        <div className="p-3.5 rounded-xl bg-neutral-900 border border-white/10 text-xs text-neutral-300 space-y-1 mb-5">
-          <div className="flex items-center gap-1.5 font-semibold text-emerald-400">
+        <div className="p-3.5 rounded-xl bg-[#8CA69A]/15 dark:bg-[#8CA69A]/10 border border-[#8CA69A]/35 text-xs space-y-1 mb-5">
+          <div className="flex items-center gap-1.5 font-semibold text-[#234036] dark:text-[#A3D1BD]">
             <ShieldCheck className="w-4 h-4" />
             <span>Sondhani SZMC Privacy Shield</span>
           </div>
-          <p className="text-neutral-400 text-[11px] leading-relaxed">
+          <p className="text-[#525E5C] dark:text-[#9BA6A3] text-[11px] leading-relaxed">
             In compliance with Sondhani rules, direct numbers remain protected (
             {donor.phoneNumber
               ? donor.phoneNumber.includes('•') ||
@@ -128,7 +131,7 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-red-950/50 border border-red-500/40 text-xs text-red-300 flex items-start gap-2">
+          <div className="mb-4 p-3 rounded-xl bg-[#FDF2F4] dark:bg-[#221116] border border-[#B92F45]/35 text-xs text-[#641626] dark:text-[#FAD7DD] flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
@@ -136,16 +139,19 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
 
         {sent ? (
           <div className="py-6 text-center space-y-3">
-            <div className="w-12 h-12 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center mx-auto">
+            <div className="w-12 h-12 rounded-xl bg-[#8CA69A]/20 text-[#234036] dark:text-[#A3D1BD] flex items-center justify-center mx-auto">
               <CheckCircle2 className="w-6 h-6" />
             </div>
-            <h4 className="font-bold text-white text-sm">Contact Request Dispatched</h4>
-            <p className="text-xs text-neutral-400 max-w-xs mx-auto">
+            <h4 className="font-display font-bold text-[#202A29] dark:text-[#F4F2ED] text-base">
+              Contact Request Dispatched
+            </h4>
+            <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3] max-w-xs mx-auto leading-relaxed">
               {donor.fullName} has been notified of your need via Sondhani alerts. You may also contact the Sondhani Emergency Room (SZMC 1st Floor).
             </p>
             <button
+              type="button"
               onClick={onClose}
-              className="mt-3 px-6 py-2 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold"
+              className="mt-3 min-h-[40px] px-6 py-2 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] hover:bg-[#EFECE5] dark:hover:bg-[#232B33] text-[#202A29] dark:text-[#F4F2ED] border border-[#E2DDD5] dark:border-[#232B33] text-xs font-semibold"
             >
               Close
             </button>
@@ -153,7 +159,7 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
         ) : (
           <form onSubmit={handleSend} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-neutral-300 mb-1">
+              <label className="block text-xs font-semibold text-[#202A29] dark:text-[#F4F2ED] mb-1">
                 Reason for Contact
               </label>
               <input
@@ -161,13 +167,13 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
                 required
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                className="w-full px-3 py-2 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs focus:outline-none focus:border-red-500"
+                className={inputClass}
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                <label className="block text-xs font-semibold text-[#202A29] dark:text-[#F4F2ED] mb-1">
                   Your Name
                 </label>
                 <input
@@ -176,11 +182,11 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
                   value={requesterName}
                   onChange={(e) => setRequesterName(e.target.value)}
                   placeholder="e.g. Dr. Nafis"
-                  className="w-full px-3 py-2 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs focus:outline-none focus:border-red-500"
+                  className={inputClass}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-neutral-300 mb-1">
+                <label className="block text-xs font-semibold text-[#202A29] dark:text-[#F4F2ED] mb-1">
                   Your Phone #
                 </label>
                 <input
@@ -189,7 +195,7 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
                   value={requesterPhone}
                   onChange={(e) => setRequesterPhone(e.target.value)}
                   placeholder="017XX-XXXXXX"
-                  className="w-full px-3 py-2 rounded-xl bg-neutral-950 border border-white/10 text-white text-xs focus:outline-none focus:border-red-500"
+                  className={inputClass}
                 />
               </div>
             </div>
@@ -198,14 +204,14 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl bg-neutral-800 text-white text-xs font-medium"
+                className="min-h-[40px] px-4 py-2 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={loading}
-                className="px-5 py-2 rounded-xl bg-red-600 hover:bg-red-500 disabled:opacity-60 text-white text-xs font-bold flex items-center gap-1.5 shadow-md shadow-red-700/30"
+                className="min-h-[40px] px-5 py-2 rounded-xl bg-[#761D32] hover:bg-[#5E1627] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
               >
                 {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
                 <span>{loading ? 'Sending...' : 'Send Request'}</span>

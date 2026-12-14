@@ -73,48 +73,52 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-md overflow-y-auto animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 overflow-y-auto animate-fade-in"
     >
-      <div className="relative w-full max-w-4xl my-auto rounded-3xl bg-[#090C12] border border-white/20 p-4 sm:p-8 shadow-2xl space-y-6 animate-scale-up">
+      <div className="relative w-full max-w-4xl my-auto rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] p-4 sm:p-8 shadow-xl space-y-6 animate-scale-up">
         {/* Top Control Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DDD5] dark:border-[#232B33] pb-4">
           <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-purple-950/60 text-purple-400 border border-purple-800/40">
+            <span className="p-1.5 rounded-lg bg-[#761D32]/10 text-[#761D32] dark:text-[#F4A5B5]">
               <Award className="w-4 h-4" />
             </span>
-            <span className="text-xs font-mono font-bold text-neutral-300">
+            <span className="text-xs font-mono font-bold text-[#202A29] dark:text-[#F4F2ED]">
               {certificate.id}
             </span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             <button
+              type="button"
               onClick={handlePrint}
-              className="btn-tactile px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold flex items-center gap-1.5 border border-white/10"
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] hover:bg-[#EFECE5] dark:hover:bg-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold flex items-center gap-1.5 border border-[#E2DDD5] dark:border-[#232B33]"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>
             </button>
 
             <button
+              type="button"
               onClick={handleCopy}
-              className="btn-tactile px-3 py-1.5 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white text-xs font-semibold flex items-center gap-1.5 border border-white/10"
+              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] hover:bg-[#EFECE5] dark:hover:bg-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold flex items-center gap-1.5 border border-[#E2DDD5] dark:border-[#232B33]"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-[#3B6B58]" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Copied' : 'Share Link'}</span>
             </button>
 
             <button
+              type="button"
               onClick={() => onOpenVerify(certificate.id)}
-              className="btn-tactile px-3 py-1.5 rounded-xl bg-purple-900/60 hover:bg-purple-800 text-purple-200 text-xs font-semibold flex items-center gap-1.5 border border-purple-700/50"
+              className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#761D32] hover:bg-[#5E1627] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Verify Online</span>
             </button>
 
             <button
+              type="button"
               onClick={onClose}
-              className="btn-tactile p-1.5 rounded-xl text-neutral-400 hover:text-white hover:bg-white/10"
+              className="p-1.5 rounded-xl text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
               aria-label="Close certificate"
             >
               <X className="w-5 h-5" />
@@ -125,35 +129,35 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
         {/* PRINTABLE CERTIFICATE CANVAS */}
         <div
           id="printable-certificate"
-          className="relative bg-gradient-to-b from-[#FAF8F5] to-[#F3EDE2] text-[#1A1815] p-6 sm:p-12 rounded-2xl border-8 border-double border-[#7A1F29] shadow-2xl overflow-hidden select-none"
+          className="relative bg-gradient-to-b from-[#FAF8F5] to-[#F3EDE2] text-[#1A1815] p-6 sm:p-12 rounded-2xl border-8 border-double border-[#761D32] shadow-lg overflow-hidden select-none"
         >
-          <div className="absolute top-2 left-2 w-12 h-12 border-t-2 border-l-2 border-[#7A1F29]" />
-          <div className="absolute top-2 right-2 w-12 h-12 border-t-2 border-r-2 border-[#7A1F29]" />
-          <div className="absolute bottom-2 left-2 w-12 h-12 border-b-2 border-l-2 border-[#7A1F29]" />
-          <div className="absolute bottom-2 right-2 w-12 h-12 border-b-2 border-r-2 border-[#7A1F29]" />
+          <div className="absolute top-2 left-2 w-12 h-12 border-t-2 border-l-2 border-[#761D32]" />
+          <div className="absolute top-2 right-2 w-12 h-12 border-t-2 border-r-2 border-[#761D32]" />
+          <div className="absolute bottom-2 left-2 w-12 h-12 border-b-2 border-l-2 border-[#761D32]" />
+          <div className="absolute bottom-2 right-2 w-12 h-12 border-b-2 border-r-2 border-[#761D32]" />
 
           <div className="absolute inset-0 flex items-center justify-center opacity-[0.04] pointer-events-none">
-            <Droplet className="w-96 h-96 fill-[#7A1F29] text-[#7A1F29]" />
+            <Droplet className="w-96 h-96 fill-[#761D32] text-[#761D32]" />
           </div>
 
           <div className="relative text-center space-y-4 sm:space-y-6">
             <div className="space-y-1">
               <div className="flex items-center justify-center gap-2 mb-2">
-                <div className="w-10 h-10 rounded-full bg-[#991B1B] text-white flex items-center justify-center shadow-md">
-                  <Droplet className="w-6 h-6 fill-white" />
+                <div className="w-10 h-10 rounded-full bg-[#761D32] text-white flex items-center justify-center">
+                  <Droplet className="w-5 h-5 fill-white" />
                 </div>
               </div>
-              <h2 className="text-xl sm:text-2xl font-serif font-black tracking-widest text-[#7A1F29] uppercase">
+              <h2 className="text-xl sm:text-2xl font-serif font-black tracking-widest text-[#761D32] uppercase">
                 SONDHANI
               </h2>
               <p className="text-xs sm:text-sm font-semibold tracking-wider text-[#4A3B32] uppercase">
                 Shaheed Ziaur Rahman Medical College (SZMC) Unit, Bogura
               </p>
-              <div className="w-24 h-0.5 bg-[#991B1B] mx-auto my-2" />
+              <div className="w-24 h-0.5 bg-[#761D32] mx-auto my-2" />
             </div>
 
             <div>
-              <h3 className="text-2xl sm:text-4xl font-serif font-extrabold tracking-wider text-[#261E1A] uppercase">
+              <h3 className="text-2xl sm:text-4xl font-serif font-extrabold tracking-wider text-[#202A29] uppercase">
                 CERTIFICATE OF HONOUR
               </h3>
               <p className="text-xs sm:text-sm italic text-[#6B5E52] mt-1 font-serif">
@@ -162,7 +166,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
             </div>
 
             <div className="py-2">
-              <div className="text-2xl sm:text-4xl font-serif font-black text-[#881337] tracking-wide border-b-2 border-[#7A1F29]/40 pb-2 inline-block px-8">
+              <div className="text-2xl sm:text-4xl font-serif font-black text-[#761D32] tracking-wide border-b-2 border-[#761D32]/40 pb-2 inline-block px-8">
                 {certificate.donorName}
               </div>
             </div>
@@ -170,7 +174,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
             <div className="max-w-xl mx-auto text-xs sm:text-sm text-[#3E342F] leading-relaxed font-serif">
               In profound appreciation of exemplary humanitarian dedication in completing
               <br />
-              <strong className="text-[#881337] font-bold text-base">
+              <strong className="text-[#761D32] font-bold text-base">
                 {certificate.verifiedDonationCount} VERIFIED VOLUNTARY BLOOD{' '}
                 {certificate.verifiedDonationCount === 1 ? 'DONATION' : 'DONATIONS'}
               </strong>
@@ -178,11 +182,11 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
               awarding the prestigious distinction of
             </div>
 
-            <div className="inline-block px-6 py-2 rounded-full bg-[#881337] text-white font-serif font-black text-sm sm:text-base tracking-widest uppercase shadow-md">
+            <div className="inline-block px-6 py-2 rounded-lg bg-[#761D32] text-white font-serif font-bold text-sm sm:text-base tracking-widest uppercase">
               {certificate.achievementName}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 sm:pt-10 border-t border-[#7A1F29]/20 items-end text-left">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 pt-6 sm:pt-10 border-t border-[#761D32]/20 items-end text-left">
               <div className="space-y-1 text-xs text-[#52453D] font-mono">
                 <p>
                   <strong>Issue Date:</strong> {certificate.issueDate}
@@ -197,7 +201,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
                 <button
                   type="button"
                   onClick={() => onOpenVerify(certificate.id)}
-                  className="p-2 rounded-xl bg-white border border-[#7A1F29]/30 shadow-md cursor-pointer hover:scale-105 transition-transform"
+                  className="p-2 rounded-xl bg-white border border-[#761D32]/30 cursor-pointer hover:scale-105 transition-transform"
                   title="Scan or click to verify online"
                 >
                   {qrDataUrl ? (
@@ -213,7 +217,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
                     </div>
                   )}
                 </button>
-                <span className="text-[9px] font-mono text-[#7A1F29] font-bold mt-1">
+                <span className="text-[9px] font-mono text-[#761D32] font-bold mt-1">
                   Scan QR to Verify
                 </span>
               </div>
@@ -232,7 +236,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
           </div>
         </div>
 
-        <p className="text-xs text-center text-neutral-400">
+        <p className="text-xs text-center text-[#525E5C] dark:text-[#9BA6A3]">
           This verifiable certificate is permanently indexed in the Sondhani SZMC records archive.
         </p>
       </div>

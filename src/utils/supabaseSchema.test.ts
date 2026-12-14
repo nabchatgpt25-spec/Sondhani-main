@@ -26,6 +26,11 @@ const EXPECTED_TABLES = [
   'notification_reads',
 ];
 
+const migration0005Sql = fs.readFileSync(
+  path.resolve('supabase/migrations/0005_p0_security_and_integrity.sql'),
+  'utf8'
+);
+
 const EXPECTED_FKS = [
   'fk_donation_records_donor',
   'fk_certificates_donor',
@@ -33,6 +38,15 @@ const EXPECTED_FKS = [
   'fk_post_likes_post',
   'fk_post_comments_post',
   'fk_request_pledges_request',
+  'fk_blood_requests_requester',
+  'fk_community_posts_author',
+  'fk_post_comments_author',
+  'fk_camp_reg_donor',
+  'fk_post_likes_donor',
+  'fk_request_pledges_donor',
+  'fk_contact_requests_target',
+  'fk_contact_requests_requester',
+  'fk_notification_reads_donor',
 ];
 
 const EXPECTED_INDEXES = [
@@ -73,6 +87,14 @@ test('schema.sql declares all 17 tables with RLS enabled and service_role polici
   assert.match(schemaSql, /create policy auth_read_site_settings on public\.site_settings/);
 });
 
+test('schema.sql and migration 0005 use Warm Ivory + Manrope defaults for site_settings', () => {
+  assert.match(schemaSql, /bg_canvas text not null default '#F7F5F1'/);
+  assert.match(schemaSql, /accent_primary text not null default '#761D32'/);
+  assert.match(schemaSql, /display_font text not null default 'Manrope'/);
+  assert.match(migration0005Sql, /bg_canvas set default '#F7F5F1'/);
+  assert.match(migration0005Sql, /accent_primary set default '#761D32'/);
+});
+
 test('schema.sql normalizes legacy PostgreSQL enums before applying check constraints', () => {
   const enumPos = schemaSql.indexOf("t.typtype = 'e'");
   const chkPos = schemaSql.indexOf('chk_donors_availability');
@@ -81,7 +103,7 @@ test('schema.sql normalizes legacy PostgreSQL enums before applying check constr
   assert.ok(enumPos < chkPos, 'enum normalization must execute before availability check constraint');
 });
 
-test('schema.sql and verify.sql cover all foreign keys, indexes, storage buckets, and RPCs', () => {
+test('schema.sql and verify.sql cover all foreign keys, indexes, storage buckets, and atomic RPC', () => {
   for (const fk of EXPECTED_FKS) {
     assert.match(schemaSql, new RegExp(`add constraint ${fk}\\b`));
     assert.match(verifySql, new RegExp(`'${fk}'`));
@@ -95,5 +117,7 @@ test('schema.sql and verify.sql cover all foreign keys, indexes, storage buckets
     assert.match(verifySql, new RegExp(`'${bucket}'`));
   }
   assert.match(schemaSql, /create or replace function public\.approve_donation_tx/);
+  assert.match(schemaSql, /achievements = v_achievements/);
+  assert.match(migration0005Sql, /achievements = v_achievements/);
   assert.match(schemaSql, /revoke all on function public\.approve_donation_tx.*from public, anon, authenticated/);
 });

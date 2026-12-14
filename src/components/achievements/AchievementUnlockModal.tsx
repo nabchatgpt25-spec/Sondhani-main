@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { X, Award, Sparkles, ArrowRight, FileCheck2 } from 'lucide-react';
+import { X, Award, Sparkles, FileCheck2 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Achievement } from '../../types';
 
@@ -17,10 +17,10 @@ export const AchievementUnlockModal: React.FC<AchievementUnlockModalProps> = ({
   useEffect(() => {
     if (achievement) {
       confetti({
-        particleCount: 80,
-        spread: 70,
+        particleCount: 70,
+        spread: 65,
         origin: { y: 0.6 },
-        colors: ['#EF4444', '#F59E0B', '#10B981', '#FFFFFF'],
+        colors: ['#761D32', '#B92F45', '#8CA69A', '#D97706'],
       });
     }
   }, [achievement]);
@@ -41,44 +41,43 @@ export const AchievementUnlockModal: React.FC<AchievementUnlockModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/85 backdrop-blur-md animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 animate-fade-in"
     >
-      <div className="relative w-full max-w-md rounded-3xl bg-[#0F1420] border border-amber-500/40 p-6 sm:p-8 shadow-2xl shadow-amber-950/40 text-center animate-scale-up">
+      <div className="relative w-full max-w-md rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] p-6 sm:p-8 shadow-xl text-center animate-scale-up">
         <button
+          type="button"
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-xl text-neutral-400 hover:text-white hover:bg-white/5 transition-colors"
+          className="absolute top-5 right-5 p-2 rounded-xl text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029] transition-colors"
+          aria-label="Close achievement dialog"
         >
           <X className="w-5 h-5" />
         </button>
 
         {/* Badge reveal visual */}
-        <div className="relative w-24 h-24 mx-auto mb-5">
-          <div className="absolute inset-0 rounded-full bg-gradient-to-tr from-amber-500/40 to-yellow-300/40 blur-xl animate-pulse" />
-          <div className="relative w-full h-full rounded-3xl bg-gradient-to-br from-amber-400 via-amber-500 to-yellow-600 flex items-center justify-center text-neutral-950 shadow-2xl ring-4 ring-amber-400/30">
-            <Award className="w-12 h-12" />
-          </div>
+        <div className="w-20 h-20 mx-auto mb-5 rounded-2xl bg-[#761D32] flex items-center justify-center text-white shadow-sm">
+          <Award className="w-10 h-10" />
         </div>
 
         {/* Milestone info */}
-        <div className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-amber-950/80 border border-amber-600/40 text-xs font-black tracking-widest uppercase text-amber-300 mb-2">
+        <div className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold tracking-[0.1em] uppercase text-[#92621A] dark:text-[#FBBF24] mb-1.5">
           <Sparkles className="w-3.5 h-3.5" />
-          <span>ACHIEVEMENT UNLOCKED</span>
+          <span>Achievement Unlocked</span>
         </div>
 
-        <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight mb-1">
+        <h2 className="font-display text-2xl sm:text-3xl font-bold text-[#202A29] dark:text-[#F4F2ED] tracking-tight mb-1">
           {achievement.name}
         </h2>
-        <p className="text-sm font-bold text-red-400 mb-3">
-          {achievement.threshold} VERIFIED DONATIONS
+        <p className="text-xs font-mono font-bold text-[#761D32] dark:text-[#F4A5B5] mb-3 uppercase tracking-wider tabular-nums">
+          {achievement.threshold} Verified Donations
         </p>
 
-        <p className="text-xs text-neutral-300 leading-relaxed max-w-xs mx-auto mb-6">
+        <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3] leading-relaxed max-w-xs mx-auto mb-5">
           {achievement.description}
         </p>
 
-        <div className="p-3.5 rounded-2xl bg-neutral-950/60 border border-white/5 text-xs text-neutral-400 space-y-1 mb-6">
-          <p className="font-semibold text-neutral-200">Official Certificate Generated</p>
-          <p className="text-[11px]">
+        <div className="p-3.5 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] text-xs space-y-1 mb-6">
+          <p className="font-semibold text-[#202A29] dark:text-[#F4F2ED]">Official Certificate Generated</p>
+          <p className="text-[11px] text-[#525E5C] dark:text-[#9BA6A3]">
             An official verifiable Certificate of Honour has been issued under your name.
           </p>
         </div>
@@ -87,19 +86,21 @@ export const AchievementUnlockModal: React.FC<AchievementUnlockModalProps> = ({
         <div className="flex items-center gap-3">
           {onViewCertificate && (
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 onViewCertificate();
               }}
-              className="flex-1 py-3 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-600 hover:from-amber-400 text-neutral-950 font-black text-xs shadow-lg shadow-amber-900/40 flex items-center justify-center gap-1.5 transition-all"
+              className="min-h-[42px] flex-1 py-2.5 rounded-xl bg-[#761D32] hover:bg-[#5E1627] text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
             >
               <FileCheck2 className="w-4 h-4" />
               <span>Inspect Certificate</span>
             </button>
           )}
           <button
+            type="button"
             onClick={onClose}
-            className="px-5 py-3 rounded-xl bg-neutral-800 hover:bg-neutral-700 text-white font-bold text-xs"
+            className="min-h-[42px] px-5 py-2.5 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] hover:bg-[#EFECE5] dark:hover:bg-[#232B33] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] font-semibold text-xs"
           >
             Done
           </button>

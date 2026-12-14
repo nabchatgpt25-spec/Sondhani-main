@@ -193,24 +193,24 @@ create table if not exists public.notices (
 
 create table if not exists public.site_settings (
   id text primary key,
-  theme_mode text not null default 'dark',
-  bg_canvas text not null default '#07090E',
-  bg_surface text not null default '#0E121B',
-  text_primary text not null default '#F8FAFC',
-  text_muted text not null default '#94A3B8',
-  accent_primary text not null default '#DC2626',
-  accent_secondary text not null default '#E11D48',
-  border_subtle text not null default '#1E293B',
-  display_font text not null default 'Plus Jakarta Sans',
+  theme_mode text not null default 'light',
+  bg_canvas text not null default '#F7F5F1',
+  bg_surface text not null default '#FFFFFF',
+  text_primary text not null default '#202A29',
+  text_muted text not null default '#525E5C',
+  accent_primary text not null default '#761D32',
+  accent_secondary text not null default '#B92F45',
+  border_subtle text not null default '#E2DDD5',
+  display_font text not null default 'Manrope',
   body_font text not null default 'DM Sans',
   mono_font text not null default 'JetBrains Mono',
   font_scale numeric not null default 1,
-  border_radius integer not null default 16,
+  border_radius integer not null default 12,
   brand_name text not null default 'SONDHANI',
   brand_subtext text not null default 'SZMC Unit, Bogura',
-  hero_headline text not null default 'ONE DONATION.',
-  hero_highlight text not null default 'A POSSIBILITY OF LIFE.',
-  hero_subheadline text not null default 'Connect with verified SZMC medical blood donors, respond to critical hospital emergency requests, track your verified donation journey, and inspire our medical campus community.',
+  hero_headline text not null default 'One Donation.',
+  hero_highlight text not null default 'A Possibility of Life.',
+  hero_subheadline text not null default 'Connect with verified SZMC medical blood donors, respond to critical hospital emergency requests, track your verified donation journey, and strengthen our medical campus community.',
   helpline_phone text not null default '01712-345678 (24/7 Desk)',
   helpline_email text not null default 'sondhani@szmc.edu.bd',
   helpline_address text not null default 'Sondhani Room, 1st Floor, SZMC Hospital, Silimpur, Bogura-5800',
@@ -407,7 +407,7 @@ begin
         when col_rec.tbl = 'community_posts' and col_rec.col = 'post_type' then '''general'''
         when col_rec.tbl = 'donation_camps' and col_rec.col = 'status' then '''upcoming'''
         when col_rec.tbl = 'notices' and col_rec.col = 'severity' then '''info'''
-        when col_rec.tbl = 'site_settings' and col_rec.col = 'theme_mode' then '''dark'''
+        when col_rec.tbl = 'site_settings' and col_rec.col = 'theme_mode' then '''light'''
         else null
       end;
 
@@ -558,6 +558,110 @@ begin
     add constraint fk_request_pledges_request
     foreign key (request_id) references public.blood_requests(id) on delete cascade not valid;
 exception when duplicate_object or datatype_mismatch then null;
+end $$;
+
+do $$
+begin
+  alter table public.blood_requests
+    add constraint fk_blood_requests_requester
+    foreign key (requester_donor_id) references public.donors(id) on delete set null not valid;
+exception when duplicate_object or datatype_mismatch then null;
+end $$;
+
+do $$
+begin
+  alter table public.community_posts
+    add constraint fk_community_posts_author
+    foreign key (author_id) references public.donors(id) on delete cascade not valid;
+exception when duplicate_object or datatype_mismatch then null;
+end $$;
+
+do $$
+begin
+  alter table public.post_comments
+    add constraint fk_post_comments_author
+    foreign key (author_id) references public.donors(id) on delete cascade not valid;
+exception when duplicate_object or datatype_mismatch then null;
+end $$;
+
+do $$
+begin
+  alter table public.camp_registrations
+    add constraint fk_camp_reg_donor
+    foreign key (donor_id) references public.donors(id) on delete cascade not valid;
+exception when duplicate_object or datatype_mismatch then null;
+end $$;
+
+do $$
+begin
+  alter table public.post_likes
+    add constraint fk_post_likes_donor
+    foreign key (donor_id) references public.donors(id) on delete cascade not valid;
+exception when duplicate_object or datatype_mismatch then null;
+end $$;
+
+do $$
+begin
+  alter table public.request_pledges
+    add constraint fk_request_pledges_donor
+    foreign key (donor_id) references public.donors(id) on delete cascade not valid;
+exception when duplicate_object or datatype_mismatch then null;
+end $$;
+
+do $$
+begin
+  alter table public.donor_contact_requests
+    add constraint fk_contact_requests_target
+    foreign key (target_donor_id) references public.donors(id) on delete cascade not valid;
+exception when duplicate_object or datatype_mismatch then null;
+end $$;
+
+do $$
+begin
+  alter table public.donor_contact_requests
+    add constraint fk_contact_requests_requester
+    foreign key (requester_donor_id) references public.donors(id) on delete set null not valid;
+exception when duplicate_object or datatype_mismatch then null;
+end $$;
+
+do $$
+begin
+  alter table public.notification_reads
+    add constraint fk_notification_reads_donor
+    foreign key (donor_id) references public.donors(id) on delete cascade not valid;
+exception when duplicate_object or datatype_mismatch then null;
+end $$;
+
+-- Guarded validation of foreign keys when existing rows are clean
+do $$
+declare
+  fk_rec record;
+begin
+  for fk_rec in
+    select * from (values
+      ('donation_records', 'fk_donation_records_donor'),
+      ('certificates', 'fk_certificates_donor'),
+      ('camp_registrations', 'fk_camp_reg_camp'),
+      ('post_likes', 'fk_post_likes_post'),
+      ('post_comments', 'fk_post_comments_post'),
+      ('request_pledges', 'fk_request_pledges_request'),
+      ('blood_requests', 'fk_blood_requests_requester'),
+      ('community_posts', 'fk_community_posts_author'),
+      ('post_comments', 'fk_post_comments_author'),
+      ('camp_registrations', 'fk_camp_reg_donor'),
+      ('post_likes', 'fk_post_likes_donor'),
+      ('request_pledges', 'fk_request_pledges_donor'),
+      ('donor_contact_requests', 'fk_contact_requests_target'),
+      ('donor_contact_requests', 'fk_contact_requests_requester'),
+      ('notification_reads', 'fk_notification_reads_donor')
+    ) as t(tbl, con)
+  loop
+    begin
+      execute format('alter table public.%I validate constraint %I', fk_rec.tbl, fk_rec.con);
+    exception when others then
+      raise notice 'Deferred validation for % on %: %', fk_rec.con, fk_rec.tbl, sqlerrm;
+    end;
+  end loop;
 end $$;
 
 -- Unique & Secondary Indexes
@@ -813,10 +917,13 @@ declare
   v_next_elig_date date;
   v_next_elig text;
   v_next_status text;
+  v_prev_count integer;
   v_new_count integer;
   v_cert_seq bigint;
   v_cert_id text;
   v_achievement_name text := 'VOLUNTARY BLOOD DONATION';
+  v_achievements jsonb;
+  v_tier record;
   v_notif_id text;
   v_verifier_label text;
 begin
@@ -853,7 +960,8 @@ begin
     v_next_status := case when v_donor.availability_status = 'inactive' then 'inactive' else 'available' end;
   end if;
   v_verified_date := to_char(current_date, 'DD Mon YYYY');
-  v_new_count := greatest(0, coalesce(v_donor.donation_count, 0)) + 1;
+  v_prev_count := greatest(0, coalesce(v_donor.donation_count, 0));
+  v_new_count := v_prev_count + 1;
   v_verifier_label := p_actor_name || ' (' || case when p_actor_role = 'super_admin' then 'Super Admin' else 'Admin' end || ')';
 
   update public.donation_records
@@ -872,6 +980,39 @@ begin
   elsif v_new_count >= 1 then v_achievement_name := 'FIRST DROP';
   end if;
 
+  v_achievements := case
+    when jsonb_typeof(v_donor.achievements) = 'array' then v_donor.achievements
+    else '[]'::jsonb
+  end;
+
+  for v_tier in
+    select * from (values
+      ('first_drop', 'FIRST DROP', '1 verified blood donation completed with Sondhani SZMC.', 1, 'common', 'Droplet'),
+      ('bronze_donor', 'BRONZE DONOR', 'Completed 3 verified donations saving critical patients.', 3, 'bronze', 'Shield'),
+      ('silver_donor', 'SILVER DONOR', 'Completed 5 verified blood donations for SZMC patients.', 5, 'silver', 'Award'),
+      ('gold_donor', 'GOLD DONOR', 'Completed 7 verified donations with outstanding dedication.', 7, 'gold', 'Medal'),
+      ('platinum_donor', 'PLATINUM DONOR', '10 verified donations honoring humanitarian excellence.', 10, 'platinum', 'Crown'),
+      ('sondhani_hero', 'SONDHANI HERO', '15 verified donations. A pillar of life in the SZMC community.', 15, 'hero', 'Flame'),
+      ('sondhani_legend', 'SONDHANI LEGEND', '25+ verified blood donations. An enduring humanitarian legacy.', 25, 'legend', 'Sparkles')
+    ) as t(id, name, description, threshold, rarity, icon)
+  loop
+    if v_new_count >= v_tier.threshold and not exists (
+      select 1 from jsonb_array_elements(v_achievements) elem where elem->>'id' = v_tier.id
+    ) then
+      v_achievements := v_achievements || jsonb_build_array(
+        jsonb_build_object(
+          'id', v_tier.id,
+          'name', v_tier.name,
+          'description', v_tier.description,
+          'threshold', v_tier.threshold,
+          'rarity', v_tier.rarity,
+          'icon', v_tier.icon,
+          'unlockedAt', v_today
+        )
+      );
+    end if;
+  end loop;
+
   v_cert_seq := nextval('public.certificate_serial_seq');
   v_cert_id := 'SDN-CERT-' || to_char(current_date, 'YYYY') || '-' || lpad(v_cert_seq::text, 6, '0');
   v_notif_id := 'notif-' || extract(epoch from clock_timestamp())::bigint::text || '-' || floor(random() * 1000)::int::text;
@@ -881,7 +1022,8 @@ begin
       certificates_count = greatest(0, coalesce(v_donor.certificates_count, 0)) + 1,
       last_donation_date = to_char(v_latest_date, 'YYYY-MM-DD'),
       estimated_next_eligibility = v_next_elig,
-      availability_status = v_next_status
+      availability_status = v_next_status,
+      achievements = v_achievements
   where id = v_donor.id;
 
   insert into public.certificates (
@@ -915,6 +1057,7 @@ begin
     'ok', true,
     'certId', v_cert_id,
     'notifId', v_notif_id,
+    'prevCount', v_prev_count,
     'newCount', v_new_count,
     'verifiedDate', v_verified_date,
     'nextEligibility', v_next_elig
