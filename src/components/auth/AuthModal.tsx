@@ -14,8 +14,15 @@ import {
 import { AuthUser, BloodGroup, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 
+export interface RecoveryCredentials {
+  accessToken?: string;
+  tokenHash?: string;
+}
+
 interface AuthModalProps {
   isOpen: boolean;
+  initialMode?: 'login' | 'signup' | 'forgot' | 'recovery';
+  recoveryCredentials?: RecoveryCredentials | null;
   onClose: () => void;
   bootstrapNeedsSuperAdmin: boolean;
   onAuthSuccess: (payload: { accessToken: string; user: AuthUser; donor: Donor }) => void;
@@ -23,13 +30,16 @@ interface AuthModalProps {
 
 export const AuthModal: React.FC<AuthModalProps> = ({
   isOpen,
+  initialMode = 'login',
+  recoveryCredentials = null,
   onClose,
   bootstrapNeedsSuperAdmin,
   onAuthSuccess,
 }) => {
-  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot' | 'recovery'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>('O+');
   const [batch, setBatch] = useState('SZMC 2nd Year MBBS');
@@ -46,15 +56,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
 
   useEffect(() => {
     if (!isOpen) return;
+    setMode(initialMode);
     setError(null);
     setInfoMessage(null);
     setLoading(false);
+    setConfirmPassword('');
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, initialMode, onClose]);
 
   if (!isOpen) return null;
 
@@ -62,6 +74,54 @@ export const AuthModal: React.FC<AuthModalProps> = ({
     e.preventDefault();
     setError(null);
     setInfoMessage(null);
+
+    if (mode === 'recovery') {
+      if (password.length < 6) {
+        setError('New password must be at least 6 characters.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+      setLoading(true);
+      try {
+        const res = await fetch('/api/auth/reset-password', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            accessToken: recoveryCredentials?.accessToken,
+            tokenHash: recoveryCredentials?.tokenHash,
+            newPassword: password,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        setLoading(false);
+        if (!res.ok) {
+          setError(data?.error || 'Unable to reset your password. Request a new link.');
+          return;
+        }
+        setPassword('');
+        setConfirmPassword('');
+        if (data?.accessToken && data?.user && data?.donor) {
+          onAuthSuccess({
+            accessToken: data.accessToken,
+            user: data.user,
+            donor: data.donor,
+          });
+          onClose();
+          return;
+        }
+        setInfoMessage(data?.message || 'Password updated! Sign in with your new password.');
+        setMode('login');
+      } catch {
+        setError('Unable to reach the authentication server. Please try again.');
+        setLoading(false);
+      }
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -155,43 +215,51 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             <Lock className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="text-lg font-bold tracking-tight">Sondhani SZMC Account</h2>
-            <p className="text-xs opacity-70">Email &amp; password authentication via Supabase</p>
+            <h2 className="text-lg font-bold tracking-tight">
+              {mode === 'recovery' ? 'Set New Password' : 'Sondhani SZMC Account'}
+            </h2>
+            <p className="text-xs opacity-70">
+              {mode === 'recovery'
+                ? 'Choose a new password for your Sondhani account'
+                : 'Email & password authentication via Supabase'}
+            </p>
           </div>
         </div>
 
         {/* Mode Switcher */}
-        <div
-          className="grid grid-cols-2 gap-1 p-1 rounded-xl mb-5 border"
-          style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
-        >
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setError(null);
-              setInfoMessage(null);
-            }}
-            className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-              mode === 'login' ? 'theme-accent-bg text-white' : 'opacity-75 hover:opacity-100'
-            }`}
+        {mode !== 'recovery' && (
+          <div
+            className="grid grid-cols-2 gap-1 p-1 rounded-xl mb-5 border"
+            style={{ borderColor: 'var(--border-subtle)', backgroundColor: 'var(--bg-canvas)' }}
           >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('signup');
-              setError(null);
-              setInfoMessage(null);
-            }}
-            className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-              mode === 'signup' ? 'theme-accent-bg text-white' : 'opacity-75 hover:opacity-100'
-            }`}
-          >
-            Create Account
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError(null);
+                setInfoMessage(null);
+              }}
+              className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+                mode === 'login' ? 'theme-accent-bg text-white' : 'opacity-75 hover:opacity-100'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode('signup');
+                setError(null);
+                setInfoMessage(null);
+              }}
+              className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+                mode === 'signup' ? 'theme-accent-bg text-white' : 'opacity-75 hover:opacity-100'
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+        )}
 
         {error && (
           <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-400">
@@ -323,33 +391,35 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             </>
           )}
 
-          <div>
-            <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
-              Email Address
-            </label>
-            <div className="relative">
-              <Mail className="w-4 h-4 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@szmc.edu.bd"
-                className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
-                style={{
-                  backgroundColor: 'var(--bg-canvas)',
-                  borderColor: 'var(--border-subtle)',
-                  color: 'var(--text-primary)',
-                }}
-              />
+          {mode !== 'recovery' && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+                Email Address
+              </label>
+              <div className="relative">
+                <Mail className="w-4 h-4 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="name@szmc.edu.bd"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
             </div>
-          </div>
+          )}
 
           {mode !== 'forgot' && (
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75">
-                  Password
+                  {mode === 'recovery' ? 'New Password' : 'Password'}
                 </label>
                 {mode === 'login' && (
                   <button
@@ -371,9 +441,36 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   type="password"
                   required
                   minLength={6}
+                  autoComplete={mode === 'recovery' || mode === 'signup' ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimum 6 characters"
+                  className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-subtle)',
+                    color: 'var(--text-primary)',
+                  }}
+                />
+              </div>
+            </div>
+          )}
+
+          {mode === 'recovery' && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider opacity-75 mb-1">
+                Confirm New Password
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Re-enter your new password"
                   className="w-full pl-9 pr-3 py-2.5 rounded-xl border text-xs focus:outline-none focus:ring-1 focus:ring-red-500"
                   style={{
                     backgroundColor: 'var(--bg-canvas)',
@@ -422,11 +519,13 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 ? 'Sign In to Sondhani'
                 : mode === 'signup'
                 ? 'Create Account'
+                : mode === 'recovery'
+                ? 'Update Password'
                 : 'Send Reset Link'}
             </span>
           </button>
 
-          {mode === 'forgot' && (
+          {(mode === 'forgot' || mode === 'recovery') && (
             <button
               type="button"
               onClick={() => {

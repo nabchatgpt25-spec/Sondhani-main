@@ -2462,6 +2462,27 @@ async function createServer() {
     return res.json({ accessToken, user: authUser, donor: memoryStore.donors[donorIdx] });
   });
 
+  function resolvePublicAppOrigin(req: Request): string | null {
+    const envUrl = process.env.APP_URL?.trim();
+    if (envUrl) {
+      try {
+        const parsed = new URL(envUrl);
+        if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+          return parsed.origin;
+        }
+      } catch {
+        // fallback to request host below
+      }
+    }
+    const rawHost = normalizeHostHeader(String(req.headers['x-forwarded-host'] || req.headers.host || ''));
+    if (!rawHost || !/^[a-z0-9.-]+(?::\d+)?$/i.test(rawHost)) {
+      return null;
+    }
+    const protoHeader = cleanString(req.headers['x-forwarded-proto'], 16).toLowerCase();
+    const proto = protoHeader === 'https' || req.secure ? 'https' : 'http';
+    return `${proto}://${rawHost}`;
+  }
+
   app.post('/api/auth/forgot-password', authLimiter, async (req: Request, res: Response) => {
     const email = cleanString(req.body?.email, 120).toLowerCase();
     if (!email || !email.includes('@')) {
@@ -2469,11 +2490,104 @@ async function createServer() {
     }
     const authClient = getSupabaseAuthClient();
     if (authClient) {
-      await authClient.auth.resetPasswordForEmail(email).catch(() => {});
+      const origin = resolvePublicAppOrigin(req);
+      const redirectTo = origin ? `${origin}/?auth=recovery` : undefined;
+      await authClient.auth
+        .resetPasswordForEmail(email, redirectTo ? { redirectTo } : undefined)
+        .catch(() => {});
     }
     return res.json({
       ok: true,
       message: 'If an account matches that email, password reset instructions have been sent.',
+    });
+  });
+
+  app.post('/api/auth/reset-password', authLimiter, async (req: Request, res: Response) => {
+    const accessToken = typeof req.body?.accessToken === 'string' ? req.body.accessToken.trim() : '';
+    const tokenHash = typeof req.body?.tokenHash === 'string' ? req.body.tokenHash.trim() : '';
+    const newPassword = typeof req.body?.newPassword === 'string' ? req.body.newPassword : '';
+
+    if (!accessToken && !tokenHash) {
+      return res.status(400).json({ error: 'Recovery token is missing or expired. Request a new password reset link.' });
+    }
+    if (newPassword.length < 6 || newPassword.length > 128) {
+      return res.status(400).json({ error: 'New password must be between 6 and 128 characters.' });
+    }
+
+    const supabase = await getOperationalSupabase();
+    const authClient = getSupabaseAuthClient();
+    if (!supabase || !authClient) {
+      return res.status(503).json({
+        error: 'Password recovery requires a live Supabase Auth database connection.',
+      });
+    }
+
+    let verifiedUser: { id: string; email?: string | null } | null = null;
+    if (accessToken) {
+      const { data, error } = await supabase.auth.getUser(accessToken);
+      if (!error && data?.user) {
+        verifiedUser = { id: data.user.id, email: data.user.email };
+      }
+    } else if (tokenHash) {
+      const { data, error } = await authClient.auth.verifyOtp({
+        token_hash: tokenHash,
+        type: 'recovery',
+      });
+      if (!error && data?.user) {
+        verifiedUser = { id: data.user.id, email: data.user.email };
+      }
+    }
+
+    if (!verifiedUser?.id || !verifiedUser.email) {
+      return res.status(401).json({
+        error: 'Password reset link is invalid or has expired. Please request a fresh reset email.',
+      });
+    }
+
+    const { error: updateErr } = await supabase.auth.admin.updateUserById(verifiedUser.id, {
+      password: newPassword,
+      email_confirm: true,
+    });
+    if (updateErr) {
+      return res.status(500).json({ error: 'Failed to update password. Please try again.' });
+    }
+
+    const email = verifiedUser.email.toLowerCase();
+    const donor = await findDonorByAuthOrEmail(supabase, verifiedUser.id, email);
+    await recordUserActivity(
+      supabase,
+      req,
+      { id: verifiedUser.id, email, role: donor?.role || 'donor' },
+      'profile_update',
+      'Completed password reset via recovery link'
+    );
+
+    const { data: signInData } = await authClient.auth.signInWithPassword({
+      email,
+      password: newPassword,
+    });
+
+    if (signInData?.session?.access_token && donor && donor.accountStatus !== 'suspended') {
+      setSessionCookie(req, res, signInData.session.access_token);
+      const authUser: AuthUser = {
+        id: verifiedUser.id,
+        email,
+        role: donor.role,
+        donorId: donor.id,
+        fullName: donor.fullName,
+        accountStatus: donor.accountStatus,
+      };
+      return res.json({
+        ok: true,
+        accessToken: signInData.session.access_token,
+        user: authUser,
+        donor,
+      });
+    }
+
+    return res.json({
+      ok: true,
+      message: 'Your password has been updated. Please sign in with your new password.',
     });
   });
 

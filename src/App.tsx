@@ -21,16 +21,8 @@ import {
   UserActivityLog,
   UserRole,
 } from './types';
-import {
-  DEFAULT_SITE_SETTINGS,
-  INITIAL_CAMPS,
-  INITIAL_CERTIFICATES,
-  INITIAL_DONORS,
-  INITIAL_NOTICES,
-  INITIAL_NOTIFICATIONS,
-  INITIAL_POSTS,
-  INITIAL_REQUESTS,
-} from './data/mockData';
+import { DEFAULT_SITE_SETTINGS } from './data/mockData';
+import { parseAuthCallbackFromUrl, stripAuthCallbackParams } from './utils/authUrl';
 
 // Layout & Auth components
 import { Navbar } from './components/common/Navbar';
@@ -39,7 +31,7 @@ import { Footer } from './components/common/Footer';
 import { NotificationDrawer } from './components/common/NotificationDrawer';
 import { NoticeBanner } from './components/common/NoticeBanner';
 import { QuickJumpModal } from './components/common/QuickJumpModal';
-import { AuthModal } from './components/auth/AuthModal';
+import { AuthModal, RecoveryCredentials } from './components/auth/AuthModal';
 
 // Home components
 import { EmergencyBanner } from './components/home/EmergencyBanner';
@@ -92,6 +84,13 @@ function normalizeTab(raw: string | null): string {
 }
 
 export default function App() {
+  const initialCallbackRef = useRef(
+    typeof window !== 'undefined'
+      ? parseAuthCallbackFromUrl(window.location.search, window.location.hash)
+      : { kind: 'none' as const }
+  );
+  const initialCallback = initialCallbackRef.current;
+
   const initialParams =
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const initialDonorParam = initialParams?.get('donor') || null;
@@ -107,23 +106,37 @@ export default function App() {
   const accessTokenRef = useRef<string | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [bootstrapNeedsSuperAdmin, setBootstrapNeedsSuperAdmin] = useState<boolean>(true);
-  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(
+    initialCallback.kind === 'recovery' || initialCallback.kind === 'signup_confirmed'
+  );
+  const [authModalInitialMode, setAuthModalInitialMode] = useState<
+    'login' | 'signup' | 'forgot' | 'recovery'
+  >(initialCallback.kind === 'recovery' ? 'recovery' : 'login');
+  const [recoveryCredentials, setRecoveryCredentials] = useState<RecoveryCredentials | null>(
+    initialCallback.kind === 'recovery'
+      ? {
+          accessToken: initialCallback.accessToken,
+          tokenHash: initialCallback.tokenHash,
+        }
+      : null
+  );
+  const [isBootstrapping, setIsBootstrapping] = useState(true);
 
   // Deep-link tracking refs
   const pendingDonorLinkRef = useRef<string | null>(initialDonorParam);
   const pendingCertLinkRef = useRef<string | null>(initialCertParam);
 
-  // Core Data state (never spoof a signed-in donor profile for guests)
-  const [donors, setDonors] = useState<Donor[]>(INITIAL_DONORS);
+  // Core Data state (never spoof a signed-in donor profile or flash mock records before bootstrap)
+  const [donors, setDonors] = useState<Donor[]>([]);
   const [currentDonor, setCurrentDonor] = useState<Donor | null>(null);
-  const [requests, setRequests] = useState<BloodRequest[]>(INITIAL_REQUESTS);
+  const [requests, setRequests] = useState<BloodRequest[]>([]);
   const [donationRecords, setDonationRecords] = useState<DonationRecord[]>([]);
-  const [certificates, setCertificates] = useState<Certificate[]>(INITIAL_CERTIFICATES);
-  const [posts, setPosts] = useState<CommunityPost[]>(INITIAL_POSTS);
-  const [camps, setCamps] = useState<DonationCamp[]>(INITIAL_CAMPS);
-  const [notifications, setNotifications] = useState<InternalNotification[]>(INITIAL_NOTIFICATIONS);
+  const [certificates, setCertificates] = useState<Certificate[]>([]);
+  const [posts, setPosts] = useState<CommunityPost[]>([]);
+  const [camps, setCamps] = useState<DonationCamp[]>([]);
+  const [notifications, setNotifications] = useState<InternalNotification[]>([]);
   const [allNotifications, setAllNotifications] = useState<InternalNotification[]>([]);
-  const [notices, setNotices] = useState<Notice[]>(INITIAL_NOTICES);
+  const [notices, setNotices] = useState<Notice[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [statsSummary, setStatsSummary] = useState<StatsSummary | undefined>(undefined);
   const [userActivityLogs, setUserActivityLogs] = useState<UserActivityLog[]>([]);
@@ -280,6 +293,8 @@ export default function App() {
           if (target) {
             setInspectedDonor(target);
             setActiveTab('profile');
+          } else {
+            showToast('Donor profile not found or set to private.');
           }
         }
       }
@@ -300,9 +315,11 @@ export default function App() {
         pendingCertLinkRef.current = null;
       }
     } catch {
-      // Keep local preview defaults if server is unavailable
+      // ignore network error cleanly
+    } finally {
+      setIsBootstrapping(false);
     }
-  }, []);
+  }, [showToast]);
 
   const loadSuperAdminOverview = useCallback(async () => {
     if (authUser?.role !== 'super_admin') return;
@@ -331,6 +348,22 @@ export default function App() {
     }
   }, [authHeaders, authUser?.role, refreshStats]);
 
+  // Clean sensitive Supabase callback params from the address bar and surface confirmation/error toasts
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const initial = initialCallbackRef.current;
+    if (initial.kind === 'none') return;
+
+    const cleanedUrl = stripAuthCallbackParams(window.location.href);
+    window.history.replaceState({}, '', cleanedUrl);
+
+    if (initial.kind === 'signup_confirmed') {
+      showToast('Email confirmed! You can now sign in.');
+    } else if (initial.kind === 'error') {
+      showToast(initial.errorMessage || 'Authentication link has expired or is invalid.');
+    }
+  }, [showToast]);
+
   // Load bootstrap once on mount (including HttpOnly cookie session restoration)
   useEffect(() => {
     loadBootstrap();
@@ -347,6 +380,8 @@ export default function App() {
     setAccessToken(payload.accessToken);
     setAuthUser(payload.user);
     setCurrentDonor(payload.donor);
+    setRecoveryCredentials(null);
+    setAuthModalInitialMode('login');
     setDonors((prev) => {
       const exists = prev.some((d) => d.id === payload.donor.id);
       return exists ? prev.map((d) => (d.id === payload.donor.id ? payload.donor : d)) : [payload.donor, ...prev];
@@ -1185,13 +1220,21 @@ export default function App() {
               siteSettings={siteSettings}
               onFindBlood={() => navigateTab('find_blood')}
               onBecomeDonor={() => {
-                if (!authUser) setIsAuthModalOpen(true);
-                else setIsOnboardingModalOpen(true);
+                if (!authUser) {
+                  setAuthModalInitialMode('login');
+                  setIsAuthModalOpen(true);
+                } else if (currentDonor) {
+                  navigateTab('dashboard');
+                  showToast('Showing your Sondhani Donor Portal.');
+                } else {
+                  setIsOnboardingModalOpen(true);
+                }
               }}
             />
             {siteSettings.showLiveStats && (
               <LiveStatsSection
                 statsSummary={statsSummary}
+                isLoading={isBootstrapping}
                 onSelectBloodGroup={(bg) => {
                   setFindBloodInitialGroup(bg);
                   navigateTab('find_blood');
@@ -1201,8 +1244,15 @@ export default function App() {
             {siteSettings.showJourneySection && (
               <JourneySection
                 onStartJourney={() => {
-                  if (!authUser) setIsAuthModalOpen(true);
-                  else setIsOnboardingModalOpen(true);
+                  if (!authUser) {
+                    setAuthModalInitialMode('login');
+                    setIsAuthModalOpen(true);
+                  } else if (currentDonor) {
+                    navigateTab('dashboard');
+                    showToast('Showing your Sondhani Donor Portal.');
+                  } else {
+                    setIsOnboardingModalOpen(true);
+                  }
                 }}
                 onExploreCommunity={() => navigateTab('community')}
               />
@@ -1451,12 +1501,20 @@ export default function App() {
         }}
       />
 
-      <AuthModal
-        isOpen={isAuthModalOpen}
-        onClose={() => setIsAuthModalOpen(false)}
-        bootstrapNeedsSuperAdmin={bootstrapNeedsSuperAdmin}
-        onAuthSuccess={handleAuthSuccess}
-      />
+      {isAuthModalOpen && (
+        <AuthModal
+          isOpen={isAuthModalOpen}
+          initialMode={authModalInitialMode}
+          recoveryCredentials={recoveryCredentials}
+          onClose={() => {
+            setIsAuthModalOpen(false);
+            setRecoveryCredentials(null);
+            setAuthModalInitialMode('login');
+          }}
+          bootstrapNeedsSuperAdmin={bootstrapNeedsSuperAdmin}
+          onAuthSuccess={handleAuthSuccess}
+        />
+      )}
 
       <RequestBloodModal
         isOpen={isRequestModalOpen}

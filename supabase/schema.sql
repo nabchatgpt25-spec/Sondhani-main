@@ -300,8 +300,128 @@ create table if not exists public.notification_reads (
 );
 
 -- =========================================================
--- 3. CONSTRAINTS, SEQUENCES & PERFORMANCE INDEXES
+-- 3. LEGACY ENUM NORMALIZATION, CONSTRAINTS, SEQUENCES & INDEXES
 -- =========================================================
+
+-- Safely convert any pre-existing PostgreSQL ENUM columns (e.g. donor_availability_status)
+-- to text so all canonical status values ('ineligible', etc.) and CHECK constraints succeed.
+do $$
+declare
+  pol record;
+  col_rec record;
+  chk_rec record;
+  idx_rec record;
+  app_tables text[] := array[
+    'donors','blood_requests','donation_records','certificates','community_posts',
+    'donation_camps','notifications','notices','site_settings',
+    'user_activity_logs','admin_audit_logs','camp_registrations',
+    'post_likes','post_comments','request_pledges','donor_contact_requests','notification_reads'
+  ];
+  new_default text;
+begin
+  if exists (
+    select 1
+    from pg_class c
+    join pg_namespace n on n.oid = c.relnamespace
+    join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+    join pg_type t on t.oid = a.atttypid
+    where n.nspname = 'public'
+      and c.relname = any(app_tables)
+      and (
+        t.typtype = 'e'
+        or (t.typtype = 'd' and exists (select 1 from pg_type bt where bt.oid = t.typbasetype and bt.typtype = 'e'))
+      )
+  ) then
+    -- Drop existing policies on app tables first so enum columns are not policy-locked; Section 4 recreates all policies.
+    for pol in
+      select schemaname, tablename, policyname
+      from pg_policies
+      where schemaname = 'public'
+        and tablename = any(app_tables)
+    loop
+      execute format('drop policy if exists %I on %I.%I', pol.policyname, pol.schemaname, pol.tablename);
+    end loop;
+
+    for col_rec in
+      select c.oid as relid, c.relname as tbl, a.attnum, a.attname as col
+      from pg_class c
+      join pg_namespace n on n.oid = c.relnamespace
+      join pg_attribute a on a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+      join pg_type t on t.oid = a.atttypid
+      where n.nspname = 'public'
+        and c.relname = any(app_tables)
+        and (
+          t.typtype = 'e'
+          or (t.typtype = 'd' and exists (select 1 from pg_type bt where bt.oid = t.typbasetype and bt.typtype = 'e'))
+        )
+    loop
+      for chk_rec in
+        select c.conname
+        from pg_constraint c
+        where c.conrelid = col_rec.relid
+          and c.contype = 'c'
+          and (
+            col_rec.attnum = any(coalesce(c.conkey, array[]::smallint[]))
+            or exists (
+              select 1 from pg_depend d
+              where d.classid = 'pg_constraint'::regclass
+                and d.objid = c.oid
+                and d.refobjid = col_rec.relid
+                and d.refobjsubid = col_rec.attnum
+            )
+          )
+      loop
+        execute format('alter table public.%I drop constraint if exists %I', col_rec.tbl, chk_rec.conname);
+      end loop;
+
+      for idx_rec in
+        select ic.relname as idx_name
+        from pg_index i
+        join pg_class ic on ic.oid = i.indexrelid
+        where i.indrelid = col_rec.relid
+          and not i.indisprimary
+          and (i.indpred is not null or i.indexprs is not null)
+          and exists (
+            select 1 from pg_depend d
+            where d.objid = i.indexrelid
+              and d.refobjid = col_rec.relid
+              and d.refobjsubid = col_rec.attnum
+          )
+      loop
+        execute format('drop index if exists public.%I', idx_rec.idx_name);
+      end loop;
+
+      execute format('alter table public.%I alter column %I drop default', col_rec.tbl, col_rec.col);
+      execute format('alter table public.%I alter column %I type text using %I::text', col_rec.tbl, col_rec.col, col_rec.col);
+
+      new_default := case
+        when col_rec.tbl = 'donors' and col_rec.col = 'role' then '''donor'''
+        when col_rec.tbl = 'donors' and col_rec.col = 'account_status' then '''active'''
+        when col_rec.tbl = 'donors' and col_rec.col = 'blood_group' then '''O+'''
+        when col_rec.tbl = 'donors' and col_rec.col = 'availability_status' then '''available'''
+        when col_rec.tbl = 'donors' and col_rec.col = 'privacy_level' then '''public'''
+        when col_rec.tbl = 'donors' and col_rec.col = 'contact_preference' then '''allow_request'''
+        when col_rec.tbl = 'blood_requests' and col_rec.col = 'urgency' then '''normal'''
+        when col_rec.tbl = 'blood_requests' and col_rec.col = 'status' then '''pending'''
+        when col_rec.tbl = 'donation_records' and col_rec.col = 'status' then '''pending'''
+        when col_rec.tbl = 'community_posts' and col_rec.col = 'post_type' then '''general'''
+        when col_rec.tbl = 'donation_camps' and col_rec.col = 'status' then '''upcoming'''
+        when col_rec.tbl = 'notices' and col_rec.col = 'severity' then '''info'''
+        when col_rec.tbl = 'site_settings' and col_rec.col = 'theme_mode' then '''dark'''
+        else null
+      end;
+
+      if new_default is not null then
+        execute format('alter table public.%I alter column %I set default %s', col_rec.tbl, col_rec.col, new_default);
+      end if;
+    end loop;
+  end if;
+end $$;
+
+-- Normalize any legacy availability labels from older schemas now that availability_status is text
+update public.donors
+set availability_status = 'ineligible'
+where availability_status in ('cooldown', 'unavailable', 'not_available');
 
 create sequence if not exists public.certificate_serial_seq start 200;
 
@@ -328,6 +448,7 @@ end $$;
 
 do $$
 begin
+  alter table public.donors drop constraint if exists chk_donors_availability;
   alter table public.donors add constraint chk_donors_availability
     check (availability_status in ('available','ineligible','inactive')) not valid;
 exception when duplicate_object or check_violation then null;

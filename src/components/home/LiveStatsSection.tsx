@@ -4,14 +4,18 @@ import { BloodGroup, StatsSummary } from '../../types';
 
 interface LiveStatsSectionProps {
   statsSummary?: StatsSummary;
+  isLoading?: boolean;
   onSelectBloodGroup?: (bloodGroup: BloodGroup) => void;
 }
 
-function useAnimatedCount(target: number, active: boolean, durationMs = 700): number {
-  const [display, setDisplay] = useState(0);
+function useAnimatedCount(target: number, active: boolean, durationMs = 550): number {
+  const [display, setDisplay] = useState(target);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      setDisplay(target);
+      return;
+    }
     if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       setDisplay(target);
       return;
@@ -40,6 +44,7 @@ function useAnimatedCount(target: number, active: boolean, durationMs = 700): nu
 
 export const LiveStatsSection: React.FC<LiveStatsSectionProps> = ({
   statsSummary,
+  isLoading = false,
   onSelectBloodGroup,
 }) => {
   const sectionRef = useRef<HTMLElement | null>(null);
@@ -51,6 +56,11 @@ export const LiveStatsSection: React.FC<LiveStatsSectionProps> = ({
       setInView(true);
       return;
     }
+    const rect = el.getBoundingClientRect();
+    if (rect.top < window.innerHeight + 120) {
+      setInView(true);
+      return;
+    }
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
@@ -58,7 +68,7 @@ export const LiveStatsSection: React.FC<LiveStatsSectionProps> = ({
           observer.disconnect();
         }
       },
-      { threshold: 0.15 }
+      { threshold: 0.01, rootMargin: '0px 0px 100px 0px' }
     );
     observer.observe(el);
     return () => observer.disconnect();
@@ -75,12 +85,15 @@ export const LiveStatsSection: React.FC<LiveStatsSectionProps> = ({
   const animDonations = useAnimatedCount(totalDonations, inView);
   const animRequests = useAnimatedCount(totalRequests, inView);
   const animFulfilled = useAnimatedCount(fulfilledRequests, inView);
+  const showPlaceholder = isLoading && !statsSummary;
 
   const stats = [
     {
       label: 'REGISTERED DONORS',
-      value: animDonors.toLocaleString(),
-      detail: `${availableDonors.toLocaleString()} SZMC donors currently available`,
+      value: showPlaceholder ? '—' : animDonors.toLocaleString(),
+      detail: showPlaceholder
+        ? 'Loading SZMC donor registry...'
+        : `${availableDonors.toLocaleString()} SZMC donors currently available`,
       icon: Users,
       color: 'text-red-400',
       bg: 'bg-red-950/30',
@@ -88,7 +101,7 @@ export const LiveStatsSection: React.FC<LiveStatsSectionProps> = ({
     },
     {
       label: 'VERIFIED DONATIONS',
-      value: animDonations.toLocaleString(),
+      value: showPlaceholder ? '—' : animDonations.toLocaleString(),
       detail: 'Admin-verified donations logged at SZMC center',
       icon: Droplets,
       color: 'text-rose-400',
@@ -97,8 +110,10 @@ export const LiveStatsSection: React.FC<LiveStatsSectionProps> = ({
     },
     {
       label: 'BLOOD REQUESTS',
-      value: animRequests.toLocaleString(),
-      detail: `${statsSummary?.openRequests ?? 0} active & scheduled patient calls`,
+      value: showPlaceholder ? '—' : animRequests.toLocaleString(),
+      detail: showPlaceholder
+        ? 'Checking active SZMC patient calls...'
+        : `${statsSummary?.openRequests ?? 0} active & scheduled patient calls`,
       icon: HeartPulse,
       color: 'text-amber-400',
       bg: 'bg-amber-950/30',
@@ -106,8 +121,10 @@ export const LiveStatsSection: React.FC<LiveStatsSectionProps> = ({
     },
     {
       label: 'REQUESTS FULFILLED',
-      value: animFulfilled.toLocaleString(),
-      detail: `${fulfillmentRate}% campus transfusion fulfillment rate`,
+      value: showPlaceholder ? '—' : animFulfilled.toLocaleString(),
+      detail: showPlaceholder
+        ? 'Calculating campus fulfillment rate...'
+        : `${fulfillmentRate}% campus transfusion fulfillment rate`,
       icon: CheckCircle2,
       color: 'text-emerald-400',
       bg: 'bg-emerald-950/30',

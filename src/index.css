@@ -99,10 +99,76 @@ html[data-theme="light"] .site-shell .text-white {
   color: var(--text-primary);
 }
 
+html[data-theme="light"] .site-shell .text-neutral-200,
 html[data-theme="light"] .site-shell .text-neutral-300,
 html[data-theme="light"] .site-shell .text-neutral-400,
-html[data-theme="light"] .site-shell .text-neutral-200 {
+html[data-theme="light"] .site-shell .text-neutral-500 {
   color: var(--text-muted);
+}
+
+html[data-theme="light"] .site-shell .text-red-200,
+html[data-theme="light"] .site-shell .text-red-300 {
+  color: #B91C1C;
+}
+
+html[data-theme="light"] .site-shell .text-red-400 {
+  color: #DC2626;
+}
+
+html[data-theme="light"] .site-shell .text-rose-300,
+html[data-theme="light"] .site-shell .text-rose-400 {
+  color: #BE123C;
+}
+
+html[data-theme="light"] .site-shell .text-emerald-200,
+html[data-theme="light"] .site-shell .text-emerald-300,
+html[data-theme="light"] .site-shell .text-emerald-400 {
+  color: #047857;
+}
+
+html[data-theme="light"] .site-shell .text-amber-200,
+html[data-theme="light"] .site-shell .text-amber-300,
+html[data-theme="light"] .site-shell .text-amber-400 {
+  color: #B45309;
+}
+
+html[data-theme="light"] .site-shell .text-purple-200,
+html[data-theme="light"] .site-shell .text-purple-300,
+html[data-theme="light"] .site-shell .text-purple-400 {
+  color: #6D28D9;
+}
+
+html[data-theme="light"] .site-shell .bg-white\/5,
+html[data-theme="light"] .site-shell .bg-white\/10 {
+  background-color: rgba(15, 23, 42, 0.05);
+}
+
+html[data-theme="light"] .site-shell .bg-red-950\/30,
+html[data-theme="light"] .site-shell .bg-red-950\/40,
+html[data-theme="light"] .site-shell .bg-red-950\/50,
+html[data-theme="light"] .site-shell .bg-red-950\/60 {
+  background-color: rgba(220, 38, 38, 0.08);
+}
+
+html[data-theme="light"] .site-shell .bg-emerald-950\/30,
+html[data-theme="light"] .site-shell .bg-emerald-950\/40,
+html[data-theme="light"] .site-shell .bg-emerald-950\/50,
+html[data-theme="light"] .site-shell .bg-emerald-950\/60 {
+  background-color: rgba(5, 150, 105, 0.08);
+}
+
+html[data-theme="light"] .site-shell .bg-amber-950\/30,
+html[data-theme="light"] .site-shell .bg-amber-950\/40,
+html[data-theme="light"] .site-shell .bg-amber-950\/50,
+html[data-theme="light"] .site-shell .bg-amber-950\/60 {
+  background-color: rgba(217, 119, 6, 0.08);
+}
+
+html[data-theme="light"] .site-shell .bg-purple-950\/30,
+html[data-theme="light"] .site-shell .bg-purple-950\/40,
+html[data-theme="light"] .site-shell .bg-purple-950\/50,
+html[data-theme="light"] .site-shell .bg-purple-950\/60 {
+  background-color: rgba(124, 58, 237, 0.08);
 }
 
 html[data-theme="light"] .site-shell .border-white\/5,
@@ -112,16 +178,25 @@ html[data-theme="light"] .site-shell .border-white\/20 {
   border-color: var(--border-subtle);
 }
 
-/* Keep solid accent buttons crisp white in both light and dark modes */
+/* Keep solid accent buttons and nested spans crisp white in both light and dark modes */
 html[data-theme="light"] .site-shell .bg-red-600,
+html[data-theme="light"] .site-shell .bg-red-600 *,
 html[data-theme="light"] .site-shell .bg-red-600\/90,
+html[data-theme="light"] .site-shell .bg-red-600\/90 *,
 html[data-theme="light"] .site-shell .bg-emerald-600,
+html[data-theme="light"] .site-shell .bg-emerald-600 *,
 html[data-theme="light"] .site-shell .bg-amber-600,
+html[data-theme="light"] .site-shell .bg-amber-600 *,
 html[data-theme="light"] .site-shell .bg-purple-600,
+html[data-theme="light"] .site-shell .bg-purple-600 *,
 html[data-theme="light"] .site-shell .bg-gradient-to-br.from-red-600,
+html[data-theme="light"] .site-shell .bg-gradient-to-br.from-red-600 *,
 html[data-theme="light"] .site-shell .bg-gradient-to-r.from-red-600,
+html[data-theme="light"] .site-shell .bg-gradient-to-r.from-red-600 *,
 html[data-theme="light"] .site-shell .theme-accent-gradient,
-html[data-theme="light"] .site-shell .theme-accent-bg {
+html[data-theme="light"] .site-shell .theme-accent-gradient *,
+html[data-theme="light"] .site-shell .theme-accent-bg,
+html[data-theme="light"] .site-shell .theme-accent-bg * {
   color: #ffffff;
 }
 
