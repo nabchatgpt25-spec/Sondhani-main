@@ -24,6 +24,7 @@ interface BloodRequestsViewProps {
   onSelectRequest: (request: BloodRequest) => void;
   onPostRequest: () => void;
   onNotify?: (message: string) => void;
+  isOffline?: boolean;
 }
 
 const STATUS_LABELS: Record<RequestStatus, string> = {
@@ -55,6 +56,7 @@ export const BloodRequestsView: React.FC<BloodRequestsViewProps> = ({
   onSelectRequest,
   onPostRequest,
   onNotify,
+  isOffline,
 }) => {
   const [selectedGroup, setSelectedGroup] = useState<BloodGroup | 'ALL'>('ALL');
   const [selectedUrgency, setSelectedUrgency] = useState<UrgencyLevel | 'ALL'>('ALL');
@@ -166,6 +168,13 @@ export const BloodRequestsView: React.FC<BloodRequestsViewProps> = ({
           Post Blood Request
         </Button>
       </div>
+
+      {isOffline && (
+        <div className="rounded-xl bg-amber-950/30 border border-amber-500/50 p-4 text-amber-200 text-xs font-semibold flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4" />
+          <span>You are currently offline. Showing cached blood requests.</span>
+        </div>
+      )}
 
       {/* Live Dispatch Summary Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">

@@ -23,6 +23,7 @@ import {
 } from './types';
 import { DEFAULT_SITE_SETTINGS } from './data/mockData';
 import { parseAuthCallbackFromUrl, stripAuthCallbackParams } from './utils/authUrl';
+import { cacheBootstrap, getCachedBootstrap } from './utils/offlineCache';
 import { buildFontFamilyStack } from './utils/designSystem';
 
 // Layout & Auth components
@@ -148,6 +149,7 @@ export default function App() {
       : null
   );
   const [isBootstrapping, setIsBootstrapping] = useState(true);
+  const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
   // Deep-link tracking refs
   const pendingDonorLinkRef = useRef<string | null>(initialDonorParam);
@@ -293,6 +295,17 @@ export default function App() {
     }
   }, []);
 
+  useEffect(() => {
+    const handleOnline = () => setIsOffline(false);
+    const handleOffline = () => setIsOffline(true);
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
   const loadBootstrap = useCallback(async (tokenOverride?: string | null) => {
     try {
       const tok = tokenOverride !== undefined ? tokenOverride : accessTokenRef.current;
@@ -301,9 +314,11 @@ export default function App() {
         credentials: 'same-origin',
         headers,
       });
-      if (!res.ok) return;
+      if (!res.ok) throw new Error('Bootstrap failed');
       const data = await res.json();
-      if (!data || !data.persisted) return;
+      if (!data || !data.persisted) throw new Error('Bootstrap data invalid');
+
+      cacheBootstrap(data);
 
       setBootstrapNeedsSuperAdmin(Boolean(data.bootstrapNeedsSuperAdmin));
 
@@ -348,7 +363,14 @@ export default function App() {
         pendingCertLinkRef.current = null;
       }
     } catch {
-      // ignore network error cleanly
+      const cached = await getCachedBootstrap();
+      if (cached) {
+        if (Array.isArray(cached.donors)) setDonors(cached.donors);
+        if (Array.isArray(cached.requests)) setRequests(cached.requests);
+        if (cached.siteSettings) setSiteSettings(cached.siteSettings);
+        if (cached.statsSummary) setStatsSummary(cached.statsSummary);
+        showToast('Offline: Showing cached data.');
+      }
     } finally {
       setIsBootstrapping(false);
     }
