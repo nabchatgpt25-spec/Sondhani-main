@@ -27,6 +27,7 @@ import {
 import { SYSTEM_ACHIEVEMENTS } from '../../data/mockData';
 import { EligibilityCooldownRing } from './EligibilityCooldownRing';
 import { uploadMediaFile } from '../../utils/uploadImage';
+import { formatCompactBatch } from '../../utils/bloodUtils';
 import { DonorAvatar } from '../common/DonorAvatar';
 
 interface DonorProfileViewProps {
@@ -201,13 +202,30 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
           <div className="flex flex-col sm:flex-row items-center sm:items-end justify-between gap-4">
             <div className="flex flex-col sm:flex-row items-center sm:items-end gap-4 text-center sm:text-left">
               <div className="relative">
-                <DonorAvatar
-                  src={donor.avatarUrl}
-                  name={donor.fullName}
-                  className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl border-4 border-[#FFFFFF] dark:border-[#12171E] shadow-md"
-                  textClassName="text-2xl"
-                />
-                <div className="absolute -bottom-2 -right-2 px-2.5 py-1 rounded-lg bg-[#761D32] text-white font-mono font-bold text-xs tracking-wider border-2 border-[#FFFFFF] dark:border-[#12171E]">
+                {donor.isVerifiedDonor ? (
+                  <div className="relative">
+                    <span aria-hidden="true" className="verified-pro-aura">
+                      <span className="verified-pro-ring-spinner" />
+                    </span>
+                    <div className="verified-pro-ring shadow-[0_0_24px_rgba(66,133,244,0.42)]">
+                      <span aria-hidden="true" className="verified-pro-ring-spinner" />
+                      <DonorAvatar
+                        src={donor.avatarUrl}
+                        name={donor.fullName}
+                        className="relative z-10 w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-[#FFFFFF] dark:border-[#12171E] shadow-md"
+                        textClassName="text-2xl"
+                      />
+                    </div>
+                  </div>
+                ) : (
+                  <DonorAvatar
+                    src={donor.avatarUrl}
+                    name={donor.fullName}
+                    className="w-24 h-24 sm:w-28 sm:h-28 rounded-full border-4 border-[#FFFFFF] dark:border-[#12171E] shadow-md"
+                    textClassName="text-2xl"
+                  />
+                )}
+                <div className="absolute -bottom-1 -right-1 z-20 px-2.5 py-1 rounded-full bg-[#761D32] text-white font-mono font-bold text-xs tracking-wider border-2 border-[#FFFFFF] dark:border-[#12171E] shadow-sm">
                   {donor.bloodGroup}
                 </div>
               </div>
@@ -219,24 +237,53 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
                   </h1>
                   {donor.isVerifiedDonor ? (
                     <span
-                      className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#234036] dark:text-[#A3D1BD]"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#2563EB] dark:text-[#60A5FA]"
                       title="Verified by Sondhani Admin Desk"
                     >
-                      <CheckCircle2 className="w-4 h-4" />
+                      <svg viewBox="0 0 24 24" aria-hidden="true" className="w-[18px] h-[18px] text-[#3B82F6]">
+                        <path
+                          fill="currentColor"
+                          d="M12 2L14.6 3.7L17.7 3.4L19 6.2L21.6 7.8L21.1 10.9L22.5 13.7L20.5 16L20.7 19.1L17.8 20.1L16 22.6L13 21.8L10 22.6L8.2 20.1L5.3 19.1L5.5 16L3.5 13.7L4.9 10.9L4.4 7.8L7 6.2L8.3 3.4L11.4 3.7L12 2Z"
+                        />
+                        <path
+                          fill="none"
+                          stroke="#FFFFFF"
+                          strokeWidth="2.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M8.8 12.2L11 14.4L15.6 9.8"
+                        />
+                      </svg>
                       <span>Verified Donor</span>
                     </span>
                   ) : (
                     <span
-                      className="text-[11px] font-mono font-semibold text-[#92621A] dark:text-[#FBBF24]"
-                      title="Pending verification by Admin or Super Admin"
+                      className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#525E5C] dark:text-[#9BA6A3]"
+                      title="Standard Registered Member — Pending Admin Verification"
                     >
-                      · Pending Verification
+                      <svg viewBox="0 0 24 24" aria-hidden="true" className="w-[18px] h-[18px]">
+                        <path
+                          fill="#FFFFFF"
+                          stroke="#CBD5E1"
+                          strokeWidth="1.2"
+                          d="M12 2L14.6 3.7L17.7 3.4L19 6.2L21.6 7.8L21.1 10.9L22.5 13.7L20.5 16L20.7 19.1L17.8 20.1L16 22.6L13 21.8L10 22.6L8.2 20.1L5.3 19.1L5.5 16L3.5 13.7L4.9 10.9L4.4 7.8L7 6.2L8.3 3.4L11.4 3.7L12 2Z"
+                        />
+                        <path
+                          fill="none"
+                          stroke="#64748B"
+                          strokeWidth="2.1"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                          d="M8.8 12.2L11 14.4L15.6 9.8"
+                        />
+                      </svg>
+                      <span>Registered Member</span>
                     </span>
                   )}
                 </div>
 
                 <div className="flex items-center justify-center sm:justify-start gap-2 text-xs text-[#525E5C] dark:text-[#9BA6A3] mt-1 flex-wrap">
-                  <span className="font-semibold text-[#761D32] dark:text-[#F4A5B5]">{donor.batch}</span>
+                  <span className="font-semibold text-[#761D32] dark:text-[#F4A5B5]">{formatCompactBatch(donor.batch)}</span>
                   <span>·</span>
                   <span className="flex items-center gap-1">
                     <MapPin className="w-3 h-3" />
@@ -711,7 +758,7 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
                 <div>
                   <h4 className="font-semibold text-sm text-[#202A29] dark:text-[#F4F2ED]">{donor.fullName}</h4>
                   <p className="text-xs text-[#761D32] dark:text-[#F4A5B5] font-mono font-semibold">
-                    {donor.bloodGroup} · {donor.batch}
+                    {donor.bloodGroup} · {formatCompactBatch(donor.batch)}
                   </p>
                 </div>
               </div>
@@ -787,6 +834,7 @@ export const DonorProfileView: React.FC<DonorProfileViewProps> = ({
                     required
                     value={batch}
                     onChange={(e) => setBatch(e.target.value)}
+                    placeholder="e.g. Z-34"
                     className={fieldInputClass}
                   />
                 </div>

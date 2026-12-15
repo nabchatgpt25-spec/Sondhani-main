@@ -42,7 +42,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>('O+');
-  const [batch, setBatch] = useState('SZMC 2nd Year MBBS');
+  const [batch, setBatch] = useState('Z-34');
   const [districtArea, setDistrictArea] = useState('SZMC Campus, Bogura');
   const [phoneNumber, setPhoneNumber] = useState('');
   const [claimSuperAdmin, setClaimSuperAdmin] = useState(bootstrapNeedsSuperAdmin);
@@ -323,7 +323,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                     required
                     value={batch}
                     onChange={(e) => setBatch(e.target.value)}
-                    placeholder="SZMC 3rd Year"
+                    placeholder="Z-34"
                     className={`${inputClass} px-3`}
                   />
                 </div>

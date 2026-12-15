@@ -40,21 +40,21 @@ export const Skeleton: React.FC<{ className?: string }> = ({ className = 'h-4 w-
 );
 
 export const DonorCardSkeleton: React.FC = () => (
-  <div className="rounded-[var(--radius-card)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 space-y-4">
-    <div className="flex items-center gap-3">
-      <Skeleton className="w-12 h-12 rounded-[var(--radius-md)] shrink-0" />
-      <div className="flex-1 space-y-2">
-        <Skeleton className="h-4 w-3/5" />
-        <Skeleton className="h-3 w-2/5" />
+  <div className="rounded-[22px] border border-white/85 dark:border-white/10 bg-white/70 dark:bg-[#141922]/80 backdrop-blur-xl p-4 xl:p-[18px] space-y-3 shadow-[0_18px_42px_-16px_rgba(165,24,48,0.10)]">
+    <div className="flex items-start justify-between gap-2.5">
+      <div className="flex items-center gap-3 flex-1 min-w-0">
+        <Skeleton className="w-12 h-12 rounded-full shrink-0" />
+        <div className="flex-1 space-y-2">
+          <Skeleton className="h-3.5 w-3/4 rounded-full" />
+          <Skeleton className="h-3 w-4/5 rounded-full" />
+        </div>
       </div>
+      <Skeleton className="w-10 h-12 rounded-2xl shrink-0" />
     </div>
-    <div className="space-y-2 pt-2 border-t border-[var(--border-subtle)]">
-      <Skeleton className="h-3 w-4/5" />
-      <Skeleton className="h-3 w-3/5" />
-    </div>
-    <div className="flex gap-2 pt-1">
-      <Skeleton className="h-9 flex-1" />
-      <Skeleton className="h-9 flex-1" />
+    <Skeleton className="h-10 w-full rounded-2xl" />
+    <div className="flex gap-2 pt-0.5">
+      <Skeleton className="h-9 flex-1 rounded-full" />
+      <Skeleton className="h-9 flex-[1.2] rounded-full" />
     </div>
   </div>
 );

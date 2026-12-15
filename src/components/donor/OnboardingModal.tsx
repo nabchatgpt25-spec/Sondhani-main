@@ -36,7 +36,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
   const [fullName, setFullName] = useState(initialDonor?.fullName || '');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>(initialDonor?.bloodGroup || 'O+');
-  const [batch, setBatch] = useState(initialDonor?.batch || 'SZMC 2nd Year MBBS');
+  const [batch, setBatch] = useState(initialDonor?.batch || 'Z-34');
   const [districtArea, setDistrictArea] = useState(initialDonor?.districtArea || 'SZMC Campus, Bogura');
   const [avatarUrl, setAvatarUrl] = useState(initialDonor?.avatarUrl || '');
   const [availability, setAvailability] = useState<'available' | 'ineligible'>(
@@ -56,7 +56,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       if (initialDonor) {
         setFullName(initialDonor.fullName || '');
         setBloodGroup(initialDonor.bloodGroup || 'O+');
-        setBatch(initialDonor.batch || 'SZMC 2nd Year MBBS');
+        setBatch(initialDonor.batch || 'Z-34');
         setDistrictArea(initialDonor.districtArea || 'SZMC Campus, Bogura');
         setAvatarUrl(initialDonor.avatarUrl || '');
         setAvailability(initialDonor.availabilityStatus === 'ineligible' ? 'ineligible' : 'available');
@@ -234,7 +234,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     type="text"
                     value={batch}
                     onChange={(e) => setBatch(e.target.value)}
-                    placeholder="e.g. SZMC 2nd Year MBBS / SZMC 31st Batch / Intern Doctor"
+                    placeholder="e.g. Z-34, Z-33, Z-32"
                     className={`${inputClass} pl-9 pr-3`}
                   />
                 </div>

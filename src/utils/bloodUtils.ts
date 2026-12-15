@@ -181,3 +181,35 @@ export function evaluateDonorEligibility(
     readyForReminder: false,
   };
 }
+
+export function formatCompactBatch(rawBatch?: string): string {
+  const trimmed = (rawBatch || '').trim();
+  if (!trimmed) return 'Z-34';
+
+  const zMatch = trimmed.match(/\b[zZ]\s*[-–]?\s*(\d{1,3})\b/);
+  if (zMatch) {
+    return `Z-${zMatch[1]}`;
+  }
+
+  const batchNumMatch = trimmed.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s*Batch\b/i);
+  if (batchNumMatch) {
+    return `Z-${batchNumMatch[1]}`;
+  }
+
+  const bareNumberMatch = trimmed.match(/^\d{1,2}$/);
+  if (bareNumberMatch) {
+    return `Z-${bareNumberMatch[0]}`;
+  }
+
+  const lower = trimmed.toLowerCase();
+  if (lower.includes('1st year')) return 'Z-34';
+  if (lower.includes('2nd year')) return 'Z-33';
+  if (lower.includes('3rd year')) return 'Z-32';
+  if (lower.includes('4th year')) return 'Z-31';
+  if (lower.includes('5th year')) return 'Z-30';
+  if (lower.includes('intern')) return 'Z-29';
+  if (lower.includes('alumni')) return 'Z-18';
+  if (lower === 'szmc' || lower === 'szmc mbbs' || lower === 'szmc donor') return 'Z-34';
+
+  return trimmed.replace(/^SZMC\s+/i, '');
+}

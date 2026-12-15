@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import {
   AccountStatus,
   Achievement,
@@ -40,7 +41,9 @@ import { AuthModal, RecoveryCredentials } from './components/auth/AuthModal';
 import { EmergencyBanner } from './components/home/EmergencyBanner';
 import { HeroSection } from './components/home/HeroSection';
 import { LiveStatsSection } from './components/home/LiveStatsSection';
+import { BloodGroupAvailabilitySection } from './components/home/BloodGroupAvailabilitySection';
 import { JourneySection } from './components/home/JourneySection';
+import { OurCommunitySection } from './components/home/OurCommunitySection';
 
 // Blood / Directory components
 import { FindBloodView } from './components/blood/FindBloodView';
@@ -179,11 +182,14 @@ export default function App() {
   const [isQuickJumpOpen, setIsQuickJumpOpen] = useState(false);
   const [selectedEmergencyRequest, setSelectedEmergencyRequest] = useState<BloodRequest | null>(null);
   const [selectedDonorForContact, setSelectedDonorForContact] = useState<Donor | null>(null);
+  const [contactedDonorIds, setContactedDonorIds] = useState<string[]>([]);
   const [selectedCertificate, setSelectedCertificate] = useState<Certificate | null>(null);
   const [isVerifyModalOpen, setIsVerifyModalOpen] = useState(Boolean(initialCertParam));
   const [verifyCertId, setVerifyCertId] = useState(initialCertParam || 'SDN-CERT-2026-000142');
   const [unlockedAchievement, setUnlockedAchievement] = useState<Achievement | null>(null);
   const [inspectedDonor, setInspectedDonor] = useState<Donor | null>(null);
+  const [findBloodSearchQuery, setFindBloodSearchQuery] = useState<string>('');
+  const findBloodSearchInputRef = useRef<HTMLInputElement | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -191,12 +197,20 @@ export default function App() {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
+        if (
+          (activeTab === 'find_blood' || activeTab === 'find-blood') &&
+          findBloodSearchInputRef.current &&
+          findBloodSearchInputRef.current.offsetParent !== null
+        ) {
+          findBloodSearchInputRef.current.focus();
+          return;
+        }
         setIsQuickJumpOpen((prev) => !prev);
       }
     };
     window.addEventListener('keydown', onGlobalKeyDown);
     return () => window.removeEventListener('keydown', onGlobalKeyDown);
-  }, []);
+  }, [activeTab]);
 
   useEffect(() => {
     accessTokenRef.current = accessToken;
@@ -1242,12 +1256,65 @@ export default function App() {
   };
 
   const targetProfileDonor = inspectedDonor || currentDonor;
+  const isFindBloodPage = activeTab === 'find-blood' || activeTab === 'find_blood';
 
   return (
+    <MotionConfig reducedMotion="user">
     <div
-      className="site-shell min-h-screen flex flex-col selection:bg-[#761D32] selection:text-white"
-      style={{ backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }}
+      className={`site-shell relative min-h-screen flex flex-col selection:bg-[#761D32] selection:text-white ${
+        isFindBloodPage ? 'overflow-x-clip bg-[#F7F2F4] dark:bg-[#0B0E11]' : ''
+      }`}
+      style={
+        isFindBloodPage
+          ? { color: 'var(--text-primary)' }
+          : { backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }
+      }
     >
+      {/* Continuous Full-Bleed Atmospheric Backdrop behind Header + FindBloodView */}
+      {isFindBloodPage && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          {/* Base Pearlescent-to-Blush-to-Wine Canvas */}
+          <div
+            className="absolute inset-0 dark:opacity-25"
+            style={{
+              background:
+                'linear-gradient(118deg, #FAF7F8 0%, #F7F2F4 34%, #F2D7DF 64%, #C8324D 88%, #8F1127 100%)',
+            }}
+          />
+          {/* Animated Blood-Color Plasma Cloud Layers (upper-right header & hero atmosphere) */}
+          <div
+            className="blood-cloud-drift-a absolute -top-28 -right-20 w-[440px] h-[380px] sm:w-[780px] sm:h-[520px] rounded-full blur-3xl opacity-95 dark:opacity-45"
+            style={{
+              background:
+                'radial-gradient(ellipse at 65% 32%, rgba(145, 13, 35, 0.94) 0%, rgba(196, 36, 62, 0.68) 46%, rgba(243, 198, 209, 0.28) 72%, transparent 88%)',
+            }}
+          />
+          <div
+            className="blood-cloud-drift-b md:hidden absolute -top-12 right-[4%] w-[320px] h-[240px] rounded-full blur-2xl opacity-85 dark:opacity-35"
+            style={{
+              background:
+                'radial-gradient(ellipse at 55% 40%, rgba(225, 29, 72, 0.42) 0%, rgba(251, 182, 206, 0.34) 48%, rgba(255, 255, 255, 0.45) 74%, transparent 90%)',
+            }}
+          />
+          {/* Soft White Luminous Mist behind Top-Left Logo & Center Cards */}
+          <div
+            className="dark:hidden absolute -top-24 -left-24 w-[82%] sm:w-[62%] h-[50%] sm:h-[62%] rounded-full blur-3xl opacity-92"
+            style={{
+              background:
+                'radial-gradient(circle at 38% 36%, rgba(255, 255, 255, 0.96) 0%, rgba(255, 255, 255, 0.6) 54%, transparent 82%)',
+            }}
+          />
+          {/* Subtle Atmospheric Glass Bokeh Circles in Upper-Right */}
+          <div
+            className="hidden md:block absolute top-14 right-[22%] w-28 h-28 rounded-full blur-xl opacity-35 dark:opacity-15"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(255, 255, 255, 0.85) 0%, transparent 70%)',
+            }}
+          />
+        </div>
+      )}
+
       {/* Top Navbar */}
       <Navbar
         currentTab={activeTab}
@@ -1256,6 +1323,10 @@ export default function App() {
         authUser={authUser}
         notifications={notifications}
         siteSettings={siteSettings}
+        variant={isFindBloodPage ? 'atmospheric' : 'default'}
+        donorSearchQuery={findBloodSearchQuery}
+        onDonorSearchChange={setFindBloodSearchQuery}
+        donorSearchInputRef={findBloodSearchInputRef}
         onOpenNotifications={() => setIsNotificationDrawerOpen(true)}
         onOpenEmergencyModal={() => setIsRequestModalOpen(true)}
         onOpenVerifyCert={() => {
@@ -1267,33 +1338,36 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      {/* Official Notices Banner */}
-      <NoticeBanner notices={notices} onOpenNotifications={() => setIsNotificationDrawerOpen(true)} />
+      {/* Official Notices & Emergency Banners (hidden on FindBloodView to match clean atmospheric header composition) */}
+      {!isFindBloodPage && (
+        <div className="relative z-20">
+          <NoticeBanner notices={notices} onOpenNotifications={() => setIsNotificationDrawerOpen(true)} />
 
-      {/* Critical Emergency Banner */}
-      {siteSettings.showEmergencyBanner && (
-        <EmergencyBanner
-          urgentRequest={criticalRequest}
-          onRespond={(req) => setSelectedEmergencyRequest(req)}
-          onViewAll={() => navigateTab('blood_requests')}
-        />
+          {/* Critical Emergency Banner */}
+          {siteSettings.showEmergencyBanner && (
+            <EmergencyBanner
+              urgentRequest={criticalRequest}
+              onRespond={(req) => setSelectedEmergencyRequest(req)}
+              onViewAll={() => navigateTab('blood_requests')}
+            />
+          )}
+        </div>
       )}
 
       {/* Main View Area */}
-      <main className="flex-1 pb-20 md:pb-8">
+      <main className={`relative z-10 flex-1 ${isFindBloodPage ? 'pb-0' : 'pb-20 md:pb-8'}`}>
         {activeTab === 'home' && (
-          <div className="space-y-4">
+          <div>
             <HeroSection
               siteSettings={siteSettings}
               statsSummary={statsSummary}
-              onSelectBloodGroup={(bg) => {
-                setFindBloodInitialGroup(bg);
+              onFindBlood={() => {
+                setFindBloodInitialGroup('ALL');
                 navigateTab('find_blood');
               }}
-              onFindBlood={() => navigateTab('find_blood')}
               onBecomeDonor={() => {
                 if (!authUser) {
-                  setAuthModalInitialMode('login');
+                  setAuthModalInitialMode('signup');
                   setIsAuthModalOpen(true);
                 } else if (currentDonor) {
                   navigateTab('dashboard');
@@ -1307,17 +1381,21 @@ export default function App() {
               <LiveStatsSection
                 statsSummary={statsSummary}
                 isLoading={isBootstrapping}
-                onSelectBloodGroup={(bg) => {
-                  setFindBloodInitialGroup(bg);
-                  navigateTab('find_blood');
-                }}
               />
             )}
+            <BloodGroupAvailabilitySection
+              statsSummary={statsSummary}
+              isLoading={isBootstrapping}
+              onSelectBloodGroup={(bg) => {
+                setFindBloodInitialGroup(bg);
+                navigateTab('find_blood');
+              }}
+            />
             {siteSettings.showJourneySection && (
               <JourneySection
                 onStartJourney={() => {
                   if (!authUser) {
-                    setAuthModalInitialMode('login');
+                    setAuthModalInitialMode('signup');
                     setIsAuthModalOpen(true);
                   } else if (currentDonor) {
                     navigateTab('dashboard');
@@ -1329,6 +1407,12 @@ export default function App() {
                 onExploreCommunity={() => navigateTab('community')}
               />
             )}
+            <OurCommunitySection
+              campsCount={camps.length}
+              postsCount={posts.length}
+              verifiedDonationsCount={statsSummary?.totalVerifiedDonations ?? 0}
+              onNavigate={(tab) => navigateTab(tab)}
+            />
           </div>
         )}
 
@@ -1337,9 +1421,13 @@ export default function App() {
             donors={donors}
             isLoading={isBootstrapping}
             initialBloodGroup={findBloodInitialGroup}
+            searchQuery={findBloodSearchQuery}
+            onSearchQueryChange={setFindBloodSearchQuery}
             onRequestBlood={() => setIsRequestModalOpen(true)}
             onSelectDonor={(donor) => navigateTab('profile', { donor })}
             onOpenContactModal={(donor) => setSelectedDonorForContact(donor)}
+            contactedDonorIds={contactedDonorIds}
+            onNavigate={(tab) => navigateTab(tab)}
           />
         )}
 
@@ -1555,26 +1643,30 @@ export default function App() {
         )}
       </main>
 
-      <Footer
-        siteSettings={siteSettings}
+      {!isFindBloodPage && (
+        <Footer
+          siteSettings={siteSettings}
+          setCurrentTab={(tab) => {
+            navigateTab(tab);
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          onOpenEmergencyModal={() => setIsRequestModalOpen(true)}
+          onOpenVerifyCert={() => {
+            setVerifyCertId('');
+            setIsVerifyModalOpen(true);
+          }}
+          onOpenQuickJump={() => setIsQuickJumpOpen(true)}
+        />
+      )}
+
+      <MobileNav
+        currentTab={activeTab}
+        variant={isFindBloodPage ? 'atmospheric' : 'default'}
         setCurrentTab={(tab) => {
           navigateTab(tab);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         }}
         onOpenEmergencyModal={() => setIsRequestModalOpen(true)}
-        onOpenVerifyCert={() => {
-          setVerifyCertId('');
-          setIsVerifyModalOpen(true);
-        }}
-        onOpenQuickJump={() => setIsQuickJumpOpen(true)}
-      />
-
-      <MobileNav
-        currentTab={activeTab}
-        setCurrentTab={(tab) => {
-          navigateTab(tab);
-          window.scrollTo({ top: 0, behavior: 'smooth' });
-        }}
       />
 
       <NotificationDrawer
@@ -1667,7 +1759,13 @@ export default function App() {
         accessToken={accessToken}
         defaultRequesterName={currentDonor?.fullName || ''}
         onClose={() => setSelectedDonorForContact(null)}
-        onDispatched={(msg) => showToast(msg)}
+        onDispatched={(msg) => {
+          if (selectedDonorForContact) {
+            const targetId = selectedDonorForContact.id;
+            setContactedDonorIds((prev) => (prev.includes(targetId) ? prev : [...prev, targetId]));
+          }
+          showToast(msg);
+        }}
       />
 
       {currentDonor && (
@@ -1756,5 +1854,6 @@ export default function App() {
         />
       )}
     </div>
+    </MotionConfig>
   );
 }

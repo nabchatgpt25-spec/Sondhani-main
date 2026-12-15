@@ -130,6 +130,15 @@ h1, h2, h3, .font-display {
   font-family: var(--font-editorial);
 }
 
+.font-jakarta {
+  font-family: 'Plus Jakarta Sans', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.font-inter {
+  font-family: 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
+}
+
 .font-mono, code, pre {
   font-family: var(--font-mono);
 }
@@ -174,15 +183,17 @@ h1, h2, h3, .font-display {
 }
 
 /* Accessible Focus Rings */
-.theme-focus:focus-visible,
-.sdn-focus-ring:focus-visible,
-button:focus-visible,
-a:focus-visible,
-input:focus-visible,
-select:focus-visible,
-textarea:focus-visible {
-  outline: 2px solid var(--accent-primary);
-  outline-offset: 2px;
+@layer base {
+  .theme-focus:focus-visible,
+  .sdn-focus-ring:focus-visible,
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid var(--accent-primary);
+    outline-offset: 2px;
+  }
 }
 
 .no-scrollbar::-webkit-scrollbar {
@@ -272,6 +283,21 @@ textarea:focus-visible {
   animation: sdn-heart-pop 300ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+@keyframes sdn-breathing-dot {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.3);
+    opacity: 0.45;
+  }
+}
+
+.animate-breathing-dot {
+  animation: sdn-breathing-dot 2.4s ease-in-out infinite;
+}
+
 .btn-tactile {
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1),
     background-color 150ms ease,
@@ -284,12 +310,296 @@ textarea:focus-visible {
   transform: scale(0.98);
 }
 
+/* Blood Group Frosted Glass Motion Primitives (GPU compositor-only) */
+@keyframes sdn-orb-drift-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(48px, -28px, 0) scale(1.08);
+  }
+}
+
+@keyframes sdn-orb-drift-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(-44px, 32px, 0) scale(1.06);
+  }
+}
+
+@keyframes sdn-orb-drift-c {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(32px, 24px, 0) scale(0.94);
+  }
+}
+
+@keyframes sdn-droplet-breathe {
+  0%, 100% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.04);
+  }
+}
+
+@keyframes sdn-ring-pulse {
+  0% {
+    transform: scale(0.94);
+    opacity: 0.45;
+  }
+  70% {
+    transform: scale(1.26);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.26);
+    opacity: 0;
+  }
+}
+
+@keyframes sdn-wave-slide {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.sdn-orb-a {
+  animation: sdn-orb-drift-a 25s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sdn-orb-b {
+  animation: sdn-orb-drift-b 25s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sdn-orb-c {
+  animation: sdn-orb-drift-c 25s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sdn-droplet-breathe {
+  animation: sdn-droplet-breathe 1.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+.sdn-ring-pulse {
+  animation: sdn-ring-pulse 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.sdn-wave-slide {
+  animation: sdn-wave-slide 3.2s linear infinite;
+  will-change: transform;
+}
+
+@keyframes sdn-ring-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes sdn-ambient-aura {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.985);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.02);
+  }
+}
+
+.search-glass-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  padding: 1.5px;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  overflow: hidden;
+}
+
+.search-glass-ring-spinner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 520px;
+  height: 520px;
+  margin-left: -260px;
+  margin-top: -260px;
+  background: conic-gradient(
+    from 0deg,
+    rgba(255, 255, 255, 0.22) 0deg,
+    rgba(255, 255, 255, 0.96) 45deg,
+    rgba(244, 63, 94, 0.45) 95deg,
+    rgba(255, 255, 255, 0.18) 145deg,
+    rgba(255, 255, 255, 0.78) 235deg,
+    rgba(184, 33, 67, 0.35) 285deg,
+    rgba(255, 255, 255, 0.22) 360deg
+  );
+  animation: sdn-ring-spin 6.5s linear infinite;
+  will-change: transform;
+}
+
+.search-ambient-aura {
+  animation: sdn-ambient-aura 4.2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.verified-pro-ring {
+  position: relative;
+  border-radius: 9999px;
+  padding: 2.5px;
+  overflow: hidden;
+}
+
+.verified-pro-ring-spinner {
+  position: absolute;
+  inset: -50%;
+  width: 200%;
+  height: 200%;
+  background: conic-gradient(
+    from 0deg,
+    #4285f4 0deg,
+    #38bdf8 55deg,
+    #34a853 115deg,
+    #fbbc04 175deg,
+    #ea4335 235deg,
+    #a855f7 295deg,
+    #4285f4 360deg
+  );
+  animation: sdn-ring-spin 3.8s linear infinite;
+  will-change: transform;
+}
+
+.verified-pro-aura {
+  position: absolute;
+  inset: -4px;
+  border-radius: 9999px;
+  overflow: hidden;
+  filter: blur(7px);
+  opacity: 0.52;
+  pointer-events: none;
+  animation: sdn-ambient-aura 3.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes sdn-blood-cloud-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: translate3d(-18px, 10px, 0) scale(1.07);
+    opacity: 1;
+  }
+}
+
+@keyframes sdn-blood-cloud-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1.03);
+    opacity: 0.72;
+  }
+  50% {
+    transform: translate3d(16px, -12px, 0) scale(0.96);
+    opacity: 0.94;
+  }
+}
+
+@keyframes sdn-card-wave-flow {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  100% {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
+
+.blood-cloud-drift-a {
+  animation: sdn-blood-cloud-a 12s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.blood-cloud-drift-b {
+  animation: sdn-blood-cloud-b 16s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.donor-blood-wave {
+  animation: sdn-card-wave-flow 6.5s linear infinite;
+  will-change: transform;
+}
+
+.donor-blood-wave-slow {
+  animation: sdn-card-wave-flow 9.5s linear infinite reverse;
+  will-change: transform;
+}
+
+@keyframes sdn-cell-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) rotate(-12deg);
+  }
+  50% {
+    transform: translate3d(0, -6px, 0) rotate(-4deg);
+  }
+}
+
+.blood-cell-float {
+  animation: sdn-cell-float 5.2s ease-in-out infinite;
+  will-change: transform;
+}
+
+.footer-blood-wave {
+  animation: sdn-card-wave-flow 12s linear infinite;
+  will-change: transform;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in,
   .animate-scale-up,
   .animate-drawer-in,
   .animate-heart-pop,
-  .sdn-skeleton {
+  .animate-breathing-dot,
+  .sdn-skeleton,
+  .sdn-orb-a,
+  .sdn-orb-b,
+  .sdn-orb-c,
+  .sdn-droplet-breathe,
+  .sdn-ring-pulse,
+  .sdn-wave-slide,
+  .search-glass-ring-spinner,
+  .search-ambient-aura,
+  .verified-pro-ring-spinner,
+  .verified-pro-aura,
+  .blood-cloud-drift-a,
+  .blood-cloud-drift-b,
+  .donor-blood-wave,
+  .donor-blood-wave-slow,
+  .blood-cell-float,
+  .footer-blood-wave {
     animation: none !important;
   }
 
