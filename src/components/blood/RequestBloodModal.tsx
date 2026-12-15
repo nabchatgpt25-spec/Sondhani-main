@@ -96,242 +96,281 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({
   };
 
   const inputClass =
-    'w-full py-2.5 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs placeholder-[#525E5C] dark:placeholder-[#9BA6A3] focus:outline-none focus:border-[#761D32] dark:focus:border-[#F4A5B5]';
+    'w-full min-h-[42px] py-2.5 rounded-2xl bg-white/75 hover:bg-white/90 focus:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.09] dark:focus:bg-white/[0.11] backdrop-blur-md border border-white/90 dark:border-white/15 shadow-[inset_0_1px_1px_rgba(255,255,255,0.85),0_2px_8px_-2px_rgba(121,26,53,0.05)] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.08)] text-[#171E26] dark:text-white text-[13px] font-medium placeholder-[#6B7280]/75 dark:placeholder-[#9BA6A3]/70 focus:outline-none focus:border-[#C81931]/55 dark:focus:border-[#F4A5B5]/55 focus:ring-2 focus:ring-[#C81931]/15 transition-all';
 
   return (
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 overflow-y-auto animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Emergency Blood Request"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#190A0F]/45 dark:bg-black/70 backdrop-blur-md overflow-y-auto animate-fade-in"
     >
-      <div className="relative w-full max-w-xl my-8 rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] p-6 sm:p-8 shadow-xl animate-scale-up">
+      <div className="relative w-full max-w-xl my-auto overflow-hidden rounded-[28px] bg-[linear-gradient(145deg,rgba(255,255,255,0.9),rgba(255,244,247,0.78))] dark:bg-[linear-gradient(145deg,rgba(24,30,40,0.9),rgba(14,18,24,0.84))] backdrop-blur-2xl backdrop-saturate-[185%] border border-white/95 dark:border-white/15 p-5 sm:p-7 shadow-[0_28px_72px_-14px_rgba(121,26,53,0.34),0_10px_28px_-6px_rgba(15,23,42,0.12),inset_0_1.5px_1.5px_rgba(255,255,255,0.98),inset_0_-1px_1px_rgba(255,255,255,0.35)] dark:shadow-[0_28px_72px_-12px_rgba(0,0,0,0.78),inset_0_1px_1px_rgba(255,255,255,0.16)] max-h-[92vh] overflow-y-auto animate-scale-up">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95 dark:opacity-30"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none -top-16 -right-16 absolute w-40 h-40 rounded-full bg-[#FDA4AF]/25 dark:bg-[#B82143]/20 blur-2xl"
+        />
+
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-xl text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029] transition-colors"
+          className="btn-tactile absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-white/75 hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 backdrop-blur-md border border-white/95 dark:border-white/15 shadow-[0_4px_12px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-center text-[#374151] dark:text-[#D4D8D5] hover:text-[#111827] dark:hover:text-white transition-all"
           aria-label="Close request modal"
         >
-          <X className="w-5 h-5" />
+          <X className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-3.5 mb-6 pr-8">
-          <div className="p-3 rounded-xl bg-[#B92F45] text-white shrink-0">
-            <ShieldAlert className="w-6 h-6" />
+        <div className="relative flex items-center gap-3.5 mb-5 pr-10">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#EE2B44] via-[#C81931] to-[#8F0E22] text-white flex items-center justify-center shrink-0 shadow-[0_10px_24px_-6px_rgba(185,28,44,0.55),inset_0_1px_1px_rgba(255,255,255,0.45)]">
+            <ShieldAlert className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-display text-xl sm:text-2xl font-bold text-[#202A29] dark:text-[#F4F2ED]">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#171E26] dark:text-white leading-tight">
               Emergency Blood Request
             </h2>
-            <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3]">
-              Shaheed Ziaur Rahman Medical College (SZMC), Bogura
+            <p className="text-xs text-[#4B5563] dark:text-[#9BA6A3] mt-0.5">
+              Quickly alert compatible donors near SZMC Hospital, Bogura
             </p>
           </div>
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-[#FDF2F4] dark:bg-[#221116] border border-[#B92F45]/35 text-xs text-[#641626] dark:text-[#FAD7DD] flex items-start gap-2">
+          <div className="mb-4 p-3 rounded-2xl bg-[#FDF2F4]/90 dark:bg-[#2A1218]/90 backdrop-blur-md border border-[#B92F45]/35 text-xs text-[#641626] dark:text-[#FAD7DD] flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-2">
-              Required Blood Group <span className="text-[#B92F45]">*</span>
-            </label>
-            <div className="grid grid-cols-4 sm:grid-cols-8 gap-2">
-              {BLOOD_GROUPS.map((bg) => (
-                <button
-                  type="button"
-                  key={bg}
-                  onClick={() => setBloodGroup(bg)}
-                  className={`py-2 rounded-xl text-xs font-mono font-bold transition-colors ${
-                    bloodGroup === bg
-                      ? 'bg-[#761D32] text-white'
-                      : 'bg-[#F7F5F1] dark:bg-[#192029] text-[#202A29] dark:text-[#F4F2ED] border border-[#E2DDD5] dark:border-[#232B33] hover:border-[#761D32]/50'
-                  }`}
-                >
-                  {bg}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <form onSubmit={handleSubmit} className="relative space-y-3.5">
+          {/* Group 1: Blood & Urgency */}
+          <div className="rounded-2xl bg-white/55 dark:bg-white/[0.04] backdrop-blur-md border border-white/80 dark:border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-none p-3.5 sm:p-4 space-y-3.5">
             <div>
-              <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
-                Units (Bags) Required
+              <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-2">
+                1. Which blood group do you need? <span className="text-[#C81931]">*</span>
               </label>
-              <div className="flex items-center gap-2">
-                {[1, 2, 3, 4].map((num) => (
+              <div className="grid grid-cols-4 sm:grid-cols-8 gap-1.5">
+                {BLOOD_GROUPS.map((bg) => (
                   <button
                     type="button"
-                    key={num}
-                    onClick={() => setUnitsRequired(num)}
-                    className={`flex-1 py-2 rounded-xl text-xs font-semibold transition-colors ${
-                      unitsRequired === num
-                        ? 'bg-[#202A29] dark:bg-[#F4F2ED] text-white dark:text-[#12171E]'
-                        : 'bg-[#F7F5F1] dark:bg-[#192029] text-[#202A29] dark:text-[#F4F2ED] border border-[#E2DDD5] dark:border-[#232B33]'
+                    key={bg}
+                    onClick={() => setBloodGroup(bg)}
+                    className={`min-h-[38px] rounded-xl text-xs font-mono font-bold transition-all ${
+                      bloodGroup === bg
+                        ? 'bg-gradient-to-b from-[#EE2B44] to-[#981026] text-white shadow-[0_6px_14px_-3px_rgba(185,28,44,0.48)] scale-[1.03]'
+                        : 'bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-[#171E26] dark:text-white border border-white/90 dark:border-white/12'
                     }`}
                   >
-                    {num} {num === 1 ? 'Unit' : 'Units'}
+                    {bg}
                   </button>
                 ))}
               </div>
             </div>
 
-            <div>
-              <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
-                Urgency Level
-              </label>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(['normal', 'urgent', 'critical'] as UrgencyLevel[]).map((lvl) => (
-                  <button
-                    type="button"
-                    key={lvl}
-                    onClick={() => setUrgency(lvl)}
-                    className={`py-2 rounded-xl text-[11px] font-mono font-bold uppercase transition-colors ${
-                      urgency === lvl
-                        ? lvl === 'critical'
-                          ? 'bg-[#B92F45] text-white'
-                          : lvl === 'urgent'
-                          ? 'bg-[#D97706] text-white'
-                          : 'bg-[#3B6B58] text-white'
-                        : 'bg-[#F7F5F1] dark:bg-[#192029] text-[#525E5C] dark:text-[#9BA6A3] border border-[#E2DDD5] dark:border-[#232B33]'
-                    }`}
-                  >
-                    {lvl}
-                  </button>
-                ))}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
+                  Units (Bags)
+                </label>
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[1, 2, 3, 4].map((num) => (
+                    <button
+                      type="button"
+                      key={num}
+                      onClick={() => setUnitsRequired(num)}
+                      className={`min-h-[38px] rounded-xl text-xs font-semibold transition-all ${
+                        unitsRequired === num
+                          ? 'bg-[#171E26] dark:bg-white text-white dark:text-[#12171E] shadow-xs'
+                          : 'bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-[#171E26] dark:text-white border border-white/90 dark:border-white/12'
+                      }`}
+                    >
+                      {num}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
+                  Urgency
+                </label>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {(['normal', 'urgent', 'critical'] as UrgencyLevel[]).map((lvl) => (
+                    <button
+                      type="button"
+                      key={lvl}
+                      onClick={() => setUrgency(lvl)}
+                      className={`min-h-[38px] rounded-xl text-[11px] font-bold capitalize transition-all ${
+                        urgency === lvl
+                          ? lvl === 'critical'
+                            ? 'bg-gradient-to-b from-[#EE2B44] to-[#A61428] text-white shadow-xs'
+                            : lvl === 'urgent'
+                            ? 'bg-[#D97706] text-white shadow-xs'
+                            : 'bg-[#2D6A4F] text-white shadow-xs'
+                          : 'bg-white/75 hover:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.12] text-[#4B5563] dark:text-[#D4D8D5] border border-white/90 dark:border-white/12'
+                      }`}
+                    >
+                      {lvl}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
-              Hospital Location &amp; Ward Details
-            </label>
-            <div className="relative">
-              <MapPin className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                required
-                value={hospitalLocation}
-                onChange={(e) => setHospitalLocation(e.target.value)}
-                placeholder="e.g. SZMC Hospital, Surgery Ward 2, Bed 12"
-                className={`${inputClass} pl-9 pr-3`}
+          {/* Group 2: Where & When */}
+          <div className="rounded-2xl bg-white/55 dark:bg-white/[0.04] backdrop-blur-md border border-white/80 dark:border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-none p-3.5 sm:p-4 space-y-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
+                2. Hospital &amp; Ward
+              </label>
+              <div className="relative">
+                <MapPin className="w-4 h-4 text-[#6B7280] dark:text-[#9BA6A3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  required
+                  value={hospitalLocation}
+                  onChange={(e) => setHospitalLocation(e.target.value)}
+                  placeholder="e.g. SZMC Hospital, Surgery Ward 2, Bed 12"
+                  className={`${inputClass} pl-10 pr-3.5`}
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
+                  Date Needed
+                </label>
+                <div className="relative">
+                  <Calendar className="w-4 h-4 text-[#6B7280] dark:text-[#9BA6A3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="date"
+                    required
+                    value={requiredDate}
+                    onChange={(e) => setRequiredDate(e.target.value)}
+                    className={`${inputClass} pl-10 pr-3.5`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-1.5">
+                  <label className="block text-xs font-semibold text-[#171E26] dark:text-white">
+                    Time Window
+                  </label>
+                  <div className="flex items-center gap-1">
+                    {['Right now', 'Within 3 hours'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => setRequiredTime(preset)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border transition-colors ${
+                          requiredTime === preset
+                            ? 'bg-[#761D32] text-white border-[#761D32]'
+                            : 'bg-white/70 dark:bg-white/10 text-[#4B5563] dark:text-[#D4D8D5] border-white/80 dark:border-white/10 hover:bg-white'
+                        }`}
+                      >
+                        {preset === 'Right now' ? 'Now' : '3 hrs'}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="relative">
+                  <Clock className="w-4 h-4 text-[#6B7280] dark:text-[#9BA6A3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={requiredTime}
+                    onChange={(e) => setRequiredTime(e.target.value)}
+                    placeholder="e.g. Within 2 hours, Today 4:00 PM"
+                    className={`${inputClass} pl-10 pr-3.5`}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Group 3: Contact Info */}
+          <div className="rounded-2xl bg-white/55 dark:bg-white/[0.04] backdrop-blur-md border border-white/80 dark:border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.8)] dark:shadow-none p-3.5 sm:p-4 space-y-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
+                  3. Your Name <span className="text-[#C81931]">*</span>
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-[#6B7280] dark:text-[#9BA6A3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    required
+                    value={requesterName}
+                    onChange={(e) => setRequesterName(e.target.value)}
+                    placeholder="e.g. Dr. Mahmud / Attendant"
+                    className={`${inputClass} pl-10 pr-3.5`}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
+                  Phone Number <span className="text-[#C81931]">*</span>
+                </label>
+                <div className="relative">
+                  <Phone className="w-4 h-4 text-[#6B7280] dark:text-[#9BA6A3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="tel"
+                    required
+                    value={contactPhone}
+                    onChange={(e) => setContactPhone(e.target.value)}
+                    placeholder="017XX-XXXXXX"
+                    className={`${inputClass} pl-10 pr-3.5`}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
+                Patient Note <span className="font-normal text-[#6B7280] dark:text-[#9BA6A3]">(Optional)</span>
+              </label>
+              <textarea
+                rows={2}
+                value={additionalInfo}
+                onChange={(e) => setAdditionalInfo(e.target.value)}
+                placeholder="e.g. Pre-operative cross-match ready, Cesarean section emergency..."
+                className="w-full p-3 rounded-2xl bg-white/75 hover:bg-white/90 focus:bg-white dark:bg-white/[0.06] dark:focus:bg-white/[0.11] backdrop-blur-md border border-white/90 dark:border-white/15 text-[#171E26] dark:text-white text-[13px] font-medium placeholder-[#6B7280]/75 dark:placeholder-[#9BA6A3]/70 focus:outline-none focus:border-[#C81931]/55 focus:ring-2 focus:ring-[#C81931]/15 transition-all"
               />
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
-                Required Date
-              </label>
-              <div className="relative">
-                <Calendar className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="date"
-                  required
-                  value={requiredDate}
-                  onChange={(e) => setRequiredDate(e.target.value)}
-                  className={`${inputClass} pl-9 pr-3`}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
-                Required Time / Window
-              </label>
-              <div className="relative">
-                <Clock className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  required
-                  value={requiredTime}
-                  onChange={(e) => setRequiredTime(e.target.value)}
-                  placeholder="e.g. Within 2 hours, Today 4:00 PM"
-                  className={`${inputClass} pl-9 pr-3`}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
-                Attendant / Requester Name <span className="text-[#B92F45]">*</span>
-              </label>
-              <div className="relative">
-                <User className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  required
-                  value={requesterName}
-                  onChange={(e) => setRequesterName(e.target.value)}
-                  placeholder="e.g. Dr. Mahmud / Patient's Brother"
-                  className={`${inputClass} pl-9 pr-3`}
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
-                Contact Phone Number <span className="text-[#B92F45]">*</span>
-              </label>
-              <div className="relative">
-                <Phone className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="tel"
-                  required
-                  value={contactPhone}
-                  onChange={(e) => setContactPhone(e.target.value)}
-                  placeholder="017XX-XXXXXX"
-                  className={`${inputClass} pl-9 pr-3`}
-                />
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
-              Medical Details &amp; Patient Condition
-            </label>
-            <textarea
-              rows={2}
-              value={additionalInfo}
-              onChange={(e) => setAdditionalInfo(e.target.value)}
-              placeholder="e.g. Pre-operative cross-match ready, Cesarean section emergency, Thalassemia transfusion..."
-              className="w-full p-3 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs placeholder-[#525E5C] dark:placeholder-[#9BA6A3] focus:outline-none focus:border-[#761D32] dark:focus:border-[#F4A5B5]"
-            />
-          </div>
-
-          <div className="p-3 rounded-xl bg-[#FDF2F4] dark:bg-[#221116] border border-[#B92F45]/25 flex items-start gap-2.5 text-[11px] text-[#641626] dark:text-[#FAD7DD]">
-            <AlertTriangle className="w-4 h-4 text-[#B92F45] dark:text-[#F87171] shrink-0 mt-0.5" />
+          <div className="p-3 rounded-2xl bg-[#FDF2F4]/80 dark:bg-[#2A1218]/75 backdrop-blur-md border border-[#B92F45]/25 flex items-start gap-2.5 text-[11.5px] text-[#641626] dark:text-[#FAD7DD]">
+            <AlertTriangle className="w-4 h-4 text-[#C81931] dark:text-[#F87171] shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              Critical alerts notify compatible donors immediately; standard requests are triaged by the Sondhani SZMC Desk. Only genuine medical requirements are accepted.
+              Critical alerts notify compatible donors immediately; standard requests are triaged by the Sondhani SZMC Desk.
             </p>
           </div>
 
-          <div className="pt-2 flex items-center justify-end gap-3">
+          <div className="pt-1 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] hover:bg-[#EFECE5] dark:hover:bg-[#232B33] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold"
+              className="btn-tactile min-h-[44px] px-5 py-2 rounded-full bg-white/70 hover:bg-white dark:bg-white/[0.07] dark:hover:bg-white/[0.14] border border-white/90 dark:border-white/15 text-[#171E26] dark:text-white text-xs font-semibold shadow-xs transition-all"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-[40px] px-6 py-2 rounded-xl bg-[#B92F45] hover:bg-[#9E2438] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-2 transition-colors"
+              className="btn-tactile min-h-[44px] flex-1 sm:flex-initial px-6 py-2 rounded-full bg-gradient-to-b from-[#EE2B44] via-[#C81931] to-[#8F0E22] hover:brightness-105 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-[0_12px_26px_-6px_rgba(185,28,44,0.58),inset_0_1.5px_1.5px_rgba(255,255,255,0.45)] transition-all"
             >
               {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Droplet className="w-4 h-4 fill-white" />}
-              <span>{submitting ? 'Submitting...' : 'Submit Request'}</span>
+              <span>{submitting ? 'Submitting...' : 'Broadcast Request'}</span>
             </button>
           </div>
         </form>

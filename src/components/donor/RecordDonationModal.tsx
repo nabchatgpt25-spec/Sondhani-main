@@ -78,106 +78,120 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
   };
 
   const inputClass =
-    'w-full py-2.5 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs focus:outline-none focus:border-[#761D32] dark:focus:border-[#F4A5B5]';
+    'w-full min-h-[44px] py-2.5 rounded-2xl bg-white/75 hover:bg-white/90 focus:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.09] dark:focus:bg-white/[0.11] backdrop-blur-md border border-white/90 dark:border-white/15 shadow-[inset_0_1px_1px_rgba(255,255,255,0.85),0_2px_8px_-2px_rgba(121,26,53,0.05)] text-[#171E26] dark:text-white text-[13px] font-medium focus:outline-none focus:border-[#C81931]/55 focus:ring-2 focus:ring-[#C81931]/15 transition-all';
 
   return (
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 overflow-y-auto animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Record Blood Donation"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#190A0F]/45 dark:bg-black/70 backdrop-blur-md overflow-y-auto animate-fade-in"
     >
-      <div className="relative w-full max-w-lg my-auto rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] p-6 sm:p-8 shadow-xl animate-scale-up">
+      <div className="relative w-full max-w-lg my-auto overflow-hidden rounded-[28px] bg-[linear-gradient(145deg,rgba(255,255,255,0.9),rgba(255,244,247,0.78))] dark:bg-[linear-gradient(145deg,rgba(24,30,40,0.9),rgba(14,18,24,0.84))] backdrop-blur-2xl backdrop-saturate-[185%] border border-white/95 dark:border-white/15 p-5 sm:p-7 shadow-[0_28px_72px_-14px_rgba(121,26,53,0.34),0_10px_28px_-6px_rgba(15,23,42,0.12),inset_0_1.5px_1.5px_rgba(255,255,255,0.98),inset_0_-1px_1px_rgba(255,255,255,0.35)] dark:shadow-[0_28px_72px_-12px_rgba(0,0,0,0.78),inset_0_1px_1px_rgba(255,255,255,0.16)] max-h-[92vh] overflow-y-auto animate-scale-up">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95 dark:opacity-30"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none -top-14 -right-14 absolute w-36 h-36 rounded-full bg-[#FDA4AF]/25 dark:bg-[#B82143]/20 blur-2xl"
+        />
+
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-5 right-5 p-2 rounded-xl text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029] transition-colors"
+          className="btn-tactile absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-white/75 hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 backdrop-blur-md border border-white/95 dark:border-white/15 shadow-[0_4px_12px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-center text-[#374151] dark:text-[#D4D8D5] hover:text-[#111827] dark:hover:text-white transition-all"
           aria-label="Close record donation modal"
         >
-          <X className="w-5 h-5" />
+          <X className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-3.5 mb-6 pr-8">
-          <div className="p-3 rounded-xl bg-[#761D32] text-white shrink-0">
-            <Droplet className="w-6 h-6 fill-white" />
+        <div className="relative flex items-center gap-3.5 mb-5 pr-10">
+          <div className="w-11 h-11 rounded-full bg-gradient-to-b from-[#EE2B44] via-[#C81931] to-[#8F0E22] text-white flex items-center justify-center shrink-0 shadow-[0_10px_24px_-6px_rgba(185,28,44,0.55),inset_0_1px_1px_rgba(255,255,255,0.45)]">
+            <Droplet className="w-5 h-5 fill-white" />
           </div>
           <div>
-            <h2 className="font-display text-xl font-bold text-[#202A29] dark:text-[#F4F2ED]">
+            <h2 className="font-display text-lg font-bold text-[#171E26] dark:text-white leading-tight">
               Record Blood Donation
             </h2>
-            <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3]">
+            <p className="text-xs text-[#4B5563] dark:text-[#9BA6A3] mt-0.5">
               Submit your donation for official Sondhani SZMC verification
             </p>
           </div>
         </div>
 
         {error && (
-          <div className="mb-4 p-3 rounded-xl bg-[#FDF2F4] dark:bg-[#221116] border border-[#B92F45]/35 text-xs text-[#641626] dark:text-[#FAD7DD] flex items-start gap-2">
+          <div className="mb-4 p-3 rounded-2xl bg-[#FDF2F4]/90 dark:bg-[#2A1218]/90 backdrop-blur-md border border-[#B92F45]/35 text-xs text-[#641626] dark:text-[#FAD7DD] flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="p-3.5 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] flex items-center justify-between text-xs">
-            <span className="text-[#525E5C] dark:text-[#9BA6A3]">Next Sequential Donation</span>
-            <span className="font-mono font-bold text-[#761D32] dark:text-[#F4A5B5] text-sm tabular-nums">
+        <form onSubmit={handleSubmit} className="relative space-y-3.5">
+          <div className="p-3.5 rounded-2xl bg-[#ECF7F2]/75 dark:bg-[#132920]/65 backdrop-blur-md border border-[#8CA69A]/45 dark:border-[#8CA69A]/25 flex items-center justify-between text-xs">
+            <span className="font-semibold text-[#1E4033] dark:text-[#A3D1BD]">Next Sequential Donation</span>
+            <span className="font-mono font-bold px-2.5 py-0.5 rounded-full bg-gradient-to-b from-[#EE2B44] to-[#981026] text-white text-xs tabular-nums shadow-xs">
               #{currentDonationCount + 1}
             </span>
           </div>
 
-          <div>
-            <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
-              Date of Donation
-            </label>
-            <div className="relative">
-              <Calendar className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="date"
-                required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                className={`${inputClass} pl-9 pr-3`}
-              />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
+                Date of Donation
+              </label>
+              <div className="relative">
+                <Calendar className="w-4 h-4 text-[#6B7280] dark:text-[#9BA6A3] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <input
+                  type="date"
+                  required
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  className={`${inputClass} pl-10 pr-3.5`}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
+                Blood Group Donated
+              </label>
+              <select
+                value={bloodGroup}
+                onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
+                className={`${inputClass} px-3.5`}
+              >
+                {BLOOD_GROUPS.map((bg) => (
+                  <option key={bg} value={bg}>
+                    {bg}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
               Donation Facility / Location (SZMC)
             </label>
             <div className="relative">
-              <MapPin className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
+              <MapPin className="w-4 h-4 text-[#6B7280] dark:text-[#9BA6A3] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 required
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 placeholder="e.g. SZMC Blood Bank, OT Room, or Camp"
-                className={`${inputClass} pl-9 pr-3`}
+                className={`${inputClass} pl-10 pr-3.5`}
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
-              Blood Group Donated
-            </label>
-            <select
-              value={bloodGroup}
-              onChange={(e) => setBloodGroup(e.target.value as BloodGroup)}
-              className={`${inputClass} px-3`}
-            >
-              {BLOOD_GROUPS.map((bg) => (
-                <option key={bg} value={bg}>
-                  {bg}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-mono font-semibold text-[#525E5C] dark:text-[#9BA6A3] uppercase tracking-wider mb-1.5">
+            <label className="block text-xs font-semibold text-[#171E26] dark:text-white mb-1.5">
               Details / Attendant or Patient Name
             </label>
             <textarea
@@ -185,16 +199,16 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g. Transfused for patient in CCU Bed 4"
-              className="w-full p-3 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs focus:outline-none focus:border-[#761D32] dark:focus:border-[#F4A5B5]"
+              className="w-full p-3.5 rounded-2xl bg-white/75 hover:bg-white/90 focus:bg-white dark:bg-white/[0.06] dark:focus:bg-white/[0.11] backdrop-blur-md border border-white/90 dark:border-white/15 text-[#171E26] dark:text-white text-[13px] font-medium focus:outline-none focus:border-[#C81931]/55 focus:ring-2 focus:ring-[#C81931]/15 transition-all"
             />
           </div>
 
-          <div className="flex items-center justify-between gap-3 p-3 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] text-xs">
-            <div className="flex items-center gap-2 text-[#202A29] dark:text-[#F4F2ED]">
+          <div className="flex items-center justify-between gap-3 p-3.5 rounded-2xl bg-white/65 dark:bg-white/[0.05] backdrop-blur-md border border-white/90 dark:border-white/12 text-xs">
+            <div className="flex items-center gap-2 text-[#171E26] dark:text-white font-medium">
               {proofUrl ? (
-                <FileCheck2 className="w-4 h-4 text-[#3B6B58] dark:text-[#A3D1BD] shrink-0" />
+                <FileCheck2 className="w-4 h-4 text-[#1E4033] dark:text-[#A3D1BD] shrink-0" />
               ) : (
-                <Upload className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] shrink-0" />
+                <Upload className="w-4 h-4 text-[#6B7280] dark:text-[#9BA6A3] shrink-0" />
               )}
               <span>
                 {proofUrl ? 'Blood bank slip attached (private)' : 'Blood Bank Slip / Proof (Optional)'}
@@ -205,12 +219,12 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
                 <button
                   type="button"
                   onClick={() => setProofUrl(undefined)}
-                  className="text-[11px] text-[#525E5C] hover:text-[#B92F45]"
+                  className="text-[11px] font-semibold text-[#4B5563] hover:text-[#C81931]"
                 >
                   Remove
                 </button>
               )}
-              <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#FFFFFF] dark:bg-[#192029] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] font-semibold text-[11px]">
+              <label className="cursor-pointer px-3.5 py-1.5 rounded-full bg-white/85 hover:bg-white dark:bg-white/10 border border-white/95 dark:border-white/15 text-[#171E26] dark:text-white font-semibold text-[11px] shadow-xs">
                 {uploadingProof ? 'Uploading...' : proofUrl ? 'Replace' : 'Upload File'}
                 <input
                   type="file"
@@ -237,26 +251,25 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-[#EFECE5]/75 dark:bg-[#192029] border border-[#E2DDD5] dark:border-[#232B33] flex items-start gap-2 text-[11px] text-[#525E5C] dark:text-[#9BA6A3]">
-            <Info className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5] shrink-0 mt-0.5" />
+          <div className="p-3.5 rounded-2xl bg-white/60 dark:bg-white/[0.04] backdrop-blur-md border border-white/85 dark:border-white/10 flex items-start gap-2 text-[11.5px] text-[#4B5563] dark:text-[#9BA6A3]">
+            <Info className="w-4 h-4 text-[#C81931] dark:text-[#F4A5B5] shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              In accordance with Sondhani governance rules, this entry remains{' '}
-              <strong className="text-[#202A29] dark:text-[#F4F2ED]">Pending Verification</strong> until an authorized Sondhani Admin verifies and approves it.
+              This entry remains <strong className="text-[#171E26] dark:text-white">Pending Verification</strong> until an authorized Sondhani Admin approves it.
             </p>
           </div>
 
-          <div className="pt-2 flex items-center justify-end gap-2">
+          <div className="pt-1 flex items-center justify-end gap-2.5">
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[40px] px-4 py-2 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold"
+              className="btn-tactile min-h-[44px] px-5 py-2 rounded-full bg-white/70 hover:bg-white dark:bg-white/[0.07] dark:hover:bg-white/[0.14] border border-white/90 dark:border-white/15 text-[#171E26] dark:text-white text-xs font-semibold shadow-xs transition-all"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={loading}
-              className="min-h-[40px] px-5 py-2 rounded-xl bg-[#761D32] hover:bg-[#5E1627] disabled:opacity-60 text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              className="btn-tactile min-h-[44px] flex-1 sm:flex-initial px-6 py-2 rounded-full bg-gradient-to-b from-[#EE2B44] via-[#C81931] to-[#8F0E22] hover:brightness-105 disabled:opacity-60 text-white text-xs font-semibold flex items-center justify-center gap-2 shadow-[0_12px_26px_-6px_rgba(185,28,44,0.58),inset_0_1.5px_1.5px_rgba(255,255,255,0.45)] transition-all"
             >
               {loading && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
               <span>{loading ? 'Submitting...' : 'Submit for Verification'}</span>

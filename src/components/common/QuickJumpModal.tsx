@@ -363,35 +363,40 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4 bg-black/65 animate-fade-in"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4 bg-[#190A0F]/45 dark:bg-black/70 backdrop-blur-md animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Quick Jump Navigation"
     >
-      <div className="w-full max-w-xl rounded-[var(--radius-lg)] border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-[var(--shadow-modal)] overflow-hidden animate-scale-up">
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--border-subtle)]">
-          <Search className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
+      <div className="relative w-full max-w-xl rounded-[28px] bg-[linear-gradient(145deg,rgba(255,255,255,0.92),rgba(255,244,247,0.82))] dark:bg-[linear-gradient(145deg,rgba(24,30,40,0.92),rgba(14,18,24,0.86))] backdrop-blur-2xl backdrop-saturate-[185%] border border-white/95 dark:border-white/15 text-[#171E26] dark:text-white shadow-[0_28px_72px_-14px_rgba(121,26,53,0.34),0_10px_28px_-6px_rgba(15,23,42,0.12),inset_0_1.5px_1.5px_rgba(255,255,255,0.98)] dark:shadow-[0_28px_72px_-12px_rgba(0,0,0,0.78)] overflow-hidden animate-scale-up">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95 dark:opacity-30"
+        />
+
+        <div className="flex items-center gap-3 px-5 py-3.5 border-b border-white/80 dark:border-white/10">
+          <Search className="w-4 h-4 text-[#4B5563] dark:text-[#9BA6A3] shrink-0" />
           <input
             ref={inputRef}
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to section, blood group (O-), donor, ward request, or action..."
-            className="w-full bg-transparent text-sm outline-none text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/70"
+            className="w-full bg-transparent text-sm font-medium outline-none text-[#171E26] dark:text-white placeholder:text-[#6B7280]/75 dark:placeholder:text-[#9BA6A3]/70"
           />
           <button
             type="button"
             onClick={onClose}
-            className="btn-tactile p-1 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-inset)]"
+            className="btn-tactile w-8 h-8 rounded-full bg-white/75 hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 border border-white/95 dark:border-white/15 flex items-center justify-center text-[#374151] dark:text-[#D4D8D5] hover:text-[#111827] dark:hover:text-white shadow-xs shrink-0"
             aria-label="Close Quick Jump"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="max-h-[58vh] overflow-y-auto p-2 space-y-1">
+        <div className="max-h-[58vh] overflow-y-auto p-2.5 space-y-1">
           {filteredItems.length === 0 ? (
-            <div className="py-10 text-center text-xs text-[var(--text-muted)]">
+            <div className="py-10 text-center text-xs text-[#4B5563] dark:text-[#9BA6A3]">
               No matching pages, blood groups, or actions found.
             </div>
           ) : (
@@ -406,26 +411,26 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
                     onClose();
                     item.run();
                   }}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-[var(--radius-md)] text-left transition-colors ${
+                  className={`w-full flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl text-left transition-all ${
                     selected
-                      ? 'bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/35'
-                      : 'border border-transparent hover:bg-[var(--bg-canvas)]'
+                      ? 'bg-white/85 dark:bg-white/[0.12] border border-white dark:border-[#F4A5B5]/35 shadow-xs'
+                      : 'border border-transparent hover:bg-white/60 dark:hover:bg-white/[0.06]'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
-                    <span className="p-2 rounded-[var(--radius-sm)] border border-[var(--border-subtle)] bg-[var(--bg-canvas)] shrink-0">
+                    <span className="p-2 rounded-xl border border-white/90 dark:border-white/12 bg-white/80 dark:bg-white/10 shrink-0">
                       {item.icon}
                     </span>
                     <div className="min-w-0">
-                      <p className="text-xs font-semibold truncate text-[var(--text-primary)]">
+                      <p className="text-xs font-semibold truncate text-[#171E26] dark:text-white">
                         {item.label}
                       </p>
-                      <p className="text-[11px] text-[var(--text-muted)] truncate">
+                      <p className="text-[11px] text-[#4B5563] dark:text-[#9BA6A3] truncate">
                         {item.subtitle}
                       </p>
                     </div>
                   </div>
-                  <span className="text-[10px] font-semibold text-[var(--text-muted)] uppercase tracking-wider shrink-0">
+                  <span className="text-[10px] font-semibold text-[#4B5563] dark:text-[#9BA6A3] uppercase tracking-wider shrink-0">
                     {item.group}
                   </span>
                 </button>
@@ -434,7 +439,7 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
           )}
         </div>
 
-        <div className="px-4 py-2 border-t border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex items-center justify-between text-[11px] text-[var(--text-muted)]">
+        <div className="px-5 py-2.5 border-t border-white/80 dark:border-white/10 bg-white/45 dark:bg-white/[0.03] flex items-center justify-between text-[11px] text-[#4B5563] dark:text-[#9BA6A3]">
           <span>Use ↑ ↓ arrows to highlight, Enter to jump</span>
           <span className="font-mono">Ctrl/Cmd + K • Esc</span>
         </div>

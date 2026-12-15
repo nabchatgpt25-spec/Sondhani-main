@@ -73,16 +73,28 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-black/70 overflow-y-auto animate-fade-in"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Certificate ${certificate.id}`}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#190A0F]/45 dark:bg-black/70 backdrop-blur-md overflow-y-auto animate-fade-in"
     >
-      <div className="relative w-full max-w-4xl my-auto rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] p-4 sm:p-8 shadow-xl space-y-6 animate-scale-up">
+      <div className="relative w-full max-w-4xl my-auto overflow-hidden rounded-[28px] bg-[linear-gradient(145deg,rgba(255,255,255,0.9),rgba(255,244,247,0.78))] dark:bg-[linear-gradient(145deg,rgba(24,30,40,0.9),rgba(14,18,24,0.84))] backdrop-blur-2xl backdrop-saturate-[185%] border border-white/95 dark:border-white/15 p-5 sm:p-8 shadow-[0_28px_72px_-14px_rgba(121,26,53,0.34),0_10px_28px_-6px_rgba(15,23,42,0.12),inset_0_1.5px_1.5px_rgba(255,255,255,0.98),inset_0_-1px_1px_rgba(255,255,255,0.35)] dark:shadow-[0_28px_72px_-12px_rgba(0,0,0,0.78),inset_0_1px_1px_rgba(255,255,255,0.16)] space-y-6 animate-scale-up">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95 dark:opacity-30"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none -top-14 -right-14 absolute w-36 h-36 rounded-full bg-[#FDA4AF]/25 dark:bg-[#B82143]/20 blur-2xl"
+        />
+
         {/* Top Control Bar */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2DDD5] dark:border-[#232B33] pb-4">
-          <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded-lg bg-[#761D32]/10 text-[#761D32] dark:text-[#F4A5B5]">
+        <div className="relative flex flex-wrap items-center justify-between gap-2 border-b border-white/80 dark:border-white/10 pb-4">
+          <div className="flex items-center gap-2.5">
+            <span className="w-8 h-8 rounded-full bg-gradient-to-b from-[#EE2B44] via-[#C81931] to-[#8F0E22] text-white flex items-center justify-center shadow-[0_6px_14px_-4px_rgba(185,28,44,0.45)]">
               <Award className="w-4 h-4" />
             </span>
-            <span className="text-xs font-mono font-bold text-[#202A29] dark:text-[#F4F2ED]">
+            <span className="text-xs font-mono font-bold text-[#171E26] dark:text-white">
               {certificate.id}
             </span>
           </div>
@@ -91,7 +103,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
             <button
               type="button"
               onClick={handlePrint}
-              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] hover:bg-[#EFECE5] dark:hover:bg-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold flex items-center gap-1.5 border border-[#E2DDD5] dark:border-[#232B33]"
+              className="btn-tactile min-h-[38px] px-4 py-1.5 rounded-full bg-white/85 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 backdrop-blur-md border border-white/95 dark:border-white/15 shadow-[0_4px_12px_rgba(15,23,42,0.06),inset_0_1px_1px_rgba(255,255,255,0.9)] text-[#171E26] dark:text-[#F4F2ED] text-xs font-bold flex items-center gap-1.5 transition-all"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print / PDF</span>
@@ -100,16 +112,16 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
             <button
               type="button"
               onClick={handleCopy}
-              className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#F7F5F1] dark:bg-[#192029] hover:bg-[#EFECE5] dark:hover:bg-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold flex items-center gap-1.5 border border-[#E2DDD5] dark:border-[#232B33]"
+              className="btn-tactile min-h-[38px] px-4 py-1.5 rounded-full bg-white/85 hover:bg-white dark:bg-white/10 dark:hover:bg-white/15 backdrop-blur-md border border-white/95 dark:border-white/15 shadow-[0_4px_12px_rgba(15,23,42,0.06),inset_0_1px_1px_rgba(255,255,255,0.9)] text-[#171E26] dark:text-[#F4F2ED] text-xs font-bold flex items-center gap-1.5 transition-all"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-[#3B6B58]" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-[#1F563D]" /> : <Copy className="w-3.5 h-3.5" />}
               <span>{copied ? 'Copied' : 'Share Link'}</span>
             </button>
 
             <button
               type="button"
               onClick={() => onOpenVerify(certificate.id)}
-              className="min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#761D32] hover:bg-[#5E1627] text-white text-xs font-semibold flex items-center gap-1.5 transition-colors"
+              className="btn-tactile min-h-[38px] px-4 py-1.5 rounded-full bg-gradient-to-b from-[#EE2B44] via-[#C81931] to-[#981026] hover:from-[#F23850] hover:to-[#A8132B] text-white text-xs font-bold flex items-center gap-1.5 shadow-[0_10px_22px_-6px_rgba(185,28,44,0.5),inset_0_1px_1px_rgba(255,255,255,0.35)] transition-all"
             >
               <ShieldCheck className="w-3.5 h-3.5" />
               <span>Verify Online</span>
@@ -118,10 +130,10 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-xl text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
+              className="btn-tactile w-9 h-9 rounded-full bg-white/75 hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 backdrop-blur-md border border-white/95 dark:border-white/15 shadow-[0_4px_12px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-center text-[#374151] dark:text-[#D4D8D5] hover:text-[#111827] dark:hover:text-white transition-all"
               aria-label="Close certificate"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
@@ -236,7 +248,7 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
           </div>
         </div>
 
-        <p className="text-xs text-center text-[#525E5C] dark:text-[#9BA6A3]">
+        <p className="relative text-xs text-center text-[#4B5563] dark:text-[#9BA6A3] font-medium">
           This verifiable certificate is permanently indexed in the Sondhani SZMC records archive.
         </p>
       </div>

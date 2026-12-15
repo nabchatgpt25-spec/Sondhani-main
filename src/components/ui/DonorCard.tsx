@@ -206,6 +206,21 @@ export const DonorCard: React.FC<DonorCardProps> = ({
   };
 
   const compactBatch = useMemo(() => formatCompactBatch(donor.batch), [donor.batch]);
+  const mobileNameSizeClass = useMemo(() => {
+    const len = donor.fullName.trim().length;
+    if (len <= 18) return 'text-[15.5px]';
+    if (len <= 23) return 'text-[13.5px]';
+    if (len <= 28) return 'text-[12px]';
+    return 'text-[11px]';
+  }, [donor.fullName]);
+  const desktopNameSizeClass = useMemo(() => {
+    if (layout === 'list') return 'text-[17px] sm:text-[18.5px]';
+    const len = donor.fullName.trim().length;
+    if (len <= 17) return 'text-[14.5px] xl:text-[15px]';
+    if (len <= 22) return 'text-[13px] xl:text-[13.5px]';
+    if (len <= 27) return 'text-[11.5px] xl:text-[12px]';
+    return 'text-[10.5px] xl:text-[11px]';
+  }, [donor.fullName, layout]);
   const staggerDelay = Math.min(index, 8) * 0.045;
 
   return (
@@ -222,16 +237,23 @@ export const DonorCard: React.FC<DonorCardProps> = ({
       onPointerMove={handlePointerMove}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}
-      className={`font-inter group relative overflow-hidden rounded-[24px] md:rounded-[22px] bg-[#F8F8F6]/88 dark:bg-[#141922]/88 backdrop-blur-[22px] border transition-[transform,box-shadow,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1.5 ${
+      className={`donor-card-shell font-inter group relative overflow-hidden rounded-[24px] md:rounded-[22px] bg-[#F8F8F6]/88 dark:bg-[#141922]/88 backdrop-blur-[22px] border transition-[transform,box-shadow,border-color] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-1.5 ${
         buttonImpact
           ? 'border-[#C81E37]/35 dark:border-[#FDA4AF]/30 shadow-[0_22px_50px_-14px_rgba(200,30,55,0.28),0_6px_18px_rgba(121,26,53,0.10)] dark:shadow-[0_22px_48px_-14px_rgba(200,30,55,0.35)]'
-          : 'border-white/95 dark:border-white/10 shadow-[0_18px_42px_-16px_rgba(121,26,53,0.16),0_4px_14px_rgba(23,42,44,0.04)] dark:shadow-[0_20px_44px_-16px_rgba(0,0,0,0.65)] hover:shadow-[0_24px_52px_-14px_rgba(121,26,53,0.22),0_8px_20px_rgba(23,42,44,0.06)]'
+          : 'border-white/95 dark:border-white/10 shadow-[0_18px_42px_-16px_rgba(121,26,53,0.16),0_4px_14px_rgba(23,42,44,0.04)] dark:shadow-[0_20px_44px_-16px_rgba(0,0,0,0.65)] hover:shadow-[0_26px_56px_-14px_rgba(225,29,72,0.24),0_10px_24px_rgba(121,26,53,0.10)] dark:hover:shadow-[0_26px_54px_-14px_rgba(244,63,94,0.24)]'
       } ${
         layout === 'list'
           ? 'p-4 md:p-5 sm:p-6'
           : 'p-4 md:p-4 xl:p-[18px]'
       }`}
     >
+      {/* Continuous Pink-Red Ambient Edge Glow, Softly Pulsing Neon Border & Shimmering Reflection */}
+      <span aria-hidden="true" className="donor-card-ambient-glow" />
+      <span aria-hidden="true" className="donor-card-neon-border">
+        <span className="donor-card-neon-border-spinner" />
+      </span>
+      <span aria-hidden="true" className="donor-card-shimmer" />
+
       {/* Animated Crimson Blood Wave Behind & Below Mobile Profile Picture (md:hidden) */}
       <div
         aria-hidden="true"
@@ -513,39 +535,51 @@ export const DonorCard: React.FC<DonorCardProps> = ({
               }}
               className="absolute flex items-center justify-center origin-center"
             >
-              <span className="absolute inset-0 rounded-full bg-[#E11D48]/40 blur-md" />
+              <span className="absolute -inset-1.5 rounded-full bg-[radial-gradient(circle,rgba(254,205,211,0.82)_0%,rgba(244,63,94,0.42)_55%,transparent_78%)] blur-md" />
               <svg
-                viewBox="0 0 64 74"
-                className="relative w-full h-full drop-shadow-[0_12px_20px_rgba(121,26,53,0.5)]"
+                viewBox="0 0 64 78"
+                className="relative w-full h-full drop-shadow-[0_10px_20px_rgba(153,0,16,0.55)]"
               >
                 <defs>
-                  <radialGradient id={`fly-donor-drop-${uid}`} cx="36%" cy="34%" r="68%">
-                    <stop offset="0%" stopColor="#FF5A6E" />
-                    <stop offset="48%" stopColor="#C81E37" />
-                    <stop offset="100%" stopColor="#791A35" />
+                  <radialGradient id={`fly-donor-drop-${uid}`} cx="30%" cy="32%" r="72%">
+                    <stop offset="0%" stopColor="#FF2E43" />
+                    <stop offset="32%" stopColor="#E10018" />
+                    <stop offset="68%" stopColor="#9E0010" />
+                    <stop offset="100%" stopColor="#520007" />
                   </radialGradient>
                   <linearGradient id={`fly-donor-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.92" />
-                    <stop offset="100%" stopColor="#F8E9ED" stopOpacity="0.38" />
+                    <stop offset="0%" stopColor="#FF8A95" stopOpacity="0.85" />
+                    <stop offset="100%" stopColor="#5E0009" stopOpacity="0.9" />
                   </linearGradient>
                 </defs>
                 <path
-                  d="M32 4C32 4 9 30 9 46.5C9 59.5 19.3 70 32 70C44.7 70 55 59.5 55 46.5C55 30 32 4 32 4Z"
+                  d="M32 1.5C29 8.5 11.5 29.5 6.5 44.5C3 57.5 14.5 74.5 32 74.5C49.5 74.5 61 57.5 57.5 44.5C52.5 29.5 35 8.5 32 1.5Z"
                   fill={`url(#fly-donor-drop-${uid})`}
                   stroke={`url(#fly-donor-rim-${uid})`}
-                  strokeWidth="1.6"
+                  strokeWidth="1.2"
                 />
                 <path
-                  d="M21 34C17.5 40 17.8 48 22 53"
+                  d="M24 14C17.5 24 12.5 34 11 44"
                   fill="none"
                   stroke="#FFFFFF"
-                  strokeOpacity="0.68"
-                  strokeWidth="2.4"
+                  strokeOpacity="0.88"
+                  strokeWidth="2.8"
                   strokeLinecap="round"
                 />
-                <circle cx="23.5" cy="27" r="1.8" fill="#FFFFFF" fillOpacity="0.8" />
+                <path
+                  d="M47 55C44 62 39 66.5 33 69"
+                  fill="none"
+                  stroke="#FECDD3"
+                  strokeOpacity="0.58"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                />
               </svg>
-              <span className="font-jakarta absolute pt-2 font-extrabold text-[14px] tracking-tight text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
+              <span
+                className={`font-jakarta absolute pt-4 font-extrabold tracking-tight text-white tabular-nums drop-shadow-[0_2px_4px_rgba(69,0,8,0.68)] ${
+                  donor.bloodGroup.length >= 3 ? 'text-[13px]' : 'text-[16px]'
+                }`}
+              >
                 {donor.bloodGroup}
               </span>
             </motion.div>
@@ -555,61 +589,72 @@ export const DonorCard: React.FC<DonorCardProps> = ({
 
       {/* Dedicated Mobile Donor Card Presentation (md:hidden) */}
       <div className="md:hidden relative z-10 flex flex-col gap-3">
-        <div className="flex items-start justify-between gap-2.5">
+        <div className="flex items-center gap-2.5">
+          {/* Avatar with Pro Animated Lighting Ring for Verified Members Only */}
           <button
             type="button"
             onClick={() => onSelect(donor)}
-            className="flex items-center gap-3 min-w-0 flex-1 text-left rounded-2xl focus-visible:outline-2 focus-visible:outline-[#791A35] focus-visible:outline-offset-2"
+            aria-label={`View ${donor.fullName} profile`}
+            className="relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-[#791A35] focus-visible:outline-offset-2"
           >
-            {/* Avatar with Pro Animated Lighting Ring for Verified Members Only */}
-            <div className="relative shrink-0">
-              {donor.isVerifiedDonor ? (
-                <div className="relative transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95">
-                  <span aria-hidden="true" className="verified-pro-aura">
-                    <span className="verified-pro-ring-spinner" />
-                  </span>
-                  <div className="verified-pro-ring shadow-[0_0_18px_rgba(66,133,244,0.42)]">
-                    <span aria-hidden="true" className="verified-pro-ring-spinner" />
-                    <DonorAvatar
-                      src={donor.avatarUrl}
-                      name={donor.fullName}
-                      className="relative z-10 w-[64px] h-[64px] rounded-full border-2 border-white dark:border-[#141922]"
-                      textClassName="text-base"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-full p-[1.5px] bg-white/80 dark:bg-white/15 shadow-sm">
+            {donor.isVerifiedDonor ? (
+              <div className="donor-avatar-breath relative transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-95">
+                <span aria-hidden="true" className="verified-pro-aura">
+                  <span className="verified-pro-ring-spinner" />
+                </span>
+                <div className="verified-pro-ring shadow-[0_0_18px_rgba(66,133,244,0.42)]">
+                  <span aria-hidden="true" className="verified-pro-ring-spinner" />
                   <DonorAvatar
                     src={donor.avatarUrl}
                     name={donor.fullName}
-                    className="w-[64px] h-[64px] rounded-full border-2 border-white dark:border-[#141922]"
+                    className="relative z-10 w-[58px] h-[58px] rounded-full border-2 border-white dark:border-[#141922]"
                     textClassName="text-base"
                   />
                 </div>
+              </div>
+            ) : (
+              <div className="donor-avatar-breath rounded-full p-[1.5px] bg-white/80 dark:bg-white/15 shadow-sm">
+                <DonorAvatar
+                  src={donor.avatarUrl}
+                  name={donor.fullName}
+                  className="w-[58px] h-[58px] rounded-full border-2 border-white dark:border-[#141922]"
+                  textClassName="text-base"
+                />
+              </div>
+            )}
+
+            {/* Bottom-Right Availability Breathing Indicator */}
+            <span
+              aria-hidden="true"
+              className={`absolute bottom-0.5 right-0.5 z-20 w-4 h-4 rounded-full border-2 border-white dark:border-[#141922] shadow-sm flex items-center justify-center ${
+                isAvailable
+                  ? 'bg-[#10B981]'
+                  : isCooldown
+                  ? 'bg-[#F59E0B]'
+                  : 'bg-slate-400'
+              }`}
+            >
+              {isAvailable && (
+                <>
+                  <span className="donor-avail-halo" />
+                  <span className="relative w-full h-full rounded-full bg-[#10B981] animate-breathing-dot" />
+                </>
               )}
+            </span>
+          </button>
 
-              {/* Bottom-Right Availability Breathing Indicator */}
-              <span
-                aria-hidden="true"
-                className={`absolute bottom-0.5 right-0.5 z-20 w-4 h-4 rounded-full border-2 border-white dark:border-[#141922] shadow-sm flex items-center justify-center ${
-                  isAvailable
-                    ? 'bg-[#10B981]'
-                    : isCooldown
-                    ? 'bg-[#F59E0B]'
-                    : 'bg-slate-400'
-                }`}
+          {/* Identity + Tightly Stacked Batch/Donation (Left) & Blood Droplet + Status (Right) */}
+          <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+              {/* Single-line Full Name + Tick on the right */}
+              <button
+                type="button"
+                onClick={() => onSelect(donor)}
+                className="min-w-0 w-full flex items-center gap-1 overflow-x-auto no-scrollbar text-left rounded-lg focus-visible:outline-2 focus-visible:outline-[#791A35] focus-visible:outline-offset-2"
               >
-                {isAvailable && (
-                  <span className="w-full h-full rounded-full bg-[#10B981] animate-breathing-dot" />
-                )}
-              </span>
-            </div>
-
-            {/* Identity: Name + Blue/White Tick, Z-34 Batch, Donations (No Location) */}
-            <div className="min-w-0 space-y-1">
-              <div className="flex items-center gap-1.5 min-w-0">
-                <h3 className="font-jakarta font-bold text-[16.5px] tracking-tight text-[#172A2C] dark:text-white truncate">
+                <h3
+                  className={`font-jakarta font-bold whitespace-nowrap leading-none tracking-tight text-[#172A2C] dark:text-white ${mobileNameSizeClass}`}
+                >
                   {donor.fullName}
                 </h3>
                 {donor.isVerifiedDonor ? (
@@ -617,7 +662,7 @@ export const DonorCard: React.FC<DonorCardProps> = ({
                     viewBox="0 0 24 24"
                     aria-label="Verified Donor"
                     role="img"
-                    className="w-[17px] h-[17px] shrink-0 text-[#3B82F6] drop-shadow-[0_1px_3px_rgba(59,130,246,0.35)]"
+                    className="w-[16px] h-[16px] shrink-0 text-[#3B82F6] drop-shadow-[0_1px_3px_rgba(59,130,246,0.35)]"
                   >
                     <title>Verified Donor</title>
                     <path
@@ -638,7 +683,7 @@ export const DonorCard: React.FC<DonorCardProps> = ({
                     viewBox="0 0 24 24"
                     aria-label="Registered Member"
                     role="img"
-                    className="w-[17px] h-[17px] shrink-0 drop-shadow-[0_1px_2px_rgba(15,23,42,0.12)]"
+                    className="w-[16px] h-[16px] shrink-0 drop-shadow-[0_1px_2px_rgba(15,23,42,0.12)]"
                   >
                     <title>Registered Member</title>
                     <path
@@ -657,113 +702,202 @@ export const DonorCard: React.FC<DonorCardProps> = ({
                     />
                   </svg>
                 )}
-              </div>
+              </button>
 
-              <p className="text-[12.5px] font-medium text-[#374151] dark:text-[#D4D8D5] flex items-center gap-1.5">
-                <GraduationCap className="w-3.5 h-3.5 text-[#4B5563] dark:text-[#9BA6A3] shrink-0" />
-                <span className="font-jakarta font-semibold tracking-tight">{compactBatch}</span>
-              </p>
-
-              <p className="text-[12.5px] font-semibold text-[#C81E37] dark:text-[#FDA4AF] flex items-center gap-1.5 tabular-nums">
-                <Droplet className="w-3.5 h-3.5 text-[#C81E37] fill-[#C81E37] shrink-0" />
-                <span>
-                  {donor.donationCount} {donor.donationCount === 1 ? 'donation' : 'donations'}
-                </span>
-              </p>
-            </div>
-          </button>
-
-          {/* Right Column: 3D Blood Droplet + Disclosure Chevron + Availability Pill */}
-          <div className="flex flex-col items-end gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => onSelect(donor)}
-              aria-label={`View ${donor.fullName} profile`}
-              className="flex items-center gap-1 focus-visible:outline-2 focus-visible:outline-[#791A35] rounded-xl"
-            >
-              <div
-                ref={mobileLogoRef}
-                className={`relative flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                  dropFlight
-                    ? 'opacity-15 scale-75 blur-[1px]'
-                    : 'group-hover:scale-105 group-hover:rotate-[7deg]'
-                }`}
+              {/* Stacked Batch & Donation Count Compressed Below Name */}
+              <button
+                type="button"
+                onClick={() => onSelect(donor)}
+                className="min-w-0 flex flex-col items-start gap-0.5 text-[11.5px] leading-tight text-[#374151] dark:text-[#D4D8D5] text-left"
               >
-                <span
-                  aria-hidden="true"
-                  className="absolute inset-1 rounded-full bg-[#B82143]/18 blur-md"
-                />
-                <svg
-                  viewBox="0 0 64 74"
-                  aria-hidden="true"
-                  className="relative w-12 h-14 drop-shadow-[0_8px_14px_rgba(121,26,53,0.36)]"
-                >
-                  <defs>
-                    <radialGradient id={`m-donor-drop-${uid}`} cx="36%" cy="34%" r="68%">
-                      <stop offset="0%" stopColor="#FF5A6E" />
-                      <stop offset="48%" stopColor="#C81E37" />
-                      <stop offset="100%" stopColor="#791A35" />
-                    </radialGradient>
-                    <linearGradient id={`m-donor-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                      <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.9" />
-                      <stop offset="100%" stopColor="#F8E9ED" stopOpacity="0.34" />
-                    </linearGradient>
-                  </defs>
-                  <path
-                    d="M32 4C32 4 9 30 9 46.5C9 59.5 19.3 70 32 70C44.7 70 55 59.5 55 46.5C55 30 32 4 32 4Z"
-                    fill={`url(#m-donor-drop-${uid})`}
-                    stroke={`url(#m-donor-rim-${uid})`}
-                    strokeWidth="1.6"
-                  />
-                  <path
-                    d="M21 34C17.5 40 17.8 48 22 53"
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeOpacity="0.65"
-                    strokeWidth="2.4"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="23.5" cy="27" r="1.8" fill="#FFFFFF" fillOpacity="0.78" />
-                </svg>
-                <span className="font-jakarta absolute pt-2.5 font-extrabold text-[15px] tracking-tight text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)]">
-                  {donor.bloodGroup}
+                <span className="inline-flex items-center gap-1 shrink-0 font-jakarta font-semibold tracking-tight">
+                  <GraduationCap className="w-3 h-3 text-[#4B5563] dark:text-[#9BA6A3] shrink-0" />
+                  <span>{compactBatch}</span>
                 </span>
-              </div>
-              <ChevronRight className="w-4 h-4 text-[#6B7280] dark:text-[#9BA6A3] transition-transform duration-200 group-hover:translate-x-0.5" />
-            </button>
+                <span className="inline-flex items-center gap-1 tabular-nums shrink-0 whitespace-nowrap font-semibold text-[#C81E37] dark:text-[#FDA4AF]">
+                  <Droplet className="w-3 h-3 text-[#C81E37] fill-[#C81E37] shrink-0" />
+                  <span>
+                    {donor.donationCount} {donor.donationCount === 1 ? 'donation' : 'donations'}
+                  </span>
+                </span>
+              </button>
+            </div>
 
-            {isAvailable ? (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] text-[11px] font-semibold whitespace-nowrap shadow-2xs">
-                <span
-                  className="w-2 h-2 rounded-full bg-[#16A34A] animate-breathing-dot"
-                  aria-hidden="true"
-                />
-                Available
-              </span>
-            ) : isCooldown ? (
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FFEDD5] border border-[#FED7AA] text-[#C2410C] text-[11px] font-semibold whitespace-nowrap shadow-2xs">
-                <Clock className="w-3 h-3 text-[#EA580C]" aria-hidden="true" />
-                Cooldown
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold whitespace-nowrap">
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-400" aria-hidden="true" />
-                Paused
-              </span>
-            )}
+            {/* Right Stack: Blood Droplet + Status Pill */}
+            <div className="shrink-0 flex flex-col items-end gap-1">
+
+              <button
+                type="button"
+                onClick={() => onSelect(donor)}
+                aria-label={`View ${donor.fullName} profile`}
+                className="flex items-center gap-0.5 shrink-0 focus-visible:outline-2 focus-visible:outline-[#791A35] rounded-xl"
+              >
+                <div
+                  ref={mobileLogoRef}
+                  className={`relative transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                    dropFlight
+                      ? 'opacity-15 scale-75 blur-[1px]'
+                      : 'group-hover:scale-105'
+                  }`}
+                >
+                  <span aria-hidden="true" className="blood-orb-aura opacity-75" />
+                  <div className="relative w-[54px] h-[54px] flex items-center justify-center">
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_35%_28%,rgba(255,244,246,0.94)_0%,rgba(255,220,226,0.8)_58%,rgba(252,186,198,0.74)_100%)] dark:bg-[radial-gradient(circle_at_35%_28%,rgba(255,214,220,0.24)_0%,rgba(244,63,94,0.22)_65%,rgba(136,19,55,0.34)_100%)] border border-[#FDA4AF]/45 dark:border-[#FDA4AF]/25 shadow-[0_4px_14px_-2px_rgba(244,63,94,0.24),inset_0_2px_6px_rgba(255,255,255,0.9),inset_0_-2px_6px_rgba(244,63,94,0.18)] backdrop-blur-sm"
+                    />
+                    <div className={`relative z-10 -translate-y-1 flex items-center justify-center ${dropFlight ? '' : 'donor-droplet-float'}`}>
+                      <svg
+                        viewBox="0 0 64 78"
+                        aria-hidden="true"
+                        className="relative w-[46px] h-[56px] drop-shadow-[0_6px_12px_rgba(128,0,12,0.45)]"
+                      >
+                        <defs>
+                          <radialGradient id={`m-donor-drop-${uid}`} cx="30%" cy="32%" r="72%">
+                            <stop offset="0%" stopColor="#FF2E43" />
+                            <stop offset="32%" stopColor="#E10018" />
+                            <stop offset="68%" stopColor="#9E0010" />
+                            <stop offset="100%" stopColor="#520007" />
+                          </radialGradient>
+                          <linearGradient id={`m-donor-wave-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                            <stop offset="0%" stopColor="#C80014" stopOpacity="0.62" />
+                            <stop offset="55%" stopColor="#8A000C" stopOpacity="0.72" />
+                            <stop offset="100%" stopColor="#4A0006" stopOpacity="0.85" />
+                          </linearGradient>
+                          <linearGradient id={`m-donor-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#FF8A95" stopOpacity="0.85" />
+                            <stop offset="100%" stopColor="#5E0009" stopOpacity="0.9" />
+                          </linearGradient>
+                          <clipPath id={`m-donor-clip-${uid}`}>
+                            <path d="M32 1.5C29 8.5 11.5 29.5 6.5 44.5C3 57.5 14.5 74.5 32 74.5C49.5 74.5 61 57.5 57.5 44.5C52.5 29.5 35 8.5 32 1.5Z" />
+                          </clipPath>
+                        </defs>
+                        <g clipPath={`url(#m-donor-clip-${uid})`}>
+                          <path
+                            d="M32 1.5C29 8.5 11.5 29.5 6.5 44.5C3 57.5 14.5 74.5 32 74.5C49.5 74.5 61 57.5 57.5 44.5C52.5 29.5 35 8.5 32 1.5Z"
+                            fill={`url(#m-donor-drop-${uid})`}
+                          />
+                          <g>
+                            <animateTransform
+                              attributeName="transform"
+                              type="translate"
+                              from="-64 0"
+                              to="0 0"
+                              dur="3.4s"
+                              repeatCount="indefinite"
+                            />
+                            <path
+                              d="M0 44 Q 16 37, 32 44 T 64 44 T 96 44 T 128 44 L 128 78 L 0 78 Z"
+                              fill="#450006"
+                              fillOpacity="0.48"
+                            />
+                          </g>
+                          <g>
+                            <animateTransform
+                              attributeName="transform"
+                              type="translate"
+                              from="0 0"
+                              to="-64 0"
+                              dur="2.3s"
+                              repeatCount="indefinite"
+                            />
+                            <path
+                              d="M0 41 Q 16 34, 32 41 T 64 41 T 96 41 T 128 41 L 128 78 L 0 78 Z"
+                              fill={`url(#m-donor-wave-${uid})`}
+                            />
+                            <path
+                              d="M0 41 Q 16 34, 32 41 T 64 41 T 96 41 T 128 41"
+                              fill="none"
+                              stroke="rgba(255, 190, 198, 0.36)"
+                              strokeWidth="1.4"
+                            />
+                          </g>
+                        </g>
+                        <path
+                          d="M32 1.5C29 8.5 11.5 29.5 6.5 44.5C3 57.5 14.5 74.5 32 74.5C49.5 74.5 61 57.5 57.5 44.5C52.5 29.5 35 8.5 32 1.5Z"
+                          fill="none"
+                          stroke={`url(#m-donor-rim-${uid})`}
+                          strokeWidth="1.2"
+                        />
+                        <path
+                          d="M24 14C17.5 24 12.5 34 11 44"
+                          fill="none"
+                          stroke="#FFFFFF"
+                          strokeOpacity="0.28"
+                          strokeWidth="5.5"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M24 14C17.5 24 12.5 34 11 44"
+                          fill="none"
+                          stroke="#FFFFFF"
+                          strokeOpacity="0.9"
+                          strokeWidth="2.5"
+                          strokeLinecap="round"
+                        />
+                        <path
+                          d="M47 55C44 62 39 66.5 33 69"
+                          fill="none"
+                          stroke="#FECDD3"
+                          strokeOpacity="0.62"
+                          strokeWidth="1.6"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                      <span
+                        className={`font-jakarta absolute pt-4 font-extrabold tracking-tight text-white tabular-nums drop-shadow-[0_2px_4px_rgba(69,0,8,0.65)] ${
+                          donor.bloodGroup.length >= 3 ? 'text-[13px]' : 'text-[16px]'
+                        }`}
+                      >
+                        {donor.bloodGroup}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <ChevronRight className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9BA6A3] transition-transform duration-200 group-hover:translate-x-0.5" />
+              </button>
+
+              {isAvailable ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] text-[10.5px] font-semibold whitespace-nowrap shrink-0 shadow-2xs">
+                  <span className="relative inline-flex items-center justify-center w-1.5 h-1.5" aria-hidden="true">
+                    <span className="donor-avail-halo" />
+                    <span className="relative w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-breathing-dot" />
+                  </span>
+                  Available
+                </span>
+              ) : isCooldown ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFEDD5] border border-[#FED7AA] text-[#C2410C] text-[10.5px] font-semibold whitespace-nowrap shrink-0 shadow-2xs">
+                  <Clock className="w-2.5 h-2.5 text-[#EA580C]" aria-hidden="true" />
+                  Cooldown
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10.5px] font-semibold whitespace-nowrap shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" aria-hidden="true" />
+                  Paused
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
-        {/* Mobile Bottom Pill Action Buttons */}
+        {/* Mobile Bottom Pill Action Buttons — Totally Transparent Liquid Glass */}
         <div className="flex items-center gap-2.5 pt-0.5">
           <button
             type="button"
             onClick={() => onSelect(donor)}
-            className="group/btn flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-white to-[#F3F4F6] dark:from-[#202733] dark:to-[#171D26] border border-white/95 dark:border-white/10 px-3.5 py-2 text-[12.5px] font-semibold text-[#172A2C] dark:text-white shadow-[0_8px_18px_-6px_rgba(23,42,44,0.12),inset_0_1px_1px_rgba(255,255,255,0.95)] dark:shadow-[0_8px_18px_-6px_rgba(0,0,0,0.45)] transition-all duration-200 active:scale-[0.97] whitespace-nowrap"
+            className="group/btn relative overflow-hidden flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full bg-white/10 hover:bg-white/22 dark:bg-white/[0.05] dark:hover:bg-white/[0.11] backdrop-blur-md border border-white/65 dark:border-white/20 px-3.5 py-2 text-[12.5px] font-bold text-[#000000] dark:text-white shadow-[0_8px_20px_-8px_rgba(121,26,53,0.16),inset_0_1px_1px_rgba(255,255,255,0.82)] dark:shadow-[0_8px_20px_-8px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.96] whitespace-nowrap"
           >
-            <UserRound className="w-3.5 h-3.5 text-[#172A2C]/75 dark:text-[#9BA6A3]" />
-            <span>View Profile</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[#172A2C]/75 dark:text-[#9BA6A3] transition-transform duration-200 group-hover/btn:translate-x-1" />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-3 top-0 h-1/2 rounded-full bg-gradient-to-b from-white/35 to-transparent"
+            />
+            <span
+              aria-hidden="true"
+              className="donor-btn-sweep group-hover/btn:translate-x-[260%] group-hover/btn:opacity-100"
+            />
+            <UserRound className="relative z-10 w-3.5 h-3.5 text-[#000000] dark:text-[#E5E7EB]" />
+            <span className="relative z-10">View Profile</span>
+            <ArrowRight className="relative z-10 w-3.5 h-3.5 text-[#000000] dark:text-[#E5E7EB] transition-transform duration-200 group-hover/btn:translate-x-1" />
           </button>
 
           {onContact && (
@@ -776,12 +910,24 @@ export const DonorCard: React.FC<DonorCardProps> = ({
                   : { scale: 1 }
               }
               transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-              className={`group/cta relative overflow-hidden flex-[1.18] min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] font-semibold transition-all duration-200 active:scale-[0.96] whitespace-nowrap ${
+              className={`group/cta relative overflow-hidden flex-[1.18] min-h-[42px] inline-flex items-center justify-center gap-1.5 rounded-full backdrop-blur-md px-3.5 py-2 text-[12.5px] font-bold transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.96] whitespace-nowrap ${
                 contactSent
-                  ? 'bg-[#F8E9ED] dark:bg-[#791A35]/30 border border-[#B82143]/30 text-[#791A35] dark:text-[#FDA4AF] shadow-[0_6px_16px_-6px_rgba(121,26,53,0.18)]'
-                  : 'bg-gradient-to-b from-[#B82143] via-[#9E1B3A] to-[#791A35] text-white shadow-[0_10px_22px_-6px_rgba(121,26,53,0.52),inset_0_1px_1px_rgba(255,255,255,0.38)]'
+                  ? 'bg-[#B82143]/12 dark:bg-[#791A35]/24 border border-[#B82143]/40 text-[#000000] dark:text-[#FDA4AF] shadow-[0_6px_16px_-6px_rgba(121,26,53,0.18),inset_0_1px_1px_rgba(255,255,255,0.45)]'
+                  : 'bg-gradient-to-b from-[#E11D48]/34 via-[#B82143]/42 to-[#791A35]/48 hover:from-[#E11D48]/44 hover:via-[#C8264C]/52 hover:to-[#791A35]/58 border border-white/50 dark:border-[#FDA4AF]/35 text-[#000000] dark:text-white shadow-[0_10px_24px_-6px_rgba(184,33,67,0.32),inset_0_1px_1px_rgba(255,255,255,0.62),inset_0_-1px_4px_rgba(121,26,53,0.22)]'
               }`}
             >
+              {!contactSent && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-3 top-0 h-1/2 rounded-full bg-gradient-to-b from-white/32 to-transparent"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="donor-btn-sweep donor-btn-sweep-auto group-hover/cta:translate-x-[260%] group-hover/cta:opacity-100"
+                  />
+                </>
+              )}
               {/* Luminous Absorption Ripple + Specular Sheen Inside Button on Logo Landing */}
               {buttonImpact && (
                 <>
@@ -832,40 +978,26 @@ export const DonorCard: React.FC<DonorCardProps> = ({
       >
       {/* Main Content Wrapper (List mode keeps identity + telemetry stacked nicely) */}
       <div className={layout === 'list' ? 'relative z-10 flex-1 space-y-3 min-w-0' : 'relative z-10 space-y-3'}>
-        {/* Top Row: Secondary Avatar + Identity & Trust + 3D Rotating Blood Droplet & Breathing Status */}
-        <div className="flex items-start justify-between gap-2.5">
+        {/* Top Row: Secondary Avatar + Single-line Name & Tick + 3D Rotating Blood Droplet & Compact Batch/Status */}
+        <div className="flex items-center gap-2.5">
+          {/* Secondary Circular Avatar: Animated Pro Lighting Ring for Verified Members Only */}
           <button
             type="button"
             onClick={() => onSelect(donor)}
-            className="flex items-center gap-2.5 xl:gap-3 min-w-0 text-left rounded-xl focus-visible:outline-2 focus-visible:outline-[#791A35] focus-visible:outline-offset-2"
+            aria-label={`View ${donor.fullName} profile`}
+            className="relative shrink-0 rounded-full focus-visible:outline-2 focus-visible:outline-[#791A35] focus-visible:outline-offset-2"
           >
-            {/* Secondary Circular Avatar: Animated Pro Lighting Ring for Verified Members Only */}
-            <div className="relative shrink-0">
-              {donor.isVerifiedDonor ? (
-                <div className="relative transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.06]">
-                  <span aria-hidden="true" className="verified-pro-aura">
-                    <span className="verified-pro-ring-spinner" />
-                  </span>
-                  <div className="verified-pro-ring shadow-[0_0_16px_rgba(66,133,244,0.38)]">
-                    <span aria-hidden="true" className="verified-pro-ring-spinner" />
-                    <DonorAvatar
-                      src={donor.avatarUrl}
-                      name={donor.fullName}
-                      className={`relative z-10 rounded-full border-2 border-white dark:border-[#141922] ${
-                        layout === 'list'
-                          ? 'w-[52px] h-[52px] sm:w-[56px] sm:h-[56px]'
-                          : 'w-11 h-11 xl:w-12 xl:h-12'
-                      }`}
-                      textClassName="text-xs xl:text-sm"
-                    />
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-full p-[1.5px] bg-black/10 dark:bg-white/15 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03]">
+            {donor.isVerifiedDonor ? (
+              <div className="donor-avatar-breath relative transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.06]">
+                <span aria-hidden="true" className="verified-pro-aura">
+                  <span className="verified-pro-ring-spinner" />
+                </span>
+                <div className="verified-pro-ring shadow-[0_0_16px_rgba(66,133,244,0.38)]">
+                  <span aria-hidden="true" className="verified-pro-ring-spinner" />
                   <DonorAvatar
                     src={donor.avatarUrl}
                     name={donor.fullName}
-                    className={`rounded-full border-2 border-white dark:border-[#141922] ${
+                    className={`relative z-10 rounded-full border-2 border-white dark:border-[#141922] ${
                       layout === 'list'
                         ? 'w-[52px] h-[52px] sm:w-[56px] sm:h-[56px]'
                         : 'w-11 h-11 xl:w-12 xl:h-12'
@@ -873,32 +1005,52 @@ export const DonorCard: React.FC<DonorCardProps> = ({
                     textClassName="text-xs xl:text-sm"
                   />
                 </div>
-              )}
-              <span
-                aria-hidden="true"
-                className={`absolute bottom-0 right-0 z-20 rounded-full border-2 border-white dark:border-[#141922] shadow-2xs flex items-center justify-center ${
-                  layout === 'list' ? 'w-3.5 h-3.5' : 'w-3 h-3'
-                } ${
-                  isAvailable
-                    ? 'bg-[#10B981]'
-                    : isCooldown
-                    ? 'bg-[#F59E0B]'
-                    : 'bg-slate-400'
-                }`}
-              >
-                {isAvailable && (
-                  <span className="w-full h-full rounded-full bg-[#10B981] animate-breathing-dot" />
-                )}
-              </span>
-            </div>
-
-            {/* Identity, Verified Trust & Contribution Metadata */}
-            <div className="min-w-0 space-y-0.5">
-              <div className="flex items-center gap-1 min-w-0">
-                <h3
-                  className={`font-jakarta font-bold tracking-tight text-[#172A2C] dark:text-white truncate transition-colors duration-200 group-hover:text-[#791A35] dark:group-hover:text-[#FDA4AF] ${
-                    layout === 'list' ? 'text-[17px] sm:text-[18.5px]' : 'text-[14.5px] xl:text-[15.5px]'
+              </div>
+            ) : (
+              <div className="donor-avatar-breath rounded-full p-[1.5px] bg-black/10 dark:bg-white/15 transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] group-hover:scale-[1.03]">
+                <DonorAvatar
+                  src={donor.avatarUrl}
+                  name={donor.fullName}
+                  className={`rounded-full border-2 border-white dark:border-[#141922] ${
+                    layout === 'list'
+                      ? 'w-[52px] h-[52px] sm:w-[56px] sm:h-[56px]'
+                      : 'w-11 h-11 xl:w-12 xl:h-12'
                   }`}
+                  textClassName="text-xs xl:text-sm"
+                />
+              </div>
+            )}
+            <span
+              aria-hidden="true"
+              className={`absolute bottom-0 right-0 z-20 rounded-full border-2 border-white dark:border-[#141922] shadow-2xs flex items-center justify-center ${
+                layout === 'list' ? 'w-3.5 h-3.5' : 'w-3 h-3'
+              } ${
+                isAvailable
+                  ? 'bg-[#10B981]'
+                  : isCooldown
+                  ? 'bg-[#F59E0B]'
+                  : 'bg-slate-400'
+              }`}
+            >
+              {isAvailable && (
+                <>
+                  <span className="donor-avail-halo" />
+                  <span className="relative w-full h-full rounded-full bg-[#10B981] animate-breathing-dot" />
+                </>
+              )}
+            </span>
+          </button>
+
+          {/* Identity, Verified Tick & Compressed Batch/Donation (Left) + Blood Droplet & Status (Right) */}
+          <div className="min-w-0 flex-1 flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1 flex flex-col gap-0.5">
+              <button
+                type="button"
+                onClick={() => onSelect(donor)}
+                className="min-w-0 w-full flex items-center gap-1 overflow-x-auto no-scrollbar text-left rounded-lg focus-visible:outline-2 focus-visible:outline-[#791A35] focus-visible:outline-offset-2"
+              >
+                <h3
+                  className={`font-jakarta font-bold whitespace-nowrap leading-none tracking-tight text-[#172A2C] dark:text-white transition-colors duration-200 group-hover:text-[#791A35] dark:group-hover:text-[#FDA4AF] ${desktopNameSizeClass}`}
                 >
                   {donor.fullName}
                 </h3>
@@ -907,7 +1059,7 @@ export const DonorCard: React.FC<DonorCardProps> = ({
                     viewBox="0 0 24 24"
                     aria-label="Verified Donor"
                     role="img"
-                    className="w-[17px] h-[17px] shrink-0 text-[#3B82F6] drop-shadow-[0_1px_3px_rgba(59,130,246,0.35)]"
+                    className="w-[16px] h-[16px] shrink-0 text-[#3B82F6] drop-shadow-[0_1px_3px_rgba(59,130,246,0.35)]"
                   >
                     <title>Verified Donor</title>
                     <path
@@ -928,7 +1080,7 @@ export const DonorCard: React.FC<DonorCardProps> = ({
                     viewBox="0 0 24 24"
                     aria-label="Registered Member"
                     role="img"
-                    className="w-[17px] h-[17px] shrink-0 drop-shadow-[0_1px_2px_rgba(15,23,42,0.12)]"
+                    className="w-[16px] h-[16px] shrink-0 drop-shadow-[0_1px_2px_rgba(15,23,42,0.12)]"
                   >
                     <title>Registered Member</title>
                     <path
@@ -947,112 +1099,192 @@ export const DonorCard: React.FC<DonorCardProps> = ({
                     />
                   </svg>
                 )}
-              </div>
+              </button>
 
-              <p
-                className={`text-[#172A2C]/85 dark:text-[#D4D8D5] flex items-center gap-1 min-w-0 flex-wrap ${
-                  layout === 'list' ? 'text-[12.5px]' : 'text-[11px] xl:text-[11.5px]'
+              <button
+                type="button"
+                onClick={() => onSelect(donor)}
+                className={`text-[#172A2C]/85 dark:text-[#D4D8D5] flex flex-col items-start gap-0.5 min-w-0 leading-tight text-left ${
+                  layout === 'list' ? 'text-[12px]' : 'text-[11px] xl:text-[11.5px]'
                 }`}
               >
-                <span className="inline-flex items-center gap-1 min-w-0">
+                <span className="inline-flex items-center gap-1 shrink-0 font-medium">
                   <GraduationCap className="w-3 h-3 text-[#172A2C]/70 dark:text-[#9BA6A3] shrink-0" />
-                  <span className="truncate font-medium">{compactBatch}</span>
-                </span>
-                <span aria-hidden="true" className="text-[#9CA3AF]">
-                  |
+                  <span>{compactBatch}</span>
                 </span>
                 <span className="inline-flex items-center gap-1 tabular-nums shrink-0 whitespace-nowrap font-semibold text-[#791A35] dark:text-[#FDA4AF]">
-                  <Droplet className="w-3 h-3 text-[#B82143] fill-[#B82143]" />
+                  <Droplet className="w-3 h-3 text-[#B82143] fill-[#B82143] shrink-0" />
                   <span>
                     {donor.donationCount} {donor.donationCount === 1 ? 'donation' : 'donations'}
                   </span>
                 </span>
-              </p>
-            </div>
-          </button>
-
-          {/* Top-Right 3D Glossy Crimson Blood Droplet (Gentle Hover Rotation) + Status Pill */}
-          <div className="flex flex-col items-center gap-1 shrink-0">
-            <div
-              ref={desktopLogoRef}
-              className={`relative flex items-center justify-center transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-                dropFlight
-                  ? 'opacity-15 scale-75 blur-[1px]'
-                  : 'group-hover:scale-105 group-hover:-translate-y-0.5 group-hover:rotate-[7deg]'
-              }`}
-            >
-              <span
-                aria-hidden="true"
-                className="absolute inset-1.5 rounded-full bg-[#B82143]/18 blur-md"
-              />
-              <svg
-                viewBox="0 0 64 74"
-                aria-hidden="true"
-                className={`relative drop-shadow-[0_8px_14px_rgba(121,26,53,0.34)] ${
-                  layout === 'list' ? 'w-12 h-14 sm:w-[54px] sm:h-[62px]' : 'w-10 h-11 xl:w-11 xl:h-[50px]'
-                }`}
-              >
-                <defs>
-                  <radialGradient id={`donor-drop-${uid}`} cx="36%" cy="34%" r="68%">
-                    <stop offset="0%" stopColor="#E11D48" />
-                    <stop offset="48%" stopColor="#B82143" />
-                    <stop offset="100%" stopColor="#791A35" />
-                  </radialGradient>
-                  <linearGradient id={`donor-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
-                    <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.88" />
-                    <stop offset="100%" stopColor="#F8E9ED" stopOpacity="0.32" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M32 4C32 4 9 30 9 46.5C9 59.5 19.3 70 32 70C44.7 70 55 59.5 55 46.5C55 30 32 4 32 4Z"
-                  fill={`url(#donor-drop-${uid})`}
-                  stroke={`url(#donor-rim-${uid})`}
-                  strokeWidth="1.5"
-                />
-                <path
-                  d="M21 34C17.5 40 17.8 48 22 53"
-                  fill="none"
-                  stroke="#FFFFFF"
-                  strokeOpacity="0.62"
-                  strokeWidth="2.4"
-                  strokeLinecap="round"
-                />
-                <circle cx="23.5" cy="27" r="1.8" fill="#FFFFFF" fillOpacity="0.76" />
-              </svg>
-              <span
-                className={`font-jakarta absolute pt-2 font-extrabold tracking-tight text-white tabular-nums drop-shadow-[0_1px_2px_rgba(0,0,0,0.35)] ${
-                  layout === 'list' ? 'text-[15px] sm:text-[16px] pt-2.5' : 'text-[13px] xl:text-[14px]'
-                }`}
-              >
-                {donor.bloodGroup}
-              </span>
+              </button>
             </div>
 
-            {isAvailable ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] text-[10px] xl:text-[10.5px] font-semibold whitespace-nowrap shadow-2xs">
-                <span
-                  className="w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-breathing-dot"
-                  aria-hidden="true"
-                />
-                Available
-              </span>
-            ) : isCooldown ? (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFEDD5] border border-[#FED7AA] text-[#C2410C] text-[10px] xl:text-[10.5px] font-semibold whitespace-nowrap shadow-2xs">
-                <Clock className="w-2.5 h-2.5 text-[#EA580C]" aria-hidden="true" />
-                Cooldown
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10px] xl:text-[10.5px] font-semibold whitespace-nowrap">
-                <span className="w-1.5 h-1.5 rounded-full bg-slate-400" aria-hidden="true" />
-                Paused
-              </span>
-            )}
+            <div className="shrink-0 flex flex-col items-end gap-1">
+
+              {/* Top-Right Large Luminous Bloody Wave Droplet Inside Glowing Round Circle */}
+              <div
+                ref={desktopLogoRef}
+                className={`relative shrink-0 transition-all duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                  dropFlight
+                    ? 'opacity-15 scale-75 blur-[1px]'
+                    : 'group-hover:scale-105'
+                }`}
+              >
+                <span aria-hidden="true" className="blood-orb-aura opacity-75" />
+                <div
+                  className={`relative flex items-center justify-center ${
+                    layout === 'list' ? 'w-16 h-16 sm:w-[68px] sm:h-[68px]' : 'w-[54px] h-[54px] xl:w-[58px] xl:h-[58px]'
+                  }`}
+                >
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 rounded-full bg-[radial-gradient(circle_at_35%_28%,rgba(255,244,246,0.94)_0%,rgba(255,220,226,0.8)_58%,rgba(252,186,198,0.74)_100%)] dark:bg-[radial-gradient(circle_at_35%_28%,rgba(255,214,220,0.24)_0%,rgba(244,63,94,0.22)_65%,rgba(136,19,55,0.34)_100%)] border border-[#FDA4AF]/45 dark:border-[#FDA4AF]/25 shadow-[0_4px_14px_-2px_rgba(244,63,94,0.24),inset_0_2px_6px_rgba(255,255,255,0.9),inset_0_-2px_6px_rgba(244,63,94,0.18)] backdrop-blur-sm"
+                  />
+                  <div className={`relative z-10 -translate-y-1 flex items-center justify-center ${dropFlight ? '' : 'donor-droplet-float'}`}>
+                    <svg
+                      viewBox="0 0 64 78"
+                      aria-hidden="true"
+                      className={`relative drop-shadow-[0_6px_12px_rgba(128,0,12,0.45)] ${
+                        layout === 'list' ? 'w-[54px] h-[66px] sm:w-[58px] sm:h-[70px]' : 'w-[46px] h-[56px] xl:w-[50px] xl:h-[60px]'
+                      }`}
+                    >
+                      <defs>
+                        <radialGradient id={`donor-drop-${uid}`} cx="30%" cy="32%" r="72%">
+                          <stop offset="0%" stopColor="#FF2E43" />
+                          <stop offset="32%" stopColor="#E10018" />
+                          <stop offset="68%" stopColor="#9E0010" />
+                          <stop offset="100%" stopColor="#520007" />
+                        </radialGradient>
+                        <linearGradient id={`donor-wave-${uid}`} x1="0%" y1="0%" x2="0%" y2="100%">
+                          <stop offset="0%" stopColor="#C80014" stopOpacity="0.62" />
+                          <stop offset="55%" stopColor="#8A000C" stopOpacity="0.72" />
+                          <stop offset="100%" stopColor="#4A0006" stopOpacity="0.85" />
+                        </linearGradient>
+                        <linearGradient id={`donor-rim-${uid}`} x1="0%" y1="0%" x2="100%" y2="100%">
+                          <stop offset="0%" stopColor="#FF8A95" stopOpacity="0.85" />
+                          <stop offset="100%" stopColor="#5E0009" stopOpacity="0.9" />
+                        </linearGradient>
+                        <clipPath id={`donor-clip-${uid}`}>
+                          <path d="M32 1.5C29 8.5 11.5 29.5 6.5 44.5C3 57.5 14.5 74.5 32 74.5C49.5 74.5 61 57.5 57.5 44.5C52.5 29.5 35 8.5 32 1.5Z" />
+                        </clipPath>
+                      </defs>
+                      <g clipPath={`url(#donor-clip-${uid})`}>
+                        <path
+                          d="M32 1.5C29 8.5 11.5 29.5 6.5 44.5C3 57.5 14.5 74.5 32 74.5C49.5 74.5 61 57.5 57.5 44.5C52.5 29.5 35 8.5 32 1.5Z"
+                          fill={`url(#donor-drop-${uid})`}
+                        />
+                        <g>
+                          <animateTransform
+                            attributeName="transform"
+                            type="translate"
+                            from="-64 0"
+                            to="0 0"
+                            dur="3.4s"
+                            repeatCount="indefinite"
+                          />
+                          <path
+                            d="M0 44 Q 16 37, 32 44 T 64 44 T 96 44 T 128 44 L 128 78 L 0 78 Z"
+                            fill="#450006"
+                            fillOpacity="0.48"
+                          />
+                        </g>
+                        <g>
+                          <animateTransform
+                            attributeName="transform"
+                            type="translate"
+                            from="0 0"
+                            to="-64 0"
+                            dur="2.3s"
+                            repeatCount="indefinite"
+                          />
+                          <path
+                            d="M0 41 Q 16 34, 32 41 T 64 41 T 96 41 T 128 41 L 128 78 L 0 78 Z"
+                            fill={`url(#donor-wave-${uid})`}
+                          />
+                          <path
+                            d="M0 41 Q 16 34, 32 41 T 64 41 T 96 41 T 128 41"
+                            fill="none"
+                            stroke="rgba(255, 190, 198, 0.36)"
+                            strokeWidth="1.4"
+                          />
+                        </g>
+                      </g>
+                      <path
+                        d="M32 1.5C29 8.5 11.5 29.5 6.5 44.5C3 57.5 14.5 74.5 32 74.5C49.5 74.5 61 57.5 57.5 44.5C52.5 29.5 35 8.5 32 1.5Z"
+                        fill="none"
+                        stroke={`url(#donor-rim-${uid})`}
+                        strokeWidth="1.2"
+                      />
+                      <path
+                        d="M24 14C17.5 24 12.5 34 11 44"
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeOpacity="0.28"
+                        strokeWidth="5.5"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M24 14C17.5 24 12.5 34 11 44"
+                        fill="none"
+                        stroke="#FFFFFF"
+                        strokeOpacity="0.9"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                      />
+                      <path
+                        d="M47 55C44 62 39 66.5 33 69"
+                        fill="none"
+                        stroke="#FECDD3"
+                        strokeOpacity="0.62"
+                        strokeWidth="1.6"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                    <span
+                      className={`font-jakarta absolute pt-4 font-extrabold tracking-tight text-white tabular-nums drop-shadow-[0_2px_4px_rgba(69,0,8,0.65)] ${
+                        layout === 'list'
+                          ? donor.bloodGroup.length >= 3
+                            ? 'text-[15.5px] sm:text-[16.5px] pt-4.5'
+                            : 'text-[19px] sm:text-[20px] pt-4.5'
+                          : donor.bloodGroup.length >= 3
+                          ? 'text-[13px] xl:text-[14px]'
+                          : 'text-[16px] xl:text-[17px]'
+                      }`}
+                    >
+                      {donor.bloodGroup}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {isAvailable ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#DCFCE7] border border-[#BBF7D0] text-[#15803D] text-[10px] xl:text-[10.5px] font-semibold whitespace-nowrap shrink-0 shadow-2xs">
+                  <span className="relative inline-flex items-center justify-center w-1.5 h-1.5" aria-hidden="true">
+                    <span className="donor-avail-halo" />
+                    <span className="relative w-1.5 h-1.5 rounded-full bg-[#16A34A] animate-breathing-dot" />
+                  </span>
+                  Available
+                </span>
+              ) : isCooldown ? (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FFEDD5] border border-[#FED7AA] text-[#C2410C] text-[10px] xl:text-[10.5px] font-semibold whitespace-nowrap shrink-0 shadow-2xs">
+                  <Clock className="w-2.5 h-2.5 text-[#EA580C]" aria-hidden="true" />
+                  Cooldown
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[10px] xl:text-[10.5px] font-semibold whitespace-nowrap shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-slate-400" aria-hidden="true" />
+                  Paused
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
         {/* Data-Driven Trust, Eligibility & Contribution Strip */}
         <div
-          className={`grid grid-cols-3 rounded-2xl bg-white/72 dark:bg-white/[0.04] border border-white/95 dark:border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.9)] dark:shadow-none ${
+          className={`grid grid-cols-3 rounded-2xl bg-white/34 dark:bg-white/[0.04] backdrop-blur-md border border-white/65 dark:border-white/10 shadow-[inset_0_1px_1px_rgba(255,255,255,0.75)] dark:shadow-none ${
             layout === 'list' ? 'gap-2 px-3 py-2' : 'gap-1.5 px-2.5 py-2'
           }`}
         >
@@ -1097,53 +1329,73 @@ export const DonorCard: React.FC<DonorCardProps> = ({
         </div>
       </div>
 
-      {/* Bottom Pill Action Buttons */}
+      {/* Bottom Pill Action Buttons — Totally Transparent Liquid Glass */}
       <div
         className={`relative z-10 flex items-center ${
           layout === 'list' ? 'gap-3 sm:w-[310px] shrink-0' : 'gap-2 pt-0.5'
         }`}
       >
-        <button
-          type="button"
-          onClick={() => onSelect(donor)}
-          className={`group/btn flex-1 inline-flex items-center justify-center rounded-full bg-gradient-to-b from-white to-[#F3F4F6] dark:from-[#202733] dark:to-[#171D26] border border-white/95 dark:border-white/10 font-semibold text-[#172A2C] dark:text-white shadow-[0_8px_18px_-6px_rgba(23,42,44,0.10),inset_0_1px_1px_rgba(255,255,255,0.95)] dark:shadow-[0_8px_18px_-6px_rgba(0,0,0,0.45)] transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_12px_22px_-6px_rgba(23,42,44,0.14)] active:scale-[0.97] whitespace-nowrap ${
-            layout === 'list'
-              ? 'min-h-[42px] gap-2 px-4 py-2.5 text-[13px]'
-              : 'min-h-[38px] gap-1.5 px-2.5 xl:px-3 py-2 text-[11.5px] xl:text-[12px]'
-          }`}
-        >
-          <UserRound
-            className={`text-[#172A2C]/75 dark:text-[#9BA6A3] shrink-0 ${
-              layout === 'list' ? 'w-3.5 h-3.5' : 'w-3 h-3 lg:hidden xl:inline-block'
-            }`}
-          />
-          <span>
-            <span className={layout === 'list' ? '' : 'sm:inline lg:hidden xl:inline'}>View </span>
-            Profile
-          </span>
-          <ArrowRight className="w-3 h-3 xl:w-3.5 xl:h-3.5 text-[#172A2C]/75 dark:text-[#9BA6A3] shrink-0 transition-transform duration-200 group-hover/btn:translate-x-1" />
-        </button>
-
-        {onContact && (
-          <motion.button
+          <button
             type="button"
-            onClick={handleContactClick}
-            animate={
-              buttonImpact
-                ? { scale: [1, 0.92, 1.045, 1] }
-                : { scale: 1 }
-            }
-            transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
-            className={`group/cta relative overflow-hidden inline-flex items-center justify-center rounded-full font-semibold transition-all duration-200 active:scale-[0.96] whitespace-nowrap ${
+            onClick={() => onSelect(donor)}
+            className={`group/btn relative overflow-hidden flex-1 inline-flex items-center justify-center rounded-full bg-white/10 hover:bg-white/22 dark:bg-white/[0.05] dark:hover:bg-white/[0.11] backdrop-blur-md border border-white/65 dark:border-white/20 font-bold text-[#000000] dark:text-white shadow-[0_8px_20px_-8px_rgba(121,26,53,0.16),inset_0_1px_1px_rgba(255,255,255,0.82)] dark:shadow-[0_8px_20px_-8px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] hover:-translate-y-0.5 hover:border-white/85 active:scale-[0.96] whitespace-nowrap ${
               layout === 'list'
-                ? 'flex-1 min-h-[42px] gap-2 px-4 py-2.5 text-[13px]'
-                : 'flex-[1.2] min-h-[38px] gap-1.5 px-2.5 xl:px-3 py-2 text-[11.5px] xl:text-[12px]'
-            } ${
-              contactSent
-                ? 'bg-[#F8E9ED] dark:bg-[#791A35]/30 border border-[#B82143]/30 text-[#791A35] dark:text-[#FDA4AF] shadow-[0_6px_16px_-6px_rgba(121,26,53,0.18)]'
-                : 'bg-gradient-to-b from-[#B82143] via-[#9E1B3A] to-[#791A35] text-white shadow-[0_10px_22px_-6px_rgba(121,26,53,0.48),inset_0_1px_1px_rgba(255,255,255,0.36)] hover:-translate-y-0.5 hover:from-[#C8264C] hover:to-[#791A35] hover:shadow-[0_14px_26px_-6px_rgba(121,26,53,0.60)]'
+                ? 'min-h-[42px] gap-2 px-4 py-2.5 text-[13px]'
+                : 'min-h-[38px] gap-1.5 px-2.5 xl:px-3 py-2 text-[11.5px] xl:text-[12px]'
             }`}
           >
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-3 top-0 h-1/2 rounded-full bg-gradient-to-b from-white/35 to-transparent"
+            />
+            <span
+              aria-hidden="true"
+              className="donor-btn-sweep group-hover/btn:translate-x-[260%] group-hover/btn:opacity-100"
+            />
+            <UserRound
+              className={`relative z-10 text-[#000000] dark:text-[#E5E7EB] shrink-0 ${
+                layout === 'list' ? 'w-3.5 h-3.5' : 'w-3 h-3 lg:hidden xl:inline-block'
+              }`}
+            />
+            <span className="relative z-10">
+              <span className={layout === 'list' ? '' : 'sm:inline lg:hidden xl:inline'}>View </span>
+              Profile
+            </span>
+            <ArrowRight className="relative z-10 w-3 h-3 xl:w-3.5 xl:h-3.5 text-[#000000] dark:text-[#E5E7EB] shrink-0 transition-transform duration-200 group-hover/btn:translate-x-1" />
+          </button>
+
+          {onContact && (
+            <motion.button
+              type="button"
+              onClick={handleContactClick}
+              animate={
+                buttonImpact
+                  ? { scale: [1, 0.92, 1.045, 1] }
+                  : { scale: 1 }
+              }
+              transition={{ duration: 0.42, ease: [0.16, 1, 0.3, 1] }}
+              className={`group/cta relative overflow-hidden inline-flex items-center justify-center rounded-full backdrop-blur-md font-bold transition-all duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] active:scale-[0.96] whitespace-nowrap ${
+                layout === 'list'
+                  ? 'flex-1 min-h-[42px] gap-2 px-4 py-2.5 text-[13px]'
+                  : 'flex-[1.2] min-h-[38px] gap-1.5 px-2.5 xl:px-3 py-2 text-[11.5px] xl:text-[12px]'
+              } ${
+                contactSent
+                  ? 'bg-[#B82143]/12 dark:bg-[#791A35]/24 border border-[#B82143]/40 text-[#000000] dark:text-[#FDA4AF] shadow-[0_6px_16px_-6px_rgba(121,26,53,0.18),inset_0_1px_1px_rgba(255,255,255,0.45)]'
+                  : 'bg-gradient-to-b from-[#E11D48]/34 via-[#B82143]/42 to-[#791A35]/48 hover:from-[#E11D48]/44 hover:via-[#C8264C]/52 hover:to-[#791A35]/58 border border-white/50 dark:border-[#FDA4AF]/35 text-[#000000] dark:text-white shadow-[0_10px_24px_-6px_rgba(184,33,67,0.32),inset_0_1px_1px_rgba(255,255,255,0.62),inset_0_-1px_4px_rgba(121,26,53,0.22)] hover:-translate-y-0.5 hover:shadow-[0_14px_28px_-6px_rgba(184,33,67,0.44)]'
+              }`}
+            >
+              {!contactSent && (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-3 top-0 h-1/2 rounded-full bg-gradient-to-b from-white/32 to-transparent"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="donor-btn-sweep donor-btn-sweep-auto group-hover/cta:translate-x-[260%] group-hover/cta:opacity-100"
+                  />
+                </>
+              )}
             {/* Luminous Absorption Ripple + Specular Sheen Inside Button on Logo Landing */}
             {buttonImpact && (
               <>

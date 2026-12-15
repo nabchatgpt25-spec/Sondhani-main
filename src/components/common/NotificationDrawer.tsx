@@ -69,30 +69,30 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex justify-end bg-black/60 animate-fade-in"
+      className="fixed inset-0 z-50 flex justify-end bg-[#190A0F]/40 dark:bg-black/65 backdrop-blur-sm animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Notifications"
     >
-      <div className="w-full max-w-md h-full bg-[var(--bg-surface)] border-l border-[var(--border-subtle)] shadow-[var(--shadow-modal)] flex flex-col animate-drawer-in">
+      <div className="relative w-full max-w-md h-full bg-[linear-gradient(155deg,rgba(255,255,255,0.9),rgba(255,244,247,0.8))] dark:bg-[linear-gradient(155deg,rgba(22,27,36,0.92),rgba(13,17,23,0.88))] backdrop-blur-2xl backdrop-saturate-[185%] border-l border-white/85 dark:border-white/15 shadow-[-24px_0_64px_-16px_rgba(121,26,53,0.28),inset_1px_0_1px_rgba(255,255,255,0.9)] dark:shadow-[-24px_0_64px_-12px_rgba(0,0,0,0.75)] flex flex-col animate-drawer-in">
         {/* Header */}
-        <div className="p-4 sm:p-5 border-b border-[var(--border-subtle)] flex items-center justify-between">
+        <div className="p-4 sm:p-5 border-b border-white/75 dark:border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <div className="p-2 rounded-[var(--radius-sm)] bg-[var(--accent-primary-soft)] border border-[var(--accent-primary)]/20 text-[var(--accent-primary)] dark:text-[#F4A5B5]">
-              <Bell className="w-5 h-5" />
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-b from-[#EE2B44] to-[#981026] text-white flex items-center justify-center shadow-[0_8px_18px_-4px_rgba(185,28,44,0.45),inset_0_1px_1px_rgba(255,255,255,0.45)]">
+              <Bell className="w-4 h-4" />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <h3 className="font-display font-bold text-base text-[var(--text-primary)]">
+                <h3 className="font-display font-bold text-base text-[#171E26] dark:text-white">
                   Notifications
                 </h3>
                 {unreadCount > 0 && (
-                  <span className="px-1.5 py-0.5 rounded-[var(--radius-xs)] bg-[var(--accent-primary)] text-white text-[10px] font-bold tabular-nums">
+                  <span className="px-2 py-0.5 rounded-full bg-[#C81931] text-white text-[10px] font-bold tabular-nums shadow-xs">
                     {unreadCount} new
                   </span>
                 )}
               </div>
-              <p className="text-xs text-[var(--text-muted)]">
+              <p className="text-xs text-[#4B5563] dark:text-[#9BA6A3]">
                 SZMC alerts, verifications &amp; achievements
               </p>
             </div>
@@ -106,16 +106,16 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="btn-tactile p-1.5 rounded-[var(--radius-sm)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-inset)]"
+              className="btn-tactile w-9 h-9 rounded-full bg-white/75 hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 backdrop-blur-md border border-white/90 dark:border-white/15 flex items-center justify-center text-[#374151] dark:text-[#D4D8D5] hover:text-[#111827] dark:hover:text-white shadow-xs transition-all"
               aria-label="Close notifications"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
           {notifications.length === 0 ? (
             <EmptyState
               icon={<Bell className="w-5 h-5" />}
@@ -131,30 +131,30 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
                   onMarkAsRead(item.id);
                   onSelectNotification(item);
                 }}
-                className={`btn-tactile w-full text-left p-3.5 rounded-[var(--radius-card)] border transition-all cursor-pointer ${
+                className={`btn-tactile w-full text-left p-3.5 rounded-2xl border backdrop-blur-md transition-all cursor-pointer ${
                   item.isRead
-                    ? 'bg-[var(--bg-surface)] border-[var(--border-subtle)] opacity-80 hover:opacity-100 hover:border-[var(--accent-primary)]/30'
-                    : 'bg-[var(--bg-canvas)] border-[var(--accent-primary)]/40 shadow-[var(--shadow-xs)]'
+                    ? 'bg-white/55 hover:bg-white/80 dark:bg-white/[0.04] dark:hover:bg-white/[0.08] border-white/80 dark:border-white/10 opacity-85 hover:opacity-100'
+                    : 'bg-white/85 hover:bg-white dark:bg-white/[0.1] border-white dark:border-[#F4A5B5]/35 shadow-[0_8px_22px_-8px_rgba(185,28,44,0.22),inset_0_1px_1px_rgba(255,255,255,0.95)]'
                 }`}
               >
                 <div className="flex items-start gap-3">
-                  <div className="p-2 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] border border-[var(--border-subtle)] shrink-0 mt-0.5">
+                  <div className="p-2 rounded-xl bg-white/80 dark:bg-white/10 border border-white/90 dark:border-white/10 shrink-0 mt-0.5">
                     {getIcon(item.type)}
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-2 mb-1">
-                      <h4 className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                      <h4 className="text-xs font-semibold text-[#171E26] dark:text-white truncate">
                         {item.title}
                       </h4>
-                      <span className="text-[10px] text-[var(--text-muted)] tabular-nums shrink-0">
+                      <span className="text-[10px] text-[#6B7280] dark:text-[#9BA6A3] tabular-nums shrink-0">
                         {item.timestamp}
                       </span>
                     </div>
-                    <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+                    <p className="text-xs text-[#4B5563] dark:text-[#9BA6A3] leading-relaxed">
                       {item.message}
                     </p>
                     {!item.isRead && (
-                      <span className="inline-block mt-2 text-[10px] font-semibold text-[var(--accent-primary)] dark:text-[#F4A5B5]">
+                      <span className="inline-block mt-2 text-[10px] font-semibold text-[#C81931] dark:text-[#F4A5B5]">
                         Tap to view
                       </span>
                     )}

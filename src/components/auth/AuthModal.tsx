@@ -10,6 +10,8 @@ import {
   ShieldCheck,
   Loader2,
   CheckCircle2,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import { AuthUser, BloodGroup, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
@@ -47,6 +49,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [phoneNumber, setPhoneNumber] = useState('');
   const [claimSuperAdmin, setClaimSuperAdmin] = useState(bootstrapNeedsSuperAdmin);
   const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
 
@@ -187,46 +190,55 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   const inputClass =
-    'w-full py-2.5 rounded-xl border border-[#E2DDD5] dark:border-[#232B33] bg-[#F7F5F1] dark:bg-[#0B0E11] text-[#202A29] dark:text-[#F4F2ED] placeholder:text-[#525E5C]/70 text-xs focus:outline-none focus:border-[#761D32]';
+    'w-full min-h-[44px] py-2.5 rounded-2xl border border-white/90 dark:border-white/15 bg-white/75 hover:bg-white/90 focus:bg-white dark:bg-white/[0.06] dark:hover:bg-white/[0.09] dark:focus:bg-white/[0.11] backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,255,255,0.85),0_2px_8px_-2px_rgba(121,26,53,0.05)] dark:shadow-[inset_0_1px_1px_rgba(255,255,255,0.08)] text-[#171E26] dark:text-white placeholder:text-[#6B7280]/75 dark:placeholder:text-[#9BA6A3]/70 text-[13px] font-medium focus:outline-none focus:border-[#C81931]/55 dark:focus:border-[#F4A5B5]/55 focus:ring-2 focus:ring-[#C81931]/15 transition-all';
 
   return (
     <div
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 animate-fade-in"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#190A0F]/45 dark:bg-black/70 backdrop-blur-md animate-fade-in"
       role="dialog"
       aria-modal="true"
       aria-label="Sondhani SZMC Account"
     >
-      <div className="relative w-full max-w-md rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] p-6 sm:p-7 shadow-2xl max-h-[92vh] overflow-y-auto animate-scale-up">
+      <div className="relative w-full max-w-md overflow-hidden rounded-[28px] bg-[linear-gradient(145deg,rgba(255,255,255,0.9),rgba(255,244,247,0.78))] dark:bg-[linear-gradient(145deg,rgba(24,30,40,0.9),rgba(14,18,24,0.84))] backdrop-blur-2xl backdrop-saturate-[185%] border border-white/95 dark:border-white/15 text-[#171E26] dark:text-white p-5 sm:p-7 shadow-[0_28px_72px_-14px_rgba(121,26,53,0.34),0_10px_28px_-6px_rgba(15,23,42,0.12),inset_0_1.5px_1.5px_rgba(255,255,255,0.98),inset_0_-1px_1px_rgba(255,255,255,0.35)] dark:shadow-[0_28px_72px_-12px_rgba(0,0,0,0.78),inset_0_1px_1px_rgba(255,255,255,0.16)] max-h-[92vh] overflow-y-auto animate-scale-up">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-10 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent opacity-95 dark:opacity-30"
+        />
+        <span
+          aria-hidden="true"
+          className="pointer-events-none -top-14 -right-14 absolute w-36 h-36 rounded-full bg-[#FDA4AF]/25 dark:bg-[#B82143]/20 blur-2xl"
+        />
+
         <button
           onClick={onClose}
-          className="absolute top-4 right-4 p-2 rounded-lg text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029] transition-colors"
+          className="btn-tactile absolute top-4 right-4 z-10 w-9 h-9 rounded-full bg-white/75 hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 backdrop-blur-md border border-white/95 dark:border-white/15 shadow-[0_4px_12px_rgba(15,23,42,0.08),inset_0_1px_1px_rgba(255,255,255,0.9)] flex items-center justify-center text-[#374151] dark:text-[#D4D8D5] hover:text-[#111827] dark:hover:text-white transition-all"
           aria-label="Close sign in dialog"
         >
-          <X className="w-5 h-5" />
+          <X className="w-4 h-4" />
         </button>
 
-        <div className="flex items-center gap-3 mb-5">
-          <div className="p-2.5 rounded-xl bg-[#761D32] text-white shrink-0">
+        <div className="relative flex items-center gap-3.5 mb-5 pr-10">
+          <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#EE2B44] via-[#C81931] to-[#8F0E22] text-white flex items-center justify-center shrink-0 shadow-[0_10px_24px_-6px_rgba(185,28,44,0.55),inset_0_1px_1px_rgba(255,255,255,0.45)]">
             <Lock className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-display text-lg font-semibold tracking-tight text-[#202A29] dark:text-[#F4F2ED]">
+            <h2 className="font-display text-lg font-bold tracking-tight text-[#171E26] dark:text-white leading-tight">
               {mode === 'recovery' ? 'Set New Password' : 'Sondhani SZMC Account'}
             </h2>
-            <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3]">
+            <p className="text-xs text-[#4B5563] dark:text-[#9BA6A3] mt-0.5">
               {mode === 'recovery'
                 ? 'Choose a new password for your Sondhani account'
-                : 'Email & password authentication via Supabase'}
+                : 'Sign in or register as a verified SZMC donor'}
             </p>
           </div>
         </div>
 
         {/* Mode Switcher */}
         {mode !== 'recovery' && (
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-xl mb-5 border border-[#E2DDD5] dark:border-[#232B33] bg-[#EFECE5] dark:bg-[#161D24]">
+          <div className="relative grid grid-cols-2 gap-1 p-1 rounded-full mb-5 border border-white/85 dark:border-white/12 bg-white/55 dark:bg-white/[0.06] backdrop-blur-md shadow-[inset_0_1px_1px_rgba(255,255,255,0.7)] dark:shadow-none">
             <button
               type="button"
               onClick={() => {
@@ -234,10 +246,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setError(null);
                 setInfoMessage(null);
               }}
-              className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+              className={`min-h-[36px] py-1.5 rounded-full text-xs font-semibold transition-all ${
                 mode === 'login'
-                  ? 'bg-[#761D32] text-white shadow-sm'
-                  : 'text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED]'
+                  ? 'bg-gradient-to-b from-[#EE2B44] to-[#981026] text-white shadow-[0_6px_14px_-4px_rgba(185,28,44,0.5)]'
+                  : 'text-[#4B5563] dark:text-[#9BA6A3] hover:text-[#171E26] dark:hover:text-white'
               }`}
             >
               Sign In
@@ -249,10 +261,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 setError(null);
                 setInfoMessage(null);
               }}
-              className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+              className={`min-h-[36px] py-1.5 rounded-full text-xs font-semibold transition-all ${
                 mode === 'signup'
-                  ? 'bg-[#761D32] text-white shadow-sm'
-                  : 'text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED]'
+                  ? 'bg-gradient-to-b from-[#EE2B44] to-[#981026] text-white shadow-[0_6px_14px_-4px_rgba(185,28,44,0.5)]'
+                  : 'text-[#4B5563] dark:text-[#9BA6A3] hover:text-[#171E26] dark:hover:text-white'
               }`}
             >
               Create Account
@@ -405,17 +417,25 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 )}
               </div>
               <div className="relative">
-                <Lock className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3 top-1/2 -translate-y-1/2" />
+                <Lock className="w-4 h-4 text-[#525E5C] dark:text-[#9BA6A3] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
-                  type="password"
+                  type={showPassword ? 'text' : 'password'}
                   required
                   minLength={6}
                   autoComplete={mode === 'recovery' || mode === 'signup' ? 'new-password' : 'current-password'}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Minimum 6 characters"
-                  className={`${inputClass} pl-9 pr-3`}
+                  className={`${inputClass} pl-10 pr-10`}
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 p-1 rounded-full text-[#6B7280] hover:text-[#171E26] dark:text-[#9BA6A3] dark:hover:text-white transition-colors"
+                >
+                  {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                </button>
               </div>
             </div>
           )}
@@ -464,7 +484,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-2.5 rounded-xl bg-[#761D32] hover:bg-[#5E1628] text-white font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-60 transition-colors"
+            className="btn-tactile w-full min-h-[44px] py-2.5 rounded-full bg-gradient-to-b from-[#EE2B44] via-[#C81931] to-[#8F0E22] hover:brightness-105 text-white font-semibold text-xs flex items-center justify-center gap-2 disabled:opacity-60 shadow-[0_12px_26px_-6px_rgba(185,28,44,0.58),inset_0_1.5px_1.5px_rgba(255,255,255,0.45)] transition-all"
           >
             {loading && <Loader2 className="w-4 h-4 animate-spin" />}
             <span>

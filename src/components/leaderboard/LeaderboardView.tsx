@@ -271,7 +271,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         className="w-10 h-10 rounded-xl text-xs shrink-0"
                       />
                       <div className="min-w-0">
-                        <h4 className="font-semibold text-xs sm:text-sm text-[#202A29] dark:text-[#F4F2ED] hover:text-[#761D32] dark:hover:text-[#F4A5B5] transition-colors truncate">
+                        <h4 className="font-semibold text-xs sm:text-sm text-[#202A29] dark:text-[#F4F2ED] hover:text-[#761D32] dark:hover:text-[#F4A5B5] transition-colors leading-snug break-words">
                           {donor.fullName}
                         </h4>
                         <div className="flex items-center gap-2 text-[11px] text-[#525E5C] dark:text-[#9BA6A3]">
