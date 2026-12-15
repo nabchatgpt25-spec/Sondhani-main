@@ -74,7 +74,7 @@ export async function cacheBootstrap(data: {
 }
 
 export function clearBootstrapCache(): Promise<void> {
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     openDB().then((db) => {
       const tx = db.transaction(STORE_NAME, 'readwrite');
       const store = tx.objectStore(STORE_NAME);
@@ -90,6 +90,6 @@ export function clearBootstrapCache(): Promise<void> {
       tx.onerror = (event) => {
         reject((event.target as IDBRequest).error);
       };
-    }).catch(resolve);
+    }).catch(() => resolve());
   });
 }
