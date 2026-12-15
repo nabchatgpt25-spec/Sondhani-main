@@ -162,7 +162,14 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-4 bg-[#26060E]/60 dark:bg-black/78 backdrop-blur-md animate-fade-in"
     >
       {/* Popup Card Shell — Compact enough to fit completely on mobile screens at a glance */}
-      <div className="relative w-full max-w-[410px] sm:max-w-[520px] my-auto overflow-hidden rounded-[26px] sm:rounded-[30px] bg-[linear-gradient(155deg,rgba(255,255,255,0.95)_0%,rgba(255,235,241,0.9)_48%,rgba(255,213,224,0.88)_100%)] dark:bg-[linear-gradient(155deg,rgba(26,22,30,0.95)_0%,rgba(19,15,23,0.93)_100%)] backdrop-blur-2xl backdrop-saturate-[195%] border-[1.5px] border-white/95 dark:border-white/20 px-3.5 py-3.5 sm:px-6 sm:py-5 shadow-[0_26px_76px_-12px_rgba(185,28,44,0.52),0_0_24px_rgba(255,205,220,0.6),inset_0_2px_2px_rgba(255,255,255,0.98),inset_0_-1.5px_2px_rgba(255,255,255,0.45)] dark:shadow-[0_28px_72px_-12px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.16)] max-h-[96dvh] overflow-y-auto no-scrollbar animate-scale-up">
+      <div className="relative w-full max-w-[410px] sm:max-w-[520px] my-auto rounded-[26px] sm:rounded-[30px] p-[2px] animate-scale-up">
+        <span aria-hidden="true" className="pro-modal-aura">
+          <span className="pro-modal-spinner" />
+        </span>
+        <span aria-hidden="true" className="pro-modal-ring">
+          <span className="pro-modal-spinner" />
+        </span>
+        <div className="relative z-10 w-full overflow-hidden rounded-[24px] sm:rounded-[28px] bg-[linear-gradient(155deg,rgba(255,255,255,0.96)_0%,rgba(255,235,241,0.92)_48%,rgba(255,213,224,0.9)_100%)] dark:bg-[linear-gradient(155deg,rgba(26,22,30,0.95)_0%,rgba(19,15,23,0.93)_100%)] backdrop-blur-2xl backdrop-saturate-[195%] border border-white/75 dark:border-white/20 px-3.5 py-3.5 sm:px-6 sm:py-5 shadow-[0_26px_76px_-12px_rgba(185,28,44,0.42),inset_0_2px_2px_rgba(255,255,255,0.98),inset_0_-1.5px_2px_rgba(255,255,255,0.45)] dark:shadow-[0_28px_72px_-12px_rgba(0,0,0,0.85),inset_0_1px_1px_rgba(255,255,255,0.16)] max-h-[96dvh] overflow-y-auto no-scrollbar">
         {/* Specular Top & Bottom Rim Glows */}
         <span
           aria-hidden="true"
@@ -699,6 +706,7 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
             </div>
           </form>
         )}
+        </div>
       </div>
     </div>
   );

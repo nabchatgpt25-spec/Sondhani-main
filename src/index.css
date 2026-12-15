@@ -139,6 +139,10 @@ h1, h2, h3, .font-display {
   font-family: 'Inter', 'Noto Sans Bengali', system-ui, -apple-system, sans-serif;
 }
 
+.font-script {
+  font-family: 'Caveat', 'Fraunces', cursive;
+}
+
 .font-mono, code, pre {
   font-family: var(--font-mono);
 }
@@ -498,6 +502,54 @@ h1, h2, h3, .font-display {
   will-change: transform, opacity;
 }
 
+.pro-modal-aura {
+  position: absolute;
+  inset: -8px;
+  border-radius: 36px;
+  overflow: hidden;
+  filter: blur(18px);
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 0;
+  animation: sdn-ambient-aura 3.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.pro-modal-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 2px;
+  pointer-events: none;
+  z-index: 20;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  overflow: hidden;
+}
+
+.pro-modal-spinner {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1200px;
+  height: 1200px;
+  margin-left: -600px;
+  margin-top: -600px;
+  background: conic-gradient(
+    from 0deg,
+    #4285f4 0deg,
+    #38bdf8 55deg,
+    #34a853 115deg,
+    #fbbc04 175deg,
+    #ea4335 235deg,
+    #a855f7 295deg,
+    #4285f4 360deg
+  );
+  animation: sdn-ring-spin 4.2s linear infinite;
+  will-change: transform;
+}
+
 .blood-orb-ring {
   position: relative;
   border-radius: 9999px;
@@ -847,6 +899,8 @@ h1, h2, h3, .font-display {
   .search-ambient-aura,
   .verified-pro-ring-spinner,
   .verified-pro-aura,
+  .pro-modal-aura,
+  .pro-modal-spinner,
   .blood-orb-ring-spinner,
   .blood-orb-aura,
   .donor-card-ambient-glow,

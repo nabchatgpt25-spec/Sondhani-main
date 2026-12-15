@@ -22,6 +22,9 @@ import {
   ChevronDown,
   Info,
   HelpCircle,
+  LayoutGrid,
+  Moon,
+  Sun,
 } from 'lucide-react';
 import { AuthUser, Donor, InternalNotification, SiteSettings } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
@@ -35,7 +38,9 @@ interface NavbarProps {
   authUser: AuthUser | null;
   notifications?: InternalNotification[];
   siteSettings?: SiteSettings;
-  variant?: 'default' | 'atmospheric';
+  variant?: 'default' | 'atmospheric' | 'requests';
+  themeMode?: 'light' | 'dark';
+  onToggleTheme?: () => void;
   donorSearchQuery?: string;
   onDonorSearchChange?: (query: string) => void;
   donorSearchInputRef?: React.RefObject<HTMLInputElement | null>;
@@ -55,6 +60,8 @@ export const Navbar: React.FC<NavbarProps> = ({
   notifications = [],
   siteSettings = DEFAULT_SITE_SETTINGS,
   variant = 'default',
+  themeMode = 'light',
+  onToggleTheme,
   donorSearchQuery = '',
   onDonorSearchChange,
   donorSearchInputRef,
@@ -74,6 +81,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const unreadCount = (notifications || []).filter((n) => !n?.isRead).length;
   const isStaff = authUser?.role === 'admin' || authUser?.role === 'super_admin';
   const isAtmospheric = variant === 'atmospheric';
+  const isRequestsVariant = variant === 'requests';
 
   const isExploreActive = [
     'find_blood',
@@ -140,6 +148,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       className={`z-40 w-full transition-colors duration-300 ${
         isAtmospheric
           ? 'relative bg-transparent border-b border-transparent'
+          : isRequestsVariant
+          ? 'sticky top-0 rounded-b-[20px] border-b border-white/85 dark:border-white/10 bg-[linear-gradient(180deg,rgba(255,255,255,0.88)_0%,rgba(255,247,249,0.72)_100%)] dark:bg-[#12171E]/88 backdrop-blur-2xl backdrop-saturate-150 shadow-[0_10px_28px_-12px_rgba(128,20,44,0.14),inset_0_-1px_0_rgba(255,255,255,0.8)]'
           : 'sticky top-0 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/85 backdrop-blur-xl backdrop-saturate-150'
       }`}
     >
@@ -147,6 +157,8 @@ export const Navbar: React.FC<NavbarProps> = ({
         className={`relative mx-auto flex items-center justify-between gap-3 sm:gap-4 lg:gap-6 ${
           isAtmospheric
             ? 'max-w-[1240px] px-4 sm:px-6 lg:px-8 h-[72px] sm:h-[82px]'
+            : isRequestsVariant
+            ? 'max-w-[1320px] px-3.5 sm:px-6 lg:px-10 h-[62px] lg:h-[60px]'
             : 'max-w-7xl px-3 sm:px-6 lg:px-8 h-16'
         }`}
       >
@@ -157,18 +169,22 @@ export const Navbar: React.FC<NavbarProps> = ({
           className="flex items-center gap-2.5 sm:gap-3 text-left select-none shrink-0 min-h-[40px]"
           aria-label="Go to Sondhani SZMC Home"
         >
-          {isAtmospheric ? (
+          {isAtmospheric || isRequestsVariant ? (
             <>
               <svg
                 viewBox="0 0 48 54"
                 aria-hidden="true"
-                className="w-10 h-11 sm:w-[44px] sm:h-[50px] shrink-0 drop-shadow-[0_8px_14px_rgba(165,16,36,0.34)]"
+                className={
+                  isRequestsVariant
+                    ? 'w-8 h-9 sm:w-[36px] sm:h-[42px] shrink-0 drop-shadow-[0_6px_12px_rgba(165,16,36,0.3)]'
+                    : 'w-9 h-10 sm:w-[42px] sm:h-[48px] shrink-0 drop-shadow-[0_8px_14px_rgba(165,16,36,0.32)]'
+                }
               >
                 <defs>
                   <radialGradient id={`nav-drop-${logoUid}`} cx="34%" cy="30%" r="72%">
-                    <stop offset="0%" stopColor="#FF5F70" />
+                    <stop offset="0%" stopColor="#FF6B7B" />
                     <stop offset="48%" stopColor="#D41932" />
-                    <stop offset="100%" stopColor="#6D0717" />
+                    <stop offset="100%" stopColor="#720718" />
                   </radialGradient>
                 </defs>
                 <path
@@ -179,7 +195,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <path
                   d="M15.2 26 C12.6 31 13.2 37.2 16.5 41.2"
                   fill="none"
-                  stroke="rgba(255,255,255,0.56)"
+                  stroke="rgba(255,255,255,0.58)"
                   strokeWidth="2.3"
                   strokeLinecap="round"
                 />
@@ -188,41 +204,50 @@ export const Navbar: React.FC<NavbarProps> = ({
                   d="M24 41.5 C24 41.5 15.5 36.2 15.5 30.2 C15.5 27.3 17.8 25.2 20.5 25.2 C22.1 25.2 23.4 26 24 27.2 C24.6 26 25.9 25.2 27.5 25.2 C30.2 25.2 32.5 27.3 32.5 30.2 C32.5 36.2 24 41.5 24 41.5 Z"
                   fill="#FFFFFF"
                 />
-                {/* Pulse Line Inside Heart */}
-                <path
-                  d="M17.5 31.8 L20.8 31.8 L22.2 28.8 L24 34.8 L25.6 30.5 L26.8 31.8 L30.2 31.8"
-                  fill="none"
-                  stroke="#B91C32"
-                  strokeWidth="1.55"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
+                {isAtmospheric && (
+                  <path
+                    d="M17.5 31.8 L20.8 31.8 L22.2 28.8 L24 34.8 L25.6 30.5 L26.8 31.8 L30.2 31.8"
+                    fill="none"
+                    stroke="#B91C32"
+                    strokeWidth="1.55"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                )}
               </svg>
               <div className="leading-none">
-                <span className="block font-jakarta font-extrabold text-[17px] sm:text-[20px] tracking-[-0.02em] text-[#171E26] dark:text-white whitespace-nowrap uppercase">
-                  {siteSettings.brandName}
+                <span className="block font-jakarta font-extrabold text-[15.5px] sm:text-[18px] lg:text-[19px] tracking-[-0.02em] text-[#2B141B] dark:text-white whitespace-nowrap uppercase">
+                  {siteSettings.brandName === 'Sondhani SZMC' && isRequestsVariant
+                    ? 'SONDHANI'
+                    : siteSettings.brandName}
                 </span>
-                <span className="mt-0.5 flex items-center gap-1 text-[10.5px] sm:text-[11.5px] whitespace-nowrap">
-                  <span className="italic font-medium text-[#4B5563] dark:text-[#D4D8D5]">
-                    Give Blood .
+                {isRequestsVariant ? (
+                  <span className="mt-1 block text-[10px] sm:text-[11px] font-medium text-[#5B454D] dark:text-[#D4D8D5] whitespace-nowrap">
+                    Donate • Save Lives
                   </span>
-                  <span className="relative font-editorial italic font-semibold text-[#C81E37] dark:text-[#FF5A72]">
-                    Share Life
-                    <svg
-                      viewBox="0 0 64 8"
-                      aria-hidden="true"
-                      className="absolute -bottom-1 left-0 w-full h-1.5"
-                    >
-                      <path
-                        d="M2 5 Q 32 1 62 4"
-                        fill="none"
-                        stroke="currentColor"
-                        strokeWidth="1.5"
-                        strokeLinecap="round"
-                      />
-                    </svg>
+                ) : (
+                  <span className="mt-0.5 flex items-center gap-1 text-[10.5px] sm:text-[11.5px] whitespace-nowrap">
+                    <span className="italic font-medium text-[#4B5563] dark:text-[#D4D8D5]">
+                      Give Blood .
+                    </span>
+                    <span className="relative font-editorial italic font-semibold text-[#C81E37] dark:text-[#FF5A72]">
+                      Share Life
+                      <svg
+                        viewBox="0 0 64 8"
+                        aria-hidden="true"
+                        className="absolute -bottom-1 left-0 w-full h-1.5"
+                      >
+                        <path
+                          d="M2 5 Q 32 1 62 4"
+                          fill="none"
+                          stroke="currentColor"
+                          strokeWidth="1.5"
+                          strokeLinecap="round"
+                        />
+                      </svg>
+                    </span>
                   </span>
-                </span>
+                )}
               </div>
             </>
           ) : (
@@ -278,7 +303,7 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         ) : (
           <nav
-            className="hidden lg:flex items-center gap-6 shrink-0"
+            className="hidden lg:flex items-center gap-7 shrink-0"
             aria-label="Primary navigation"
           >
             <div ref={exploreRef} className="relative">
@@ -287,14 +312,21 @@ export const Navbar: React.FC<NavbarProps> = ({
                 onClick={() => setExploreOpen((prev) => !prev)}
                 aria-expanded={exploreOpen}
                 aria-haspopup="menu"
-                className={navLinkClass(isExploreActive)}
+                className={
+                  isRequestsVariant
+                    ? 'min-h-[38px] px-4 py-1.5 rounded-full bg-[linear-gradient(180deg,rgba(255,255,255,0.96)_0%,rgba(253,234,239,0.92)_100%)] dark:bg-white/12 border border-[#F3C5D0] dark:border-white/20 shadow-[0_6px_18px_-6px_rgba(165,24,48,0.22),inset_0_1px_0_rgba(255,255,255,0.98)] text-[#9E162B] dark:text-[#FF758F] text-[13.5px] font-semibold inline-flex items-center gap-2 whitespace-nowrap shrink-0 transition-all hover:shadow-[0_8px_20px_-6px_rgba(165,24,48,0.3)]'
+                    : navLinkClass(isExploreActive)
+                }
               >
+                {isRequestsVariant && <LayoutGrid className="w-4 h-4 shrink-0" />}
                 <span>Explore</span>
-                <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-150 ${
-                    exploreOpen ? 'rotate-180' : ''
-                  }`}
-                />
+                {!isRequestsVariant && (
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-150 ${
+                      exploreOpen ? 'rotate-180' : ''
+                    }`}
+                  />
+                )}
               </button>
 
               {exploreOpen && (
@@ -416,8 +448,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={() => handleNavigate('community')}
               aria-current={currentTab === 'community' ? 'page' : undefined}
-              className={navLinkClass(currentTab === 'community')}
+              className={
+                isRequestsVariant
+                  ? `min-h-[38px] px-2 py-1.5 text-[13.5px] font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-2 transition-colors ${
+                      currentTab === 'community'
+                        ? 'text-[#9E162B] dark:text-[#FF758F] font-semibold'
+                        : 'text-[#2B1F25] dark:text-[#D4D8D5] hover:text-[#9E162B]'
+                    }`
+                  : navLinkClass(currentTab === 'community')
+              }
             >
+              {isRequestsVariant && <Users className="w-4 h-4 opacity-75 shrink-0" />}
               <span>Community</span>
             </button>
 
@@ -425,8 +466,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               type="button"
               onClick={() => handleNavigate('about')}
               aria-current={currentTab === 'about' ? 'page' : undefined}
-              className={navLinkClass(currentTab === 'about')}
+              className={
+                isRequestsVariant
+                  ? `min-h-[38px] px-2 py-1.5 text-[13.5px] font-medium whitespace-nowrap shrink-0 inline-flex items-center gap-2 transition-colors ${
+                      currentTab === 'about'
+                        ? 'text-[#9E162B] dark:text-[#FF758F] font-semibold'
+                        : 'text-[#2B1F25] dark:text-[#D4D8D5] hover:text-[#9E162B]'
+                    }`
+                  : navLinkClass(currentTab === 'about')
+              }
             >
+              {isRequestsVariant && <Info className="w-4 h-4 opacity-75 shrink-0" />}
               <span>About</span>
             </button>
 
@@ -459,6 +509,22 @@ export const Navbar: React.FC<NavbarProps> = ({
               <Droplet className="w-3.5 h-3.5 fill-white shrink-0" />
               <span>Need Blood</span>
             </button>
+          ) : isRequestsVariant ? (
+            onToggleTheme && (
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                title={themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                className="w-10 h-10 lg:w-9 lg:h-9 rounded-full flex items-center justify-center bg-white/88 hover:bg-white dark:bg-white/10 dark:hover:bg-white/20 border border-white/95 dark:border-white/15 text-[#2B1F25] dark:text-white shadow-[0_6px_18px_-6px_rgba(95,20,38,0.18),inset_0_1px_1px_#FFFFFF] transition-all active:scale-95 shrink-0"
+              >
+                {themeMode === 'dark' ? (
+                  <Sun className="w-4 h-4 text-amber-300" />
+                ) : (
+                  <Moon className="w-4 h-4 fill-[#2B1F25]/85" />
+                )}
+              </button>
+            )
           ) : (
             <button
               type="button"
@@ -470,7 +536,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </button>
           )}
 
-          {(isAtmospheric || authUser || unreadCount > 0) && (
+          {(isAtmospheric || authUser || unreadCount > 0) && (!isRequestsVariant || Boolean(authUser)) && (
             <button
               type="button"
               onClick={onOpenNotifications}
@@ -547,11 +613,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <LogOut className="w-4 h-4" />
               </button>
             </div>
-          ) : isAtmospheric ? (
+          ) : isAtmospheric || isRequestsVariant ? (
             <button
               type="button"
               onClick={onOpenAuth}
-              className="hidden sm:inline-flex h-[40px] sm:h-[42px] px-4 sm:px-5 rounded-full bg-white/92 dark:bg-[#141922]/90 backdrop-blur-xl border border-white dark:border-white/15 text-xs sm:text-[13.5px] font-semibold text-[#171E26] dark:text-white shadow-[0_10px_24px_-6px_rgba(70,12,24,0.22),inset_0_1.5px_1.5px_#FFFFFF] items-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:bg-white active:scale-[0.98]"
+              className={
+                isRequestsVariant
+                  ? 'inline-flex h-[40px] lg:h-[36px] px-3.5 rounded-full bg-white/92 hover:bg-white dark:bg-white/12 dark:hover:bg-white/20 backdrop-blur-xl border border-white/95 dark:border-white/15 text-[12.5px] font-semibold text-[#1F1720] dark:text-white shadow-[0_6px_18px_-6px_rgba(95,20,38,0.18),inset_0_1px_1px_#FFFFFF] items-center gap-1.5 whitespace-nowrap shrink-0 transition-all active:scale-[0.98]'
+                  : 'hidden sm:inline-flex h-[40px] sm:h-[42px] px-4 sm:px-5 rounded-full bg-white/92 dark:bg-[#141922]/90 backdrop-blur-xl border border-white dark:border-white/15 text-xs sm:text-[13.5px] font-semibold text-[#171E26] dark:text-white shadow-[0_10px_24px_-6px_rgba(70,12,24,0.22),inset_0_1.5px_1.5px_#FFFFFF] items-center gap-1.5 whitespace-nowrap shrink-0 transition-all duration-200 hover:-translate-y-0.5 hover:bg-white active:scale-[0.98]'
+              }
             >
               <LogIn className="w-3.5 h-3.5 shrink-0" />
               <span>Sign In</span>
@@ -577,7 +647,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             className={`${
               isAtmospheric
                 ? 'w-[40px] h-[40px] sm:w-[42px] sm:h-[42px] rounded-full flex items-center justify-center backdrop-blur-xl border transition-all duration-200 shrink-0 bg-white/58 hover:bg-white/78 dark:bg-white/15 dark:hover:bg-white/25 border-white/85 dark:border-white/25 text-[#171E26] dark:text-white shadow-[0_10px_24px_-6px_rgba(80,10,25,0.28),inset_0_1.5px_1.5px_rgba(255,255,255,0.9)]'
-                : 'lg:hidden w-9 h-9 sm:w-10 sm:h-10 flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-inset)] transition-colors shrink-0'
+                : 'lg:hidden w-10 h-10 flex items-center justify-center rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-[var(--text-primary)] hover:bg-[var(--bg-inset)] transition-colors shrink-0'
             }`}
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileMenuOpen}

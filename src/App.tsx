@@ -1257,15 +1257,27 @@ export default function App() {
 
   const targetProfileDonor = inspectedDonor || currentDonor;
   const isFindBloodPage = activeTab === 'find-blood' || activeTab === 'find_blood';
+  const isBloodRequestsPage = activeTab === 'blood_requests' || activeTab === 'emergency_requests';
+
+  const handleToggleTheme = useCallback(() => {
+    setSiteSettings((prev) => ({
+      ...prev,
+      themeMode: prev.themeMode === 'dark' ? 'light' : 'dark',
+    }));
+  }, []);
 
   return (
     <MotionConfig reducedMotion="user">
     <div
       className={`site-shell relative min-h-screen flex flex-col selection:bg-[#761D32] selection:text-white ${
-        isFindBloodPage ? 'overflow-x-clip bg-[#F7F2F4] dark:bg-[#0B0E11]' : ''
+        isFindBloodPage
+          ? 'overflow-x-clip bg-[#F7F2F4] dark:bg-[#0B0E11]'
+          : isBloodRequestsPage
+          ? 'overflow-x-clip bg-[#FDF7F8] dark:bg-[#0B0E11]'
+          : ''
       }`}
       style={
-        isFindBloodPage
+        isFindBloodPage || isBloodRequestsPage
           ? { color: 'var(--text-primary)' }
           : { backgroundColor: 'var(--bg-canvas)', color: 'var(--text-primary)' }
       }
@@ -1315,6 +1327,40 @@ export default function App() {
         </div>
       )}
 
+      {/* Continuous Full-Bleed Soft Blush-Rose Atmospheric Backdrop for BloodRequestsView */}
+      {isBloodRequestsPage && (
+        <div aria-hidden="true" className="pointer-events-none fixed inset-0 z-0 overflow-hidden">
+          <div
+            className="absolute inset-0 dark:opacity-25"
+            style={{
+              background:
+                'linear-gradient(125deg, #FDF8FA 0%, #FAF0F3 34%, #F7DCE5 68%, #EEBFD0 100%)',
+            }}
+          />
+          <div
+            className="dark:hidden absolute -top-24 -left-20 w-[64%] h-[58%] rounded-full blur-3xl opacity-95"
+            style={{
+              background:
+                'radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.98) 0%, rgba(255, 255, 255, 0.58) 55%, transparent 82%)',
+            }}
+          />
+          <div
+            className="blood-cloud-drift-a absolute -bottom-24 right-[-10%] w-[620px] h-[440px] rounded-full blur-3xl opacity-80 dark:opacity-30"
+            style={{
+              background:
+                'radial-gradient(ellipse at 60% 60%, rgba(217, 102, 134, 0.48) 0%, rgba(244, 186, 204, 0.32) 52%, transparent 80%)',
+            }}
+          />
+          <div
+            className="blood-cloud-drift-b absolute top-[35%] -left-24 w-[420px] h-[420px] rounded-full blur-3xl opacity-70 dark:opacity-20"
+            style={{
+              background:
+                'radial-gradient(circle, rgba(242, 175, 196, 0.45) 0%, rgba(255, 232, 239, 0.25) 55%, transparent 80%)',
+            }}
+          />
+        </div>
+      )}
+
       {/* Top Navbar */}
       <Navbar
         currentTab={activeTab}
@@ -1323,7 +1369,9 @@ export default function App() {
         authUser={authUser}
         notifications={notifications}
         siteSettings={siteSettings}
-        variant={isFindBloodPage ? 'atmospheric' : 'default'}
+        variant={isFindBloodPage ? 'atmospheric' : isBloodRequestsPage ? 'requests' : 'default'}
+        themeMode={siteSettings.themeMode}
+        onToggleTheme={handleToggleTheme}
         donorSearchQuery={findBloodSearchQuery}
         onDonorSearchChange={setFindBloodSearchQuery}
         donorSearchInputRef={findBloodSearchInputRef}
@@ -1338,8 +1386,8 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      {/* Official Notices & Emergency Banners (hidden on FindBloodView to match clean atmospheric header composition) */}
-      {!isFindBloodPage && (
+      {/* Official Notices & Emergency Banners (hidden on FindBloodView & BloodRequestsView to match clean atmospheric header composition) */}
+      {!isFindBloodPage && !isBloodRequestsPage && (
         <div className="relative z-20">
           <NoticeBanner notices={notices} onOpenNotifications={() => setIsNotificationDrawerOpen(true)} />
 
@@ -1355,7 +1403,7 @@ export default function App() {
       )}
 
       {/* Main View Area */}
-      <main className={`relative z-10 flex-1 ${isFindBloodPage ? 'pb-0' : 'pb-20 md:pb-8'}`}>
+      <main className={`relative z-10 flex-1 flex flex-col ${isFindBloodPage || isBloodRequestsPage ? 'pb-0' : 'pb-20 md:pb-8'}`}>
         {activeTab === 'home' && (
           <div>
             <HeroSection
@@ -1643,7 +1691,7 @@ export default function App() {
         )}
       </main>
 
-      {!isFindBloodPage && (
+      {!isFindBloodPage && !isBloodRequestsPage && (
         <Footer
           siteSettings={siteSettings}
           setCurrentTab={(tab) => {
@@ -1661,7 +1709,7 @@ export default function App() {
 
       <MobileNav
         currentTab={activeTab}
-        variant={isFindBloodPage ? 'atmospheric' : 'default'}
+        variant={isFindBloodPage || isBloodRequestsPage ? 'atmospheric' : 'default'}
         setCurrentTab={(tab) => {
           navigateTab(tab);
           window.scrollTo({ top: 0, behavior: 'smooth' });
