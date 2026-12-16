@@ -1,7 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { Droplet, HeartHandshake, Search } from 'lucide-react';
-import { SiteSettings, StatsSummary } from '../../types';
+import { HomepageCopyContent, SiteSettings, StatsSummary } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
 import { SondhaniLogo } from '../common/SondhaniLogo';
 import heroDonationPhoto from '../../assets/images/hero_szmc_donation_editorial_1797318849117.jpg';
@@ -10,6 +10,7 @@ interface HeroSectionProps {
   onBecomeDonor: () => void;
   onFindBlood: () => void;
   siteSettings?: SiteSettings;
+  homepageContent?: HomepageCopyContent;
   statsSummary?: StatsSummary;
 }
 
@@ -17,6 +18,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   onBecomeDonor,
   onFindBlood,
   siteSettings = DEFAULT_SITE_SETTINGS,
+  homepageContent,
   statsSummary,
 }) => {
   const availableDonors = statsSummary?.availableDonors;
@@ -24,7 +26,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const openRequests = statsSummary?.openRequests;
 
   return (
-    <section className="relative overflow-hidden bg-[var(--bg-canvas)] border-b border-[var(--border-subtle)] pt-8 pb-12 sm:pt-14 sm:pb-20 lg:pt-16 lg:pb-24">
+    <section className="relative overflow-hidden bg-[var(--bg-canvas)] border-b border-[var(--border-subtle)] pt-5 pb-7 sm:pt-7 sm:pb-9 lg:pt-8 lg:pb-10">
       <div
         aria-hidden="true"
         className="pointer-events-none absolute -top-32 right-0 w-[520px] h-[520px] rounded-full opacity-35 dark:opacity-20 blur-3xl"
@@ -35,13 +37,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
       />
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-center">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10 items-center">
           {/* Left: Expressive Editorial Typography & Dual Actions */}
           <motion.div
             initial={{ opacity: 0, y: 16 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-            className="lg:col-span-6 space-y-6 text-center lg:text-left"
+            className="lg:col-span-6 space-y-4 text-center lg:text-left"
           >
             <p className="inline-flex items-center justify-center lg:justify-start gap-2.5 text-xs font-medium tracking-wide text-[var(--accent-primary)] dark:text-[#F4A5B5]">
               <SondhaniLogo className="w-7 h-7" rounded="rounded-full" />
@@ -50,7 +52,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               </span>
             </p>
 
-            <h1 className="font-editorial font-bold text-[clamp(2.45rem,4.6vw,4.15rem)] leading-[1.06] tracking-[-0.025em] text-[var(--text-primary)] [text-wrap:balance]">
+            <h1 className="font-editorial font-bold text-[clamp(2.35rem,4.4vw,3.9rem)] leading-[1.06] tracking-[-0.025em] text-[var(--text-primary)] [text-wrap:balance]">
               {siteSettings.heroHeadline}
               <br />
               <span className="text-[var(--accent-primary)] dark:text-[#F4A5B5]">
@@ -58,34 +60,35 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
               </span>
             </h1>
 
-            <p className="text-base sm:text-lg text-[var(--text-muted)] max-w-xl mx-auto lg:mx-0 leading-[1.65] font-normal">
+            <p className="text-sm sm:text-base text-[var(--text-muted)] max-w-xl mx-auto lg:mx-0 leading-[1.6] font-normal">
               {siteSettings.heroSubheadline}
             </p>
 
             {/* Exactly Two Prominent Primary Action Buttons */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3.5 pt-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 pt-1">
               <button
                 type="button"
                 onClick={onFindBlood}
-                className="btn-tactile min-h-[50px] px-7 py-3 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-sm font-semibold tracking-wide inline-flex items-center justify-center gap-2.5 shadow-[0_12px_28px_-10px_rgba(118,29,50,0.48)] whitespace-nowrap shrink-0"
+                className="btn-tactile min-h-[46px] px-6 py-2.5 rounded-xl bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-sm font-semibold tracking-wide inline-flex items-center justify-center gap-2.5 shadow-[0_12px_28px_-10px_rgba(118,29,50,0.48)] whitespace-nowrap shrink-0"
               >
                 <Search className="w-4 h-4 shrink-0" />
-                <span>NEED BLOOD</span>
+                <span>Need Blood</span>
               </button>
 
               <button
                 type="button"
                 onClick={onBecomeDonor}
-                className="btn-tactile min-h-[50px] px-7 py-3 rounded-xl bg-[var(--bg-surface)] hover:bg-[var(--bg-inset)] text-[var(--text-primary)] border border-[var(--border-strong)] hover:border-[var(--accent-primary)]/50 text-sm font-semibold tracking-wide inline-flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0"
+                className="btn-tactile min-h-[46px] px-6 py-2.5 rounded-xl bg-[var(--bg-surface)] hover:bg-[var(--bg-inset)] text-[var(--text-primary)] border border-[var(--border-strong)] hover:border-[var(--accent-primary)]/50 text-sm font-semibold tracking-wide inline-flex items-center justify-center gap-2.5 whitespace-nowrap shrink-0"
               >
                 <HeartHandshake className="w-4 h-4 text-[var(--accent-primary)] dark:text-[#F4A5B5] shrink-0" />
-                <span>DONATE BLOOD</span>
+                <span>Donate Blood</span>
               </button>
             </div>
 
             {/* Subtle Institutional Trust Statement */}
-            <p className="pt-4 border-t border-[var(--border-subtle)] text-xs sm:text-[13px] text-[var(--text-muted)] max-w-lg mx-auto lg:mx-0">
-              A voluntary initiative of Shaheed Ziaur Rahman Medical College, Bogura.
+            <p className="pt-3 border-t border-[var(--border-subtle)] text-xs sm:text-[13px] text-[var(--text-muted)] max-w-lg mx-auto lg:mx-0">
+              {homepageContent?.heroTrustNote ||
+                'A voluntary initiative of Shaheed Ziaur Rahman Medical College, Bogura.'}
             </p>
           </motion.div>
 
@@ -98,8 +101,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           >
             <div className="relative rounded-2xl overflow-hidden border border-[var(--border-subtle)] bg-[linear-gradient(135deg,var(--bg-inset),var(--bg-surface))] shadow-[var(--shadow-md)] aspect-[4/3]">
               <img
-                src={heroDonationPhoto}
+                src={homepageContent?.heroImageUrl || heroDonationPhoto}
                 alt="Voluntary blood donor resting comfortably during donation at a medical college blood clinic"
+                fetchPriority="high"
+                decoding="async"
                 referrerPolicy="no-referrer"
                 className="w-full h-full object-cover object-center transition-transform duration-700 hover:scale-[1.02]"
               />

@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { X, Award, Sparkles, FileCheck2 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { Achievement } from '../../types';
+import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 interface AchievementUnlockModalProps {
   achievement: Achievement | null;
@@ -14,6 +15,8 @@ export const AchievementUnlockModal: React.FC<AchievementUnlockModalProps> = ({
   onClose,
   onViewCertificate,
 }) => {
+  useModalScrollLock(Boolean(achievement));
+
   useEffect(() => {
     if (achievement) {
       confetti({

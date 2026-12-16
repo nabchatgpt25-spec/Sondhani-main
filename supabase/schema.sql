@@ -143,6 +143,10 @@ create table if not exists public.community_posts (
 );
 
 alter table public.community_posts add column if not exists image_url text;
+alter table public.community_posts add column if not exists visibility text not null default 'community';
+alter table public.community_posts add column if not exists is_pinned boolean not null default false;
+alter table public.community_posts add column if not exists reactions jsonb not null default '{}'::jsonb;
+alter table public.community_posts add column if not exists mentions jsonb not null default '[]'::jsonb;
 alter table public.community_posts add column if not exists created_at timestamptz not null default now();
 
 create table if not exists public.donation_camps (
@@ -297,6 +301,52 @@ create table if not exists public.notification_reads (
   donor_id text not null,
   read_at timestamptz not null default now(),
   primary key (notification_id, donor_id)
+);
+
+create table if not exists public.post_reactions (
+  post_id text not null,
+  donor_id text not null,
+  reaction_type text not null default 'like',
+  created_at timestamptz not null default now(),
+  primary key (post_id, donor_id)
+);
+
+create table if not exists public.post_bookmarks (
+  post_id text not null,
+  donor_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (post_id, donor_id)
+);
+
+create table if not exists public.donor_follows (
+  follower_id text not null,
+  following_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (follower_id, following_id)
+);
+
+create table if not exists public.donor_blocks (
+  blocker_id text not null,
+  blocked_id text not null,
+  created_at timestamptz not null default now(),
+  primary key (blocker_id, blocked_id)
+);
+
+create table if not exists public.community_reports (
+  id text primary key,
+  post_id text not null,
+  comment_id text,
+  reporter_donor_id text not null,
+  reporter_name text not null,
+  target_donor_id text not null,
+  target_name text not null,
+  reason text not null,
+  details text,
+  status text not null default 'open',
+  post_excerpt text,
+  resolved_by text,
+  resolved_at timestamptz,
+  created_at timestamptz not null default now()
 );
 
 -- =========================================================
@@ -491,8 +541,9 @@ end $$;
 
 do $$
 begin
+  alter table public.community_posts drop constraint if exists chk_posts_type;
   alter table public.community_posts add constraint chk_posts_type
-    check (post_type in ('story','achievement','certificate','general')) not valid;
+    check (post_type in ('story','achievement','volunteer','discussion','announcement','certificate','general')) not valid;
 exception when duplicate_object or check_violation then null;
 end $$;
 
@@ -764,6 +815,11 @@ alter table public.post_comments enable row level security;
 alter table public.request_pledges enable row level security;
 alter table public.donor_contact_requests enable row level security;
 alter table public.notification_reads enable row level security;
+alter table public.post_reactions enable row level security;
+alter table public.post_bookmarks enable row level security;
+alter table public.donor_follows enable row level security;
+alter table public.donor_blocks enable row level security;
+alter table public.community_reports enable row level security;
 
 -- Grant full controlled backend access to service_role and block anonymous direct client access to sensitive tables
 do $$
@@ -773,7 +829,8 @@ declare
     'donors','blood_requests','donation_records','certificates','community_posts',
     'donation_camps','notifications','notices','site_settings',
     'user_activity_logs','admin_audit_logs','camp_registrations',
-    'post_likes','post_comments','request_pledges','donor_contact_requests','notification_reads'
+    'post_likes','post_comments','request_pledges','donor_contact_requests','notification_reads',
+    'post_reactions','post_bookmarks','donor_follows','donor_blocks','community_reports'
   ];
 begin
   foreach tbl in array all_tables loop

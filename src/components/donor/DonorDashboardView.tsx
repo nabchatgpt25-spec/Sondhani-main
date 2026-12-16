@@ -6,16 +6,14 @@ import {
   Calendar,
   PlusCircle,
   ShieldAlert,
-  Clock,
   User,
-  AlertTriangle,
   MapPin,
   CheckCircle2,
 } from 'lucide-react';
 import { AvailabilityStatus, Certificate, DonationRecord, Donor } from '../../types';
 import { evaluateDonorEligibility } from '../../utils/bloodUtils';
 import { Button, Card, EmptyState, StatusBadge } from '../ui';
-import { EligibilityCooldownRing } from './EligibilityCooldownRing';
+import { SmartEligibilityCountdownWidget } from './SmartEligibilityCountdownWidget';
 import { SondhaniLogo } from '../common/SondhaniLogo';
 
 interface DonorDashboardViewProps {
@@ -190,32 +188,13 @@ export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
         </Card>
       </div>
 
-      {/* Eligibility Warning + Cooldown Ring */}
-      <Card padding="md" className="space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2">
-              <Clock className="w-4 h-4 text-[var(--accent-primary)] dark:text-[#F4A5B5]" />
-              <h3 className="font-display font-bold text-base text-[var(--text-primary)]">
-                Estimated Next Eligibility Interval
-              </h3>
-            </div>
-            <p className="text-xs text-[var(--text-muted)]">
-              Target Date:{' '}
-              <span className="font-mono font-bold text-[var(--accent-primary)] dark:text-[#F4A5B5] tabular-nums">
-                {eligibility.state === 'cooldown_elapsed' ? 'Ready (90-day rest met)' : currentDonor.estimatedNextEligibility}
-              </span>
-            </p>
-          </div>
-          <EligibilityCooldownRing donor={currentDonor} compact />
-        </div>
-        <div className="p-3.5 rounded-[var(--radius-md)] bg-[var(--status-warning-bg)] border border-[var(--status-warning-border)] flex items-start gap-2.5 text-xs">
-          <AlertTriangle className="w-4 h-4 text-[var(--status-warning-text)] shrink-0 mt-0.5" />
-          <p className="text-[var(--status-warning-text)] text-[11px] leading-relaxed">
-            <strong>Mandatory Medical Notice:</strong> This date is an informational estimate calculated with standard 90-day rest intervals. The system does NOT present software calculations as medical clearance. Actual donation eligibility is determined by physical medical screening, hemoglobin estimation, and blood bank safety protocols at SZMC Hospital.
-          </p>
-        </div>
-      </Card>
+      {/* Smart Donation Eligibility Countdown Widget */}
+      <SmartEligibilityCountdownWidget
+        donor={currentDonor}
+        donationHistory={donationHistory}
+        onStatusChange={onStatusChange}
+        onOpenRecordDonation={onOpenRecordDonation}
+      />
 
       {/* Quick Actions */}
       <div>

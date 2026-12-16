@@ -205,14 +205,14 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   }
 
   const baseItem =
-    'relative min-h-[44px] min-w-[48px] flex flex-col items-center justify-center py-1 px-1.5 rounded-full transition-colors whitespace-nowrap shrink-0';
+    'relative min-h-[44px] flex flex-col items-center justify-center py-1 px-1 rounded-full transition-colors whitespace-nowrap';
 
   return (
     <nav
       aria-label="Mobile navigation"
       className="lg:hidden fixed bottom-2.5 left-3 right-3 z-40 pb-safe pointer-events-none"
     >
-      <div className="pointer-events-auto max-w-md mx-auto h-[58px] rounded-full bg-white/85 dark:bg-[#141922]/90 backdrop-blur-2xl border border-white/95 dark:border-white/15 shadow-[0_14px_34px_-10px_rgba(120,20,40,0.24),0_4px_12px_rgba(15,23,42,0.08)] px-3 flex items-center justify-around">
+      <div className="pointer-events-auto max-w-md mx-auto h-[60px] rounded-full bg-white/88 dark:bg-[#141922]/92 backdrop-blur-2xl border border-white/95 dark:border-white/15 shadow-[0_14px_34px_-10px_rgba(120,20,40,0.24),0_4px_12px_rgba(15,23,42,0.08)] px-3 grid grid-cols-5 items-center">
         <button
           type="button"
           onClick={() => setCurrentTab('home')}
@@ -224,9 +224,9 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           }`}
         >
           <Home className="w-[18px] h-[18px]" />
-          <span className="text-[10px] mt-0.5 leading-none">Home</span>
+          <span className="text-[10.5px] mt-0.5 leading-none">Home</span>
           {currentTab === 'home' && (
-            <span className="absolute bottom-0.5 inset-x-2 h-[2px] rounded-full bg-[#C81E37]" />
+            <span className="absolute bottom-0.5 w-7 h-[2px] rounded-full bg-[#C81E37]" />
           )}
         </button>
 
@@ -241,24 +241,28 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           }`}
         >
           <Users className="w-[18px] h-[18px]" />
-          <span className="text-[10px] mt-0.5 leading-none">Donors</span>
+          <span className="text-[10.5px] mt-0.5 leading-none">Donors</span>
           {isFindActive && (
-            <span className="absolute bottom-0.5 inset-x-2 h-[2px] rounded-full bg-[#C81E37]" />
+            <span className="absolute bottom-0.5 w-7 h-[2px] rounded-full bg-[#C81E37]" />
           )}
         </button>
 
-        {onOpenEmergencyModal && (
-          <button
-            type="button"
-            onClick={onOpenEmergencyModal}
-            aria-label="Post Emergency Blood Request"
-            className="-mt-6 w-12 h-12 rounded-full bg-white/95 dark:bg-[#1B222D] p-1 shadow-[0_10px_24px_-6px_rgba(185,28,44,0.55)] border border-white transition-transform active:scale-95 shrink-0"
-          >
-            <span className="w-full h-full rounded-full bg-gradient-to-b from-[#EF4444] via-[#C81E37] to-[#880E20] flex items-center justify-center shadow-[inset_0_2px_4px_rgba(255,255,255,0.45)]">
-              <Droplet className="w-4 h-4 text-white fill-white" />
-            </span>
-          </button>
-        )}
+        <div className="flex items-center justify-center">
+          {onOpenEmergencyModal ? (
+            <button
+              type="button"
+              onClick={onOpenEmergencyModal}
+              aria-label="Post Emergency Blood Request"
+              className="-mt-6 w-12 h-12 rounded-full bg-white/95 dark:bg-[#1B222D] p-1 shadow-[0_10px_24px_-6px_rgba(185,28,44,0.55)] border border-white transition-transform active:scale-95 shrink-0"
+            >
+              <span className="w-full h-full rounded-full bg-gradient-to-b from-[#EF4444] via-[#C81E37] to-[#880E20] flex items-center justify-center shadow-[inset_0_2px_4px_rgba(255,255,255,0.45)]">
+                <Droplet className="w-4 h-4 text-white fill-white" />
+              </span>
+            </button>
+          ) : (
+            <span />
+          )}
+        </div>
 
         <button
           type="button"
@@ -271,26 +275,9 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           }`}
         >
           <ShieldCheck className="w-[18px] h-[18px]" />
-          <span className="text-[10px] mt-0.5 leading-none">Requests</span>
+          <span className="text-[10.5px] mt-0.5 leading-none">Requests</span>
           {isRequestsActive && (
-            <span className="absolute bottom-0.5 inset-x-2 h-[2px] rounded-full bg-[#C81E37]" />
-          )}
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setCurrentTab('community')}
-          aria-current={currentTab === 'community' ? 'page' : undefined}
-          className={`${baseItem} ${
-            currentTab === 'community'
-              ? 'text-[#C81E37] dark:text-[#FF5A72] font-semibold'
-              : 'text-[#4B5563] dark:text-[#9BA6A3] hover:text-[#111827] dark:hover:text-white'
-          }`}
-        >
-          <Users className="w-[18px] h-[18px]" />
-          <span className="text-[10px] mt-0.5 leading-none">Feed</span>
-          {currentTab === 'community' && (
-            <span className="absolute bottom-0.5 inset-x-2 h-[2px] rounded-full bg-[#C81E37]" />
+            <span className="absolute bottom-0.5 w-7 h-[2px] rounded-full bg-[#C81E37]" />
           )}
         </button>
 
@@ -305,9 +292,9 @@ export const MobileNav: React.FC<MobileNavProps> = ({
           }`}
         >
           <UserRound className="w-[18px] h-[18px]" />
-          <span className="text-[10px] mt-0.5 leading-none">Profile</span>
+          <span className="text-[10.5px] mt-0.5 leading-none">Profile</span>
           {isProfileActive && (
-            <span className="absolute bottom-0.5 inset-x-2 h-[2px] rounded-full bg-[#C81E37]" />
+            <span className="absolute bottom-0.5 w-7 h-[2px] rounded-full bg-[#C81E37]" />
           )}
         </button>
       </div>
