@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldAlert, Clock, MapPin, Droplet, ArrowRight } from 'lucide-react';
+import { ShieldAlert, Clock, MapPin, Droplet, ArrowRight, X } from 'lucide-react';
 import { BloodRequest } from '../../types';
 import { Button } from '../ui';
 
@@ -7,18 +7,28 @@ interface EmergencyBannerProps {
   urgentRequest: BloodRequest | undefined;
   onRespond: (request: BloodRequest) => void;
   onViewAll: () => void;
+  isPopup?: boolean;
+  onDismiss?: () => void;
 }
 
 export const EmergencyBanner: React.FC<EmergencyBannerProps> = ({
   urgentRequest,
   onRespond,
   onViewAll,
+  isPopup = false,
+  onDismiss,
 }) => {
   if (!urgentRequest) return null;
 
   return (
-    <div className="w-full bg-[var(--status-danger-bg)] border-y border-[var(--status-danger-border)] py-2.5 sm:py-3 px-3 sm:px-6">
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-start md:items-center justify-between gap-2.5 md:gap-4">
+    <div
+      className={
+        isPopup
+          ? 'max-w-5xl mx-auto w-full rounded-2xl bg-[var(--status-danger-bg)]/95 backdrop-blur-xl border border-[var(--status-danger-border)] py-2.5 sm:py-3 px-3.5 sm:px-5 shadow-[0_18px_46px_-12px_rgba(136,14,32,0.34)]'
+          : 'w-full bg-[var(--status-danger-bg)] border-y border-[var(--status-danger-border)] py-2.5 sm:py-3 px-3 sm:px-6'
+      }
+    >
+      <div className={`${isPopup ? '' : 'max-w-7xl mx-auto '}flex flex-col md:flex-row items-start md:items-center justify-between gap-2.5 md:gap-4`}>
         {/* Left: Urgent indicator & details */}
         <div className="flex items-center gap-2.5 sm:gap-3.5 w-full md:w-auto min-w-0">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-[var(--radius-card)] bg-[var(--accent-secondary)] flex items-center justify-center shrink-0">
@@ -49,6 +59,16 @@ export const EmergencyBanner: React.FC<EmergencyBannerProps> = ({
               </span>
             </div>
           </div>
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="md:hidden p-1.5 rounded-lg text-[var(--status-danger-text)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+              aria-label="Dismiss emergency notification"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
 
         {/* Right: Actions */}
@@ -70,6 +90,16 @@ export const EmergencyBanner: React.FC<EmergencyBannerProps> = ({
           >
             All Requests
           </Button>
+          {onDismiss && (
+            <button
+              type="button"
+              onClick={onDismiss}
+              className="hidden md:inline-flex p-1.5 rounded-lg text-[var(--status-danger-text)] hover:bg-black/5 dark:hover:bg-white/10 transition-colors shrink-0"
+              aria-label="Dismiss emergency notification"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
     </div>

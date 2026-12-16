@@ -114,8 +114,11 @@ export interface InternalNotification {
 
 export interface StatsSummary {
   totalDonors: number;
+  verifiedDonors: number;
   availableDonors: number;
+  totalDonations: number;
   totalVerifiedDonations: number;
+  totalUnitsDonated: number;
   totalRequests: number;
   fulfilledRequests: number;
   openRequests: number;

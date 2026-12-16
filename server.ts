@@ -1391,10 +1391,15 @@ function computeStatsSummary(
 ): StatsSummary {
   const activeDonors = donorsList.filter((d) => d.accountStatus !== 'suspended');
   const totalDonors = activeDonors.length;
+  const verifiedDonors = activeDonors.filter((d) => d.isVerifiedDonor).length;
   const availableDonors = activeDonors.filter((d) => d.availabilityStatus === 'available').length;
+
   const verifiedRecordsCount = donationsList.filter((d) => d.status === 'verified').length;
+  const pendingRecordsCount = donationsList.filter((d) => d.status === 'pending').length;
   const donorAggDonations = activeDonors.reduce((acc, d) => acc + Math.max(0, d.donationCount), 0);
   const totalVerifiedDonations = Math.max(verifiedRecordsCount, donorAggDonations);
+  const totalDonations = totalVerifiedDonations + pendingRecordsCount;
+  const totalUnitsDonated = totalVerifiedDonations;
 
   const totalRequests = requestsList.length;
   const fulfilledRequests = requestsList.filter((r) => r.status === 'fulfilled').length;
@@ -1414,8 +1419,11 @@ function computeStatsSummary(
 
   return {
     totalDonors,
+    verifiedDonors,
     availableDonors,
+    totalDonations,
     totalVerifiedDonations,
+    totalUnitsDonated,
     totalRequests,
     fulfilledRequests,
     openRequests,

@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Droplet,
   Bell,
@@ -29,6 +29,7 @@ import {
 import { AuthUser, Donor, InternalNotification, SiteSettings } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
 import { DonorAvatar } from './DonorAvatar';
+import { SondhaniLogo } from './SondhaniLogo';
 import { Button } from '../ui';
 
 interface NavbarProps {
@@ -72,7 +73,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAuth,
   onLogout,
 }) => {
-  const logoUid = useId().replace(/:/g, '');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const exploreRef = useRef<HTMLDivElement | null>(null);
@@ -171,50 +171,14 @@ export const Navbar: React.FC<NavbarProps> = ({
         >
           {isAtmospheric || isRequestsVariant ? (
             <>
-              <svg
-                viewBox="0 0 48 54"
-                aria-hidden="true"
+              <SondhaniLogo
+                rounded="rounded-full"
                 className={
                   isRequestsVariant
-                    ? 'w-8 h-9 sm:w-[36px] sm:h-[42px] shrink-0 drop-shadow-[0_6px_12px_rgba(165,16,36,0.3)]'
-                    : 'w-9 h-10 sm:w-[42px] sm:h-[48px] shrink-0 drop-shadow-[0_8px_14px_rgba(165,16,36,0.32)]'
+                    ? 'w-9 h-9 sm:w-10 sm:h-10 shadow-[0_6px_14px_rgba(165,16,36,0.25)]'
+                    : 'w-10 h-10 sm:w-11 sm:h-11 shadow-[0_8px_16px_rgba(165,16,36,0.28)]'
                 }
-              >
-                <defs>
-                  <radialGradient id={`nav-drop-${logoUid}`} cx="34%" cy="30%" r="72%">
-                    <stop offset="0%" stopColor="#FF6B7B" />
-                    <stop offset="48%" stopColor="#D41932" />
-                    <stop offset="100%" stopColor="#720718" />
-                  </radialGradient>
-                </defs>
-                <path
-                  d="M24 3 C24 3 6 24 6 35.5 C6 45.2 14.1 52 24 52 C33.9 52 42 45.2 42 35.5 C42 24 24 3 24 3 Z"
-                  fill={`url(#nav-drop-${logoUid})`}
-                />
-                {/* Gloss Highlight */}
-                <path
-                  d="M15.2 26 C12.6 31 13.2 37.2 16.5 41.2"
-                  fill="none"
-                  stroke="rgba(255,255,255,0.58)"
-                  strokeWidth="2.3"
-                  strokeLinecap="round"
-                />
-                {/* Inner White Heart */}
-                <path
-                  d="M24 41.5 C24 41.5 15.5 36.2 15.5 30.2 C15.5 27.3 17.8 25.2 20.5 25.2 C22.1 25.2 23.4 26 24 27.2 C24.6 26 25.9 25.2 27.5 25.2 C30.2 25.2 32.5 27.3 32.5 30.2 C32.5 36.2 24 41.5 24 41.5 Z"
-                  fill="#FFFFFF"
-                />
-                {isAtmospheric && (
-                  <path
-                    d="M17.5 31.8 L20.8 31.8 L22.2 28.8 L24 34.8 L25.6 30.5 L26.8 31.8 L30.2 31.8"
-                    fill="none"
-                    stroke="#B91C32"
-                    strokeWidth="1.55"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                )}
-              </svg>
+              />
               <div className="leading-none">
                 <span className="block font-jakarta font-extrabold text-[15.5px] sm:text-[18px] lg:text-[19px] tracking-[-0.02em] text-[#2B141B] dark:text-white whitespace-nowrap uppercase">
                   {siteSettings.brandName === 'Sondhani SZMC' && isRequestsVariant
@@ -252,9 +216,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             </>
           ) : (
             <>
-              <div className="w-8 h-8 rounded-lg theme-accent-gradient flex items-center justify-center shadow-[var(--shadow-xs)] shrink-0">
-                <Droplet className="w-4 h-4 text-white fill-white" />
-              </div>
+              <SondhaniLogo className="w-9 h-9" rounded="rounded-xl" />
               <span className="font-display font-extrabold text-base tracking-tight text-[var(--text-primary)] whitespace-nowrap shrink-0">
                 {siteSettings.brandName}
               </span>

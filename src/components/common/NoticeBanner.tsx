@@ -5,6 +5,7 @@ import { Notice } from '../../types';
 interface NoticeBannerProps {
   notices: Notice[];
   onOpenNotifications: () => void;
+  isPopup?: boolean;
 }
 
 const SEVERITY_PRIORITY: Record<Notice['severity'], number> = {
@@ -13,7 +14,11 @@ const SEVERITY_PRIORITY: Record<Notice['severity'], number> = {
   info: 1,
 };
 
-export const NoticeBanner: React.FC<NoticeBannerProps> = ({ notices, onOpenNotifications }) => {
+export const NoticeBanner: React.FC<NoticeBannerProps> = ({
+  notices,
+  onOpenNotifications,
+  isPopup = false,
+}) => {
   const [dismissedIds, setDismissedIds] = useState<string[]>([]);
   const [activeIndex, setActiveIndex] = useState(0);
 
@@ -52,8 +57,14 @@ export const NoticeBanner: React.FC<NoticeBannerProps> = ({ notices, onOpenNotif
     current.severity === 'critical' || current.severity === 'urgent' ? AlertTriangle : Info;
 
   return (
-    <div className={`w-full border-b ${toneClasses}`}>
-      <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-3 text-xs">
+    <div
+      className={
+        isPopup
+          ? `max-w-5xl mx-auto w-full rounded-2xl border backdrop-blur-xl shadow-[0_14px_38px_-10px_rgba(15,23,42,0.2)] ${toneClasses}`
+          : `w-full border-b ${toneClasses}`
+      }
+    >
+      <div className={`${isPopup ? 'px-3.5 sm:px-5' : 'max-w-7xl mx-auto px-3 sm:px-6 lg:px-8'} py-1.5 sm:py-2 flex items-center justify-between gap-2 sm:gap-3 text-xs`}>
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <IconComp className="w-3.5 h-3.5 shrink-0 opacity-90" />
           <span className="font-mono font-semibold tracking-wider text-[10px] uppercase shrink-0 opacity-90 hidden sm:inline">

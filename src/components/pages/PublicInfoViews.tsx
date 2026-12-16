@@ -21,6 +21,7 @@ import {
 import { SiteSettings } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
 import { Button, Card } from '../ui';
+import { SondhaniLogo } from '../common/SondhaniLogo';
 
 interface PublicPageShellProps {
   kicker: string;
@@ -106,9 +107,17 @@ export const AboutView: React.FC<AboutViewProps> = ({
         </div>
 
         <Card padding="lg" className="lg:col-span-5 space-y-4">
-          <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
-            Campus Operations Summary
-          </p>
+          <div className="flex items-center gap-3">
+            <SondhaniLogo className="w-11 h-11" rounded="rounded-xl" />
+            <div>
+              <p className="text-[11px] font-mono font-semibold uppercase tracking-[0.08em] text-[var(--text-muted)]">
+                Campus Operations Summary
+              </p>
+              <p className="font-display font-bold text-sm text-[var(--text-primary)]">
+                {siteSettings.brandName} · {siteSettings.brandSubtext}
+              </p>
+            </div>
+          </div>
           <dl className="divide-y divide-[var(--border-subtle)] text-xs">
             <div className="py-3 flex items-center justify-between gap-4">
               <dt className="text-[var(--text-muted)]">Institution</dt>

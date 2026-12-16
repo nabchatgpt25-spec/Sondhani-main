@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { MotionConfig } from 'motion/react';
+import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AccountStatus,
   Achievement,
@@ -191,6 +191,33 @@ export default function App() {
   const findBloodSearchInputRef = useRef<HTMLInputElement | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const [showHomeEmergencyPopup, setShowHomeEmergencyPopup] = useState(false);
+  const [showHomeNoticePopup, setShowHomeNoticePopup] = useState(false);
+  const [dismissedEmergencyId, setDismissedEmergencyId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeTab !== 'home') {
+      setShowHomeEmergencyPopup(false);
+      setShowHomeNoticePopup(false);
+      return;
+    }
+
+    setShowHomeEmergencyPopup(false);
+    setShowHomeNoticePopup(false);
+
+    const firstPopupTimer = window.setTimeout(() => {
+      setShowHomeEmergencyPopup(true);
+    }, 10_000);
+
+    const secondPopupTimer = window.setTimeout(() => {
+      setShowHomeNoticePopup(true);
+    }, 15_000);
+
+    return () => {
+      window.clearTimeout(firstPopupTimer);
+      window.clearTimeout(secondPopupTimer);
+    };
+  }, [activeTab]);
 
   useEffect(() => {
     const onGlobalKeyDown = (e: KeyboardEvent) => {
@@ -612,6 +639,7 @@ export default function App() {
       }
       setDonationRecords((prev) => [data.record, ...prev]);
       if (data.notification) setNotifications((prev) => [data.notification, ...prev]);
+      refreshStats();
       showToast('Donation submitted for Admin verification.');
       return { ok: true };
     } catch {
@@ -706,6 +734,7 @@ export default function App() {
           : d
       )
     );
+    refreshStats();
     showToast('Donation rejected and recorded in audit log.');
     if (authUser?.role === 'super_admin') loadSuperAdminOverview();
   };
@@ -827,6 +856,7 @@ export default function App() {
         })
       );
     }
+    refreshStats();
     showToast(`Checked in ${data.donor?.fullName || 'donor'} — queued in Verification Desk.`);
     if (authUser?.role === 'super_admin') loadSuperAdminOverview();
     return { ok: true };
@@ -850,6 +880,7 @@ export default function App() {
       if (currentDonor?.id === donorId) setCurrentDonor(data.donor);
       if (inspectedDonor?.id === donorId) setInspectedDonor(data.donor);
     }
+    refreshStats();
     showToast(
       verified
         ? `${data.donor?.fullName || 'Donor'} is now a Verified SZMC Donor.`
@@ -1380,20 +1411,65 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      {/* Official Notices & Emergency Banners (hidden on FindBloodView & BloodRequestsView to match clean atmospheric header composition) */}
+      {/* Official Notices & Emergency Banners */}
       {!isFindBloodPage && !isBloodRequestsPage && (
-        <div className="relative z-20">
-          <NoticeBanner notices={notices} onOpenNotifications={() => setIsNotificationDrawerOpen(true)} />
+        activeTab === 'home' ? (
+          <div className="fixed top-[66px] sm:top-[76px] inset-x-0 z-40 px-3 sm:px-6 pointer-events-none flex flex-col gap-2.5">
+            <AnimatePresence>
+              {siteSettings.showEmergencyBanner &&
+                showHomeEmergencyPopup &&
+                criticalRequest &&
+                dismissedEmergencyId !== criticalRequest.id && (
+                  <motion.div
+                    key="home-emergency-popup"
+                    initial={{ opacity: 0, y: -18, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    exit={{ opacity: 0, y: -12, scale: 0.97 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                    className="pointer-events-auto"
+                  >
+                    <EmergencyBanner
+                      urgentRequest={criticalRequest}
+                      isPopup
+                      onDismiss={() => setDismissedEmergencyId(criticalRequest.id)}
+                      onRespond={(req) => setSelectedEmergencyRequest(req)}
+                      onViewAll={() => navigateTab('blood_requests')}
+                    />
+                  </motion.div>
+                )}
 
-          {/* Critical Emergency Banner */}
-          {siteSettings.showEmergencyBanner && (
-            <EmergencyBanner
-              urgentRequest={criticalRequest}
-              onRespond={(req) => setSelectedEmergencyRequest(req)}
-              onViewAll={() => navigateTab('blood_requests')}
-            />
-          )}
-        </div>
+              {showHomeNoticePopup && (
+                <motion.div
+                  key="home-notice-popup"
+                  initial={{ opacity: 0, y: -18, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -12, scale: 0.97 }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                  className="pointer-events-auto"
+                >
+                  <NoticeBanner
+                    notices={notices}
+                    isPopup
+                    onOpenNotifications={() => setIsNotificationDrawerOpen(true)}
+                  />
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        ) : (
+          <div className="relative z-20">
+            <NoticeBanner notices={notices} onOpenNotifications={() => setIsNotificationDrawerOpen(true)} />
+
+            {/* Critical Emergency Banner */}
+            {siteSettings.showEmergencyBanner && (
+              <EmergencyBanner
+                urgentRequest={criticalRequest}
+                onRespond={(req) => setSelectedEmergencyRequest(req)}
+                onViewAll={() => navigateTab('blood_requests')}
+              />
+            )}
+          </div>
+        )
       )}
 
       {/* Main View Area */}

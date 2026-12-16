@@ -8,9 +8,9 @@ import {
   Award,
   Copy,
   Check,
-  Droplet,
 } from 'lucide-react';
 import { Certificate } from '../../types';
+import { SONDHANI_LOGO_URL, SondhaniLogo } from '../common/SondhaniLogo';
 
 interface CertificateViewProps {
   certificate: Certificate | null;
@@ -148,16 +148,22 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
           <div className="absolute bottom-2 left-2 w-12 h-12 border-b-2 border-l-2 border-[#761D32]" />
           <div className="absolute bottom-2 right-2 w-12 h-12 border-b-2 border-r-2 border-[#761D32]" />
 
-          <div className="absolute inset-0 flex items-center justify-center opacity-[0.04] pointer-events-none">
-            <Droplet className="w-96 h-96 fill-[#761D32] text-[#761D32]" />
+          <div className="absolute inset-0 flex items-center justify-center opacity-[0.06] pointer-events-none">
+            <img
+              src={SONDHANI_LOGO_URL}
+              alt=""
+              aria-hidden="true"
+              className="w-72 sm:w-80 h-72 sm:h-80 object-contain mix-blend-multiply"
+            />
           </div>
 
           <div className="relative text-center space-y-4 sm:space-y-6">
             <div className="space-y-1">
               <div className="flex items-center justify-center gap-2 mb-2">
-                <div className="w-10 h-10 rounded-full bg-[#761D32] text-white flex items-center justify-center">
-                  <Droplet className="w-5 h-5 fill-white" />
-                </div>
+                <SondhaniLogo
+                  className="w-16 h-16 border-[#761D32]/25 shadow-sm"
+                  rounded="rounded-full"
+                />
               </div>
               <h2 className="text-xl sm:text-2xl font-serif font-black tracking-widest text-[#761D32] uppercase">
                 SONDHANI

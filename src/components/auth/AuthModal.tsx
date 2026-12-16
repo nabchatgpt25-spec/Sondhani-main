@@ -15,6 +15,7 @@ import {
 import { AuthUser, BloodGroup, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 import { isTrustedOAuthOrigin } from '../../utils/oauthOrigin';
+import { SondhaniLogo } from '../common/SondhaniLogo';
 
 type SocialProvider = 'google' | 'facebook';
 
@@ -371,9 +372,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         </button>
 
         <div className="relative flex items-center gap-3.5 mb-5 pr-10">
-          <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#EE2B44] via-[#C81931] to-[#8F0E22] text-white flex items-center justify-center shrink-0 shadow-[0_10px_24px_-6px_rgba(185,28,44,0.55),inset_0_1px_1px_rgba(255,255,255,0.45)]">
-            <Lock className="w-5 h-5" />
-          </div>
+          {mode === 'recovery' ? (
+            <div className="w-11 h-11 rounded-2xl bg-gradient-to-b from-[#EE2B44] via-[#C81931] to-[#8F0E22] text-white flex items-center justify-center shrink-0 shadow-[0_10px_24px_-6px_rgba(185,28,44,0.55),inset_0_1px_1px_rgba(255,255,255,0.45)]">
+              <Lock className="w-5 h-5" />
+            </div>
+          ) : (
+            <SondhaniLogo
+              className="w-12 h-12 shadow-[0_10px_24px_-6px_rgba(185,28,44,0.28)]"
+              rounded="rounded-2xl"
+            />
+          )}
           <div>
             <h2 className="font-display text-lg font-bold tracking-tight text-[#171E26] dark:text-white leading-tight">
               {mode === 'recovery' ? 'Set New Password' : 'Sondhani SZMC Account'}

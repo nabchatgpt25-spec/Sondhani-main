@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Droplet, HeartHandshake, Search } from 'lucide-react';
 import { SiteSettings, StatsSummary } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
+import { SondhaniLogo } from '../common/SondhaniLogo';
 import heroDonationPhoto from '../../assets/images/hero_szmc_donation_editorial_1797318849117.jpg';
 
 interface HeroSectionProps {
@@ -42,8 +43,11 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
             className="lg:col-span-6 space-y-6 text-center lg:text-left"
           >
-            <p className="text-xs font-medium tracking-wide text-[var(--accent-primary)] dark:text-[#F4A5B5]">
-              {siteSettings.brandName} · {siteSettings.brandSubtext}
+            <p className="inline-flex items-center justify-center lg:justify-start gap-2.5 text-xs font-medium tracking-wide text-[var(--accent-primary)] dark:text-[#F4A5B5]">
+              <SondhaniLogo className="w-7 h-7" rounded="rounded-full" />
+              <span>
+                {siteSettings.brandName} · {siteSettings.brandSubtext}
+              </span>
             </p>
 
             <h1 className="font-editorial font-bold text-[clamp(2.45rem,4.6vw,4.15rem)] leading-[1.06] tracking-[-0.025em] text-[var(--text-primary)] [text-wrap:balance]">

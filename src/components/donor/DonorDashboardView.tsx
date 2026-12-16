@@ -16,6 +16,7 @@ import { AvailabilityStatus, Certificate, DonationRecord, Donor } from '../../ty
 import { evaluateDonorEligibility } from '../../utils/bloodUtils';
 import { Button, Card, EmptyState, StatusBadge } from '../ui';
 import { EligibilityCooldownRing } from './EligibilityCooldownRing';
+import { SondhaniLogo } from '../common/SondhaniLogo';
 
 interface DonorDashboardViewProps {
   currentDonor: Donor;
@@ -80,6 +81,7 @@ export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono font-semibold uppercase tracking-[0.08em]">
+              <SondhaniLogo className="w-7 h-7" rounded="rounded-full" />
               <span className="text-[var(--accent-primary)] dark:text-[#F4A5B5]">
                 SZMC Donor Portal · Shaheed Ziaur Rahman Medical College
               </span>

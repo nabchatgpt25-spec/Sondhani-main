@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { X, CheckCircle2, ShieldCheck, Search, Loader2, AlertTriangle } from 'lucide-react';
 import { Certificate } from '../../types';
+import { SondhaniLogo } from '../common/SondhaniLogo';
 
 interface VerifyCertificateModalProps {
   isOpen: boolean;
@@ -135,9 +136,7 @@ export const VerifyCertificateModal: React.FC<VerifyCertificateModalProps> = ({
         </button>
 
         <div className="relative flex items-center gap-3.5 mb-5 pr-10">
-          <div className="w-11 h-11 rounded-full bg-[#ECF7F2]/90 dark:bg-[#132920] border border-[#8CA69A]/45 text-[#1E4033] dark:text-[#A3D1BD] flex items-center justify-center shrink-0 shadow-xs">
-            <ShieldCheck className="w-5 h-5" />
-          </div>
+          <SondhaniLogo className="w-12 h-12" rounded="rounded-full" />
           <div>
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#1E4033] dark:text-[#A3D1BD] uppercase tracking-wider">
               <CheckCircle2 className="w-3.5 h-3.5" />

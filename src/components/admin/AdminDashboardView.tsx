@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  ShieldCheck,
   CheckCircle2,
   XCircle,
   Megaphone,
@@ -13,8 +12,6 @@ import {
   Palette,
   Send,
   Activity,
-  Lock,
-  Crown,
   Plus,
   Search,
   Download,
@@ -24,6 +21,7 @@ import {
   FileCheck2,
   Loader2,
 } from 'lucide-react';
+import { SondhaniLogo } from '../common/SondhaniLogo';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 import {
   AccountStatus,
@@ -278,9 +276,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             borderRadius: 'var(--radius-card)',
           }}
         >
-          <div className="w-12 h-12 rounded-2xl theme-accent-gradient text-white flex items-center justify-center mx-auto">
-            <Lock className="w-6 h-6" />
-          </div>
+          <SondhaniLogo className="w-14 h-14 mx-auto" rounded="rounded-2xl" />
           <h1 className="font-display text-xl font-semibold text-[#202A29] dark:text-[#F4F2ED]">
             Restricted Admin &amp; Governance Portal
           </h1>
@@ -444,9 +440,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             }}
           >
             <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl theme-accent-gradient text-white flex items-center justify-center shrink-0">
-                {isSuperAdmin ? <Crown className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
-              </div>
+              <SondhaniLogo className="w-10 h-10" rounded="rounded-xl" />
               <div className="min-w-0">
                 <div className="text-xs font-bold truncate">{authUser.fullName}</div>
                 <div className="text-[10px] font-semibold uppercase tracking-wider text-[#761D32] dark:text-[#F4A5B5]">

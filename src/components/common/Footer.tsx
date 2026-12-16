@@ -1,7 +1,8 @@
 import React from 'react';
-import { Droplet, Phone, MapPin, Mail } from 'lucide-react';
+import { Phone, MapPin, Mail } from 'lucide-react';
 import { SiteSettings } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
+import { SondhaniLogo } from './SondhaniLogo';
 import { Button } from '../ui';
 
 interface FooterProps {
@@ -26,9 +27,7 @@ export const Footer: React.FC<FooterProps> = ({
           {/* Brand & Mission */}
           <div className="md:col-span-5 space-y-4">
             <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-xl theme-accent-gradient flex items-center justify-center text-white shadow-[var(--shadow-xs)] shrink-0">
-                <Droplet className="w-4 h-4 fill-white" />
-              </div>
+              <SondhaniLogo className="w-11 h-11" rounded="rounded-xl" />
               <div>
                 <h3 className="font-display font-bold text-base tracking-tight text-[var(--text-primary)]">
                   {siteSettings.brandName}
