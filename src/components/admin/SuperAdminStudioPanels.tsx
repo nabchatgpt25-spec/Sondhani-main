@@ -628,7 +628,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
               <span>Roles &amp; Account Governance</span>
             </h2>
             <p className="text-xs opacity-70">
-              Promote donors to Admin or Super Admin, revoke privileges, or suspend accounts immediately.
+              Promote donors to Admin, revoke Admin privileges, or suspend accounts immediately.
             </p>
           </div>
           <div className="relative w-full sm:w-64">
@@ -678,20 +678,25 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                     </td>
                     <td className="py-3 px-4 font-mono text-[11px] opacity-85">{user.email}</td>
                     <td className="py-3 px-4">
-                      <select
-                        value={user.role}
-                        disabled={isSelf}
-                        onChange={(e) => onChangeUserRole(user.id, e.target.value as UserRole)}
-                        className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-50"
-                        style={{
-                          backgroundColor: 'var(--bg-canvas)',
-                          borderColor: 'var(--border-subtle)',
-                        }}
-                      >
-                        <option value="donor">Donor</option>
-                        <option value="admin">Admin</option>
-                        <option value="super_admin">Super Admin</option>
-                      </select>
+                      {user.role === 'super_admin' ? (
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg border border-[#B92F45]/30 bg-[#B92F45]/10 text-[#B92F45] dark:text-[#F4A5B5] text-xs font-semibold">
+                          Super Admin (Locked)
+                        </span>
+                      ) : (
+                        <select
+                          value={user.role}
+                          disabled={isSelf}
+                          onChange={(e) => onChangeUserRole(user.id, e.target.value as UserRole)}
+                          className="px-2.5 py-1.5 rounded-lg border text-xs font-semibold disabled:opacity-50"
+                          style={{
+                            backgroundColor: 'var(--bg-canvas)',
+                            borderColor: 'var(--border-subtle)',
+                          }}
+                        >
+                          <option value="donor">Donor</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                      )}
                     </td>
                     <td className="py-3 px-4">
                       <span

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   X,
   Lock,
@@ -7,7 +7,6 @@ import {
   Droplet,
   MapPin,
   Phone,
-  ShieldCheck,
   Loader2,
   CheckCircle2,
   Eye,
@@ -15,6 +14,9 @@ import {
 } from 'lucide-react';
 import { AuthUser, BloodGroup, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
+import { isTrustedOAuthOrigin } from '../../utils/oauthOrigin';
+
+type SocialProvider = 'google' | 'facebook';
 
 export interface RecoveryCredentials {
   accessToken?: string;
@@ -26,7 +28,6 @@ interface AuthModalProps {
   initialMode?: 'login' | 'signup' | 'forgot' | 'recovery';
   recoveryCredentials?: RecoveryCredentials | null;
   onClose: () => void;
-  bootstrapNeedsSuperAdmin: boolean;
   onAuthSuccess: (payload: { accessToken: string; user: AuthUser; donor: Donor }) => void;
 }
 
@@ -35,7 +36,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   initialMode = 'login',
   recoveryCredentials = null,
   onClose,
-  bootstrapNeedsSuperAdmin,
   onAuthSuccess,
 }) => {
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot' | 'recovery'>(initialMode);
@@ -47,31 +47,175 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [batch, setBatch] = useState('Z-34');
   const [districtArea, setDistrictArea] = useState('SZMC Campus, Bogura');
   const [phoneNumber, setPhoneNumber] = useState('');
-  const [claimSuperAdmin, setClaimSuperAdmin] = useState(bootstrapNeedsSuperAdmin);
   const [loading, setLoading] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState<SocialProvider | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const popupRef = useRef<Window | null>(null);
+  const pollTimerRef = useRef<number | null>(null);
+  const oauthCompletedRef = useRef(false);
+
+  const stopOAuthPolling = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      window.clearInterval(pollTimerRef.current);
+      pollTimerRef.current = null;
+    }
+  }, []);
+
+  const hydrateOAuthSession = useCallback(
+    async (silentIfMissing = false) => {
+      try {
+        const res = await fetch('/api/auth/oauth/session', {
+          credentials: 'same-origin',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.accessToken || !data?.user || !data?.donor) {
+          if (!silentIfMissing) {
+            setError(data?.error || 'Could not complete sign-in. Please try again.');
+          }
+          setOauthLoading(null);
+          return false;
+        }
+        oauthCompletedRef.current = true;
+        onAuthSuccess({
+          accessToken: data.accessToken,
+          user: data.user,
+          donor: data.donor,
+        });
+        setOauthLoading(null);
+        onClose();
+        return true;
+      } catch {
+        if (!silentIfMissing) {
+          setError('Unable to verify sign-in session. Please try again.');
+        }
+        setOauthLoading(null);
+        return false;
+      }
+    },
+    [onAuthSuccess, onClose]
+  );
 
   useEffect(() => {
-    setClaimSuperAdmin(bootstrapNeedsSuperAdmin);
-  }, [bootstrapNeedsSuperAdmin]);
-
-  useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen) {
+      stopOAuthPolling();
+      setOauthLoading(null);
+      return;
+    }
     setMode(initialMode);
     setError(null);
     setInfoMessage(null);
     setLoading(false);
+    setOauthLoading(null);
     setConfirmPassword('');
+    oauthCompletedRef.current = false;
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, initialMode, onClose]);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      stopOAuthPolling();
+    };
+  }, [isOpen, initialMode, onClose, stopOAuthPolling]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const onMessage = (event: MessageEvent) => {
+      if (!isTrustedOAuthOrigin(event.origin)) return;
+      if (popupRef.current && event.source !== null && event.source !== popupRef.current) return;
+
+      const msgType = event.data?.type;
+      if (msgType === 'OAUTH_AUTH_SUCCESS') {
+        stopOAuthPolling();
+        if (popupRef.current && !popupRef.current.closed) {
+          popupRef.current.close();
+        }
+        popupRef.current = null;
+        void hydrateOAuthSession(false);
+      } else if (msgType === 'OAUTH_AUTH_ERROR') {
+        stopOAuthPolling();
+        if (popupRef.current && !popupRef.current.closed) {
+          popupRef.current.close();
+        }
+        popupRef.current = null;
+        setOauthLoading(null);
+        setError(
+          typeof event.data?.error === 'string' && event.data.error
+            ? event.data.error
+            : 'Social authentication failed. Please try again.'
+        );
+      }
+    };
+
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [isOpen, stopOAuthPolling, hydrateOAuthSession]);
 
   if (!isOpen) return null;
+
+  const handleOAuthStart = async (provider: SocialProvider) => {
+    setError(null);
+    setInfoMessage(null);
+    oauthCompletedRef.current = false;
+    stopOAuthPolling();
+
+    const width = 520;
+    const height = 640;
+    const left = Math.max(0, Math.round(window.screenX + (window.outerWidth - width) / 2));
+    const top = Math.max(0, Math.round(window.screenY + (window.outerHeight - height) / 2));
+    const popup = window.open(
+      'about:blank',
+      `sondhani_oauth_${provider}`,
+      `width=${width},height=${height},left=${left},top=${top},scrollbars=yes,resizable=yes`
+    );
+
+    if (!popup || popup.closed) {
+      setError('Pop-up blocked by your browser. Please allow pop-ups for this site to continue.');
+      return;
+    }
+
+    popupRef.current = popup;
+    setOauthLoading(provider);
+
+    try {
+      const oauthMode = mode === 'signup' ? 'signup' : 'login';
+      const res = await fetch(`/api/auth/url?provider=${provider}&mode=${oauthMode}`, {
+        credentials: 'same-origin',
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || typeof data?.url !== 'string') {
+        if (!popup.closed) popup.close();
+        popupRef.current = null;
+        setOauthLoading(null);
+        setError(data?.error || 'Social sign-in is currently unavailable.');
+        return;
+      }
+
+      popup.location.href = data.url;
+      pollTimerRef.current = window.setInterval(() => {
+        if (!popupRef.current || popupRef.current.closed) {
+          stopOAuthPolling();
+          popupRef.current = null;
+          if (!oauthCompletedRef.current) {
+            window.setTimeout(() => {
+              if (!oauthCompletedRef.current) {
+                void hydrateOAuthSession(true);
+              }
+            }, 150);
+          }
+        }
+      }, 500);
+    } catch {
+      if (!popup.closed) popup.close();
+      popupRef.current = null;
+      setOauthLoading(null);
+      setError('Unable to start social authentication. Please try again.');
+    }
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -158,7 +302,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               batch: batch.trim(),
               districtArea: districtArea.trim(),
               phoneNumber: phoneNumber.trim(),
-              claimSuperAdmin: bootstrapNeedsSuperAdmin ? claimSuperAdmin : false,
             };
 
       const res = await fetch(endpoint, {
@@ -289,6 +432,65 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           <div className="mb-4 px-3.5 py-2.5 rounded-xl bg-[#EAF3EF] dark:bg-[#142921] border border-[#8CA69A]/50 text-xs text-[#234036] dark:text-[#A3D1BD] flex items-start gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{infoMessage}</span>
+          </div>
+        )}
+
+        {(mode === 'login' || mode === 'signup') && (
+          <div className="mb-4 space-y-2.5">
+            <button
+              type="button"
+              disabled={loading || oauthLoading !== null}
+              onClick={() => void handleOAuthStart('google')}
+              className="btn-tactile w-full min-h-[44px] px-4 py-2.5 rounded-2xl border border-[#E2DDD5] dark:border-white/15 bg-white hover:bg-[#FAF8F5] dark:bg-white/[0.08] dark:hover:bg-white/[0.13] text-[#171E26] dark:text-white text-xs font-semibold flex items-center justify-center gap-2.5 shadow-[0_2px_10px_-2px_rgba(15,23,42,0.08)] disabled:opacity-60 transition-all"
+            >
+              {oauthLoading === 'google' ? (
+                <Loader2 className="w-4 h-4 animate-spin text-[#4285F4]" />
+              ) : (
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                  />
+                </svg>
+              )}
+              <span>{mode === 'signup' ? 'Sign up with Google' : 'Continue with Google'}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={loading || oauthLoading !== null}
+              onClick={() => void handleOAuthStart('facebook')}
+              className="btn-tactile w-full min-h-[44px] px-4 py-2.5 rounded-2xl border border-[#1877F2]/90 bg-[#1877F2] hover:bg-[#166FE5] text-white text-xs font-semibold flex items-center justify-center gap-2.5 shadow-[0_6px_16px_-4px_rgba(24,119,242,0.45)] disabled:opacity-60 transition-all"
+            >
+              {oauthLoading === 'facebook' ? (
+                <Loader2 className="w-4 h-4 animate-spin text-white" />
+              ) : (
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M24 12.073C24 5.405 18.627 0 12 0S0 5.405 0 12.073C0 18.1 4.388 23.094 10.125 24v-8.437H7.078v-3.49h3.047V9.41c0-3.025 1.792-4.697 4.533-4.697 1.312 0 2.686.236 2.686.236v2.971H15.83c-1.491 0-1.956.93-1.956 1.886v2.267h3.328l-.532 3.49h-2.796V24C19.612 23.094 24 18.1 24 12.073Z" />
+                </svg>
+              )}
+              <span>{mode === 'signup' ? 'Sign up with Facebook' : 'Continue with Facebook'}</span>
+            </button>
+
+            <div className="relative py-1.5 flex items-center gap-3">
+              <span className="h-px flex-1 bg-[#E2DDD5] dark:bg-white/15" />
+              <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#9BA6A3] whitespace-nowrap">
+                or continue with email
+              </span>
+              <span className="h-px flex-1 bg-[#E2DDD5] dark:bg-white/15" />
+            </div>
           </div>
         )}
 
@@ -466,26 +668,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 />
               </div>
             </div>
-          )}
-
-          {mode === 'signup' && bootstrapNeedsSuperAdmin && (
-            <label className="flex items-start gap-2.5 p-3 rounded-xl border border-[#E2DDD5] dark:border-[#232B33] bg-[#F7F5F1] dark:bg-[#0B0E11] cursor-pointer text-xs">
-              <input
-                type="checkbox"
-                checked={claimSuperAdmin}
-                onChange={(e) => setClaimSuperAdmin(e.target.checked)}
-                className="mt-0.5 accent-[#761D32]"
-              />
-              <div>
-                <div className="font-semibold flex items-center gap-1.5 text-[#202A29] dark:text-[#F4F2ED]">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#92621A] dark:text-amber-300" />
-                  <span>Initialize Primary Super Admin Account</span>
-                </div>
-                <p className="text-[11px] text-[#525E5C] dark:text-[#9BA6A3] mt-0.5">
-                  No Super Admin exists yet. Check this to grant full governance, role management, and live site customization to this first account.
-                </p>
-              </div>
-            </label>
           )}
 
           <button

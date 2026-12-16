@@ -77,22 +77,89 @@ export const MobileNav: React.FC<MobileNavProps> = ({
             )}
           </motion.button>
 
-          {/* Center Elevated 3D Glossy Crimson Blood Droplet FAB */}
+          {/* Center Elevated 3D Emergency Blood Request Beacon */}
           <div className="flex items-center justify-center">
             <motion.button
               type="button"
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.92 }}
               onClick={onOpenEmergencyModal}
-              aria-label="Post Emergency Blood Request"
-              className="relative -mt-6 w-[58px] h-[58px] rounded-full bg-[linear-gradient(145deg,rgba(255,255,255,0.96),rgba(255,235,240,0.85))] dark:bg-[#1B222D] p-[5px] border border-white dark:border-white/20 shadow-[0_14px_30px_-4px_rgba(185,28,44,0.55),0_0_20px_rgba(255,255,255,0.75)] flex items-center justify-center"
+              aria-label="Post Emergency Blood Request (SOS)"
+              className="relative -mt-4 flex flex-col items-center justify-end pb-0.5 focus:outline-none"
             >
-              <span
-                aria-hidden="true"
-                className="sdn-ring-pulse pointer-events-none absolute inset-0 rounded-full border-2 border-[#E11D48]/35"
-              />
-              <span className="w-full h-full rounded-full bg-[radial-gradient(circle_at_32%_28%,#FF6B7B_0%,#D41932_48%,#880E20_100%)] flex items-center justify-center shadow-[inset_0_2.5px_5px_rgba(255,255,255,0.52),inset_0_-3px_6px_rgba(70,5,15,0.5)]">
-                <Droplet className="w-[21px] h-[21px] text-white fill-white drop-shadow-[0_2px_4px_rgba(70,5,15,0.45)]" />
+              {/* Orb + Radar Beacons + SOS Tag */}
+              <span className="relative flex items-center justify-center w-[54px] h-[54px] rounded-full bg-[linear-gradient(145deg,rgba(255,255,255,0.98),rgba(255,232,238,0.9))] dark:bg-[#1B222D] p-[4px] border border-white dark:border-white/25 shadow-[0_12px_28px_-4px_rgba(185,28,44,0.62),0_0_20px_rgba(244,63,94,0.34)]">
+                {/* Outer Concentric Heartbeat Radar Ripples */}
+                <span
+                  aria-hidden="true"
+                  className="sdn-ring-pulse pointer-events-none absolute -inset-1 rounded-full border-2 border-[#E11D48]/50"
+                />
+                <span
+                  aria-hidden="true"
+                  className="sdn-ring-pulse pointer-events-none absolute -inset-2 rounded-full border border-[#FB7185]/40"
+                  style={{ animationDelay: '0.85s' }}
+                />
+
+                {/* Glossy 3D Crimson Core */}
+                <span className="relative w-full h-full rounded-full bg-[radial-gradient(circle_at_32%_26%,#FF7A8B_0%,#E11D48_46%,#880E20_100%)] flex items-center justify-center shadow-[inset_0_2.5px_5px_rgba(255,255,255,0.58),inset_0_-3px_6px_rgba(70,5,15,0.55)] overflow-hidden">
+                  {/* Rotating Light Rim Glint */}
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 rounded-full ring-1 ring-inset ring-white/40"
+                  />
+                  {/* Blood Droplet + Medical Cross + Animated ECG Pulse */}
+                  <svg
+                    viewBox="0 0 32 32"
+                    aria-hidden="true"
+                    className="w-[24px] h-[24px] -mt-0.5 drop-shadow-[0_2px_4px_rgba(70,5,15,0.45)]"
+                  >
+                    <path
+                      d="M16 3.5 C16 3.5 6.8 14.3 6.8 20.4 C6.8 25.5 10.9 29 16 29 C21.1 29 25.2 25.5 25.2 20.4 C25.2 14.3 16 3.5 16 3.5 Z"
+                      fill="#FFFFFF"
+                    />
+                    {/* Crisp Medical Cross inside Upper Drop */}
+                    <path
+                      d="M16 12.6 V16.4 M14.1 14.5 H17.9"
+                      stroke="#C81931"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                    />
+                    {/* Base ECG Line inside Lower Drop */}
+                    <path
+                      d="M9.6 21.8 H12.6 L14.1 19 L16 24.4 L17.8 20.1 L19.1 21.8 H22.4"
+                      fill="none"
+                      stroke="#F4A5B5"
+                      strokeWidth="1.45"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    {/* Animated Live ECG Sweep */}
+                    <motion.path
+                      d="M9.6 21.8 H12.6 L14.1 19 L16 24.4 L17.8 20.1 L19.1 21.8 H22.4"
+                      fill="none"
+                      stroke="#B91C32"
+                      strokeWidth="1.7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      strokeDasharray="10 22"
+                      animate={{ strokeDashoffset: [32, 0] }}
+                      transition={{ duration: 1.5, repeat: Infinity, ease: 'linear' }}
+                    />
+                  </svg>
+                </span>
+
+                {/* Frosted Overlapping SOS Alert Pill */}
+                <span className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 px-1.5 py-[1.5px] rounded-full bg-white dark:bg-[#151A22] border border-[#FECDD3] dark:border-[#FB7185]/40 shadow-[0_3px_8px_rgba(136,14,32,0.35)] inline-flex items-center gap-1">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#E11D48] animate-breathing-dot shrink-0" />
+                  <span className="text-[8px] leading-none font-black tracking-[0.12em] uppercase text-[#B91C32] dark:text-[#FF758F]">
+                    SOS
+                  </span>
+                </span>
+              </span>
+
+              {/* Clear Action Caption Aligned with Dock Tabs */}
+              <span className="mt-2 text-[9.5px] font-bold tracking-[-0.01em] leading-none text-[#B82143] dark:text-[#FF758F] whitespace-nowrap">
+                Need Blood
               </span>
             </motion.button>
           </div>

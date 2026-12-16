@@ -136,7 +136,6 @@ export default function App() {
   const [accessToken, setAccessToken] = useState<string | null>(null);
   const accessTokenRef = useRef<string | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
-  const [bootstrapNeedsSuperAdmin, setBootstrapNeedsSuperAdmin] = useState<boolean>(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(
     initialCallback.kind === 'recovery' || initialCallback.kind === 'signup_confirmed'
   );
@@ -334,8 +333,6 @@ export default function App() {
 
       cacheBootstrap(data);
 
-      setBootstrapNeedsSuperAdmin(Boolean(data.bootstrapNeedsSuperAdmin));
-
       if (data.sessionUser && data.sessionDonor) {
         setAuthUser(data.sessionUser);
         setCurrentDonor(data.sessionDonor);
@@ -455,9 +452,6 @@ export default function App() {
       const exists = prev.some((d) => d.id === payload.donor.id);
       return exists ? prev.map((d) => (d.id === payload.donor.id ? payload.donor : d)) : [payload.donor, ...prev];
     });
-    if (payload.user.role === 'super_admin') {
-      setBootstrapNeedsSuperAdmin(false);
-    }
     showToast(`Signed in as ${payload.user.fullName} (${payload.user.role.replace('_', ' ')}).`);
     loadBootstrap(payload.accessToken);
   };
@@ -1774,7 +1768,6 @@ export default function App() {
             setRecoveryCredentials(null);
             setAuthModalInitialMode('login');
           }}
-          bootstrapNeedsSuperAdmin={bootstrapNeedsSuperAdmin}
           onAuthSuccess={handleAuthSuccess}
         />
       )}

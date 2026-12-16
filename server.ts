@@ -52,12 +52,36 @@ import {
   sanitizeImageUrl,
   sanitizeRequestForViewer,
 } from './src/utils/security.ts';
+import {
+  OAUTH_STATE_COOKIE_NAME,
+  type OAuthProvider,
+  consumeOAuthState,
+  createOAuthState,
+  getRedirectUri,
+  renderOAuthCallbackHtml,
+} from './server/oauthHelpers.ts';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const PORT = Number(process.env.PORT) || 3000;
 const SESSION_COOKIE_NAME = 'sondhani_session';
+const DESIGNATED_SUPER_ADMIN_EMAIL = 'nurulanambashiroppo@gmail.com';
+
+function isDesignatedSuperAdminEmail(email?: string | null): boolean {
+  return Boolean(email && email.trim().toLowerCase() === DESIGNATED_SUPER_ADMIN_EMAIL);
+}
+
+function enforceRolePolicy(
+  email: string | undefined | null,
+  role: UserRole,
+  emailVerified = true
+): UserRole {
+  if (isDesignatedSuperAdminEmail(email) && emailVerified) {
+    return 'super_admin';
+  }
+  return role === 'super_admin' ? 'donor' : role;
+}
 if (
   process.env.NODE_ENV === 'production' &&
   !process.env.SESSION_SECRET?.trim() &&
@@ -394,10 +418,9 @@ function setSessionCookie(req: Request, res: Response, token: string) {
     httpOnly: true,
     sameSite: isHttps ? 'none' : 'lax',
     secure: isHttps,
-    ...(isHttps ? { partitioned: true } : {}),
     path: '/',
     maxAge: 1000 * 60 * 60 * 12,
-  } as any);
+  });
 }
 
 function clearSessionCookie(req: Request, res: Response) {
@@ -406,9 +429,17 @@ function clearSessionCookie(req: Request, res: Response) {
     httpOnly: true,
     sameSite: isHttps ? 'none' : 'lax',
     secure: isHttps,
-    ...(isHttps ? { partitioned: true } : {}),
     path: '/',
-  } as any);
+  });
+  if (isHttps) {
+    res.clearCookie(SESSION_COOKIE_NAME, {
+      httpOnly: true,
+      sameSite: 'none',
+      secure: true,
+      partitioned: true,
+      path: '/',
+    } as any);
+  }
 }
 
 function extractToken(req: Request): string | null {
@@ -1185,15 +1216,15 @@ async function resolveSessionRaw(
   if (memoryStore.revokedTokenHashes.has(hashToken(token))) return null;
 
   const supabase = await getOperationalSupabase();
-  const superAdminEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
 
   if (supabase) {
     const localVerified = verifyLocalToken(token);
     if (localVerified) {
       let rawDonor = await findDonorByAuthOrEmail(supabase, localVerified.sub, localVerified.email.toLowerCase());
       if (rawDonor) {
-        if (superAdminEmail && rawDonor.email.toLowerCase() === superAdminEmail && rawDonor.role !== 'super_admin') {
-          rawDonor = { ...rawDonor, role: 'super_admin' };
+        const enforcedRole = enforceRolePolicy(rawDonor.email, rawDonor.role);
+        if (enforcedRole !== rawDonor.role) {
+          rawDonor = { ...rawDonor, role: enforcedRole };
           await upsertDonorResilient(supabase, rawDonor);
         }
         return {
@@ -1221,8 +1252,9 @@ async function resolveSessionRaw(
       return null;
     }
 
-    if (superAdminEmail && email === superAdminEmail && donor.role !== 'super_admin') {
-      donor = { ...donor, role: 'super_admin', authUserId: data.user.id };
+    const enforcedRole = enforceRolePolicy(email, donor.role, Boolean(data.user.email_confirmed_at));
+    if (enforcedRole !== donor.role) {
+      donor = { ...donor, role: enforcedRole, authUserId: data.user.id };
       await upsertDonorResilient(supabase, donor);
     }
 
@@ -1244,8 +1276,9 @@ async function resolveSessionRaw(
   );
   if (donorIdx === -1) return null;
   let donor = memoryStore.donors[donorIdx];
-  if (superAdminEmail && donor.email.toLowerCase() === superAdminEmail && donor.role !== 'super_admin') {
-    donor = { ...donor, role: 'super_admin' };
+  const enforcedRole = enforceRolePolicy(donor.email, donor.role);
+  if (enforcedRole !== donor.role) {
+    donor = { ...donor, role: enforcedRole };
     memoryStore.donors[donorIdx] = donor;
   }
   const authUser: AuthUser = {
@@ -1291,7 +1324,11 @@ function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
 }
 
 function requireSuperAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
-  if (!req.authUser || req.authUser.role !== 'super_admin') {
+  if (
+    !req.authUser ||
+    req.authUser.role !== 'super_admin' ||
+    !isDesignatedSuperAdminEmail(req.authUser.email)
+  ) {
     return res.status(403).json({ error: 'Super Admin access required.' });
   }
   return next();
@@ -1989,8 +2026,6 @@ async function createServer() {
   // =========================================================
   // AUTHENTICATION ENDPOINTS (Supabase Auth + Local Fallback)
   // =========================================================
-  let superAdminClaimLock = false;
-
   app.post('/api/auth/signup', authLimiter, async (req: Request, res: Response) => {
     const body = req.body ?? {};
     const email = cleanString(body.email, 120).toLowerCase();
@@ -2007,7 +2042,6 @@ async function createServer() {
 
     const supabase = await getOperationalSupabase();
     const authClient = getSupabaseAuthClient();
-    const superAdminEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
 
     if (supabase && authClient) {
       const existingDonorByEmail = await findDonorByAuthOrEmail(supabase, '', email);
@@ -2017,31 +2051,7 @@ async function createServer() {
         });
       }
 
-      if (Boolean(body.claimSuperAdmin) && superAdminClaimLock) {
-        return res.status(409).json({ error: 'Super Admin initialization is already in progress.' });
-      }
-
-      const { data: existingSuper, error: superCheckErr } = await supabase
-        .from('donors')
-        .select('id')
-        .eq('role', 'super_admin')
-        .limit(1);
-
-      const overlayHasSuper = Array.from(memoryStore.donorMetaOverlay.values()).some(
-        (m) => m.role === 'super_admin'
-      );
-      // Security fix: NEVER allow privilege escalation if super_admin check errored
-      const isFirstSuperAdmin =
-        !superCheckErr && !overlayHasSuper && (!existingSuper || existingSuper.length === 0);
-      const assignedRole: UserRole =
-        (superAdminEmail && email === superAdminEmail) ||
-        (!superAdminEmail && isFirstSuperAdmin && Boolean(body.claimSuperAdmin))
-          ? 'super_admin'
-          : 'donor';
-
-      if (assignedRole === 'super_admin') {
-        superAdminClaimLock = true;
-      }
+      const assignedRole: UserRole = isDesignatedSuperAdminEmail(email) ? 'super_admin' : 'donor';
 
       try {
 
@@ -2176,10 +2186,9 @@ async function createServer() {
       };
 
       return res.status(201).json({ accessToken, user: authUser, donor: newDonor });
-      } finally {
-        if (assignedRole === 'super_admin') {
-          superAdminClaimLock = false;
-        }
+      } catch (err) {
+        console.error('Signup error:', err);
+        return res.status(500).json({ error: 'Unable to complete signup. Please try again.' });
       }
     }
 
@@ -2191,12 +2200,7 @@ async function createServer() {
       return res.status(409).json({ error: 'An account or donor profile with this email already exists.' });
     }
 
-    const hasSuperAdmin = memoryStore.donors.some((d) => d.role === 'super_admin');
-    const assignedRole: UserRole =
-      (superAdminEmail && email === superAdminEmail) ||
-      (!superAdminEmail && !hasSuperAdmin && Boolean(body.claimSuperAdmin))
-        ? 'super_admin'
-        : 'donor';
+    const assignedRole: UserRole = isDesignatedSuperAdminEmail(email) ? 'super_admin' : 'donor';
 
     const authId = makeId('local-usr');
     const donorId = makeId('donor');
@@ -2265,7 +2269,6 @@ async function createServer() {
 
     const supabase = await getOperationalSupabase();
     const authClient = getSupabaseAuthClient();
-    const superAdminEmail = process.env.SUPER_ADMIN_EMAIL?.trim().toLowerCase();
 
     if (supabase && authClient) {
       const localCred = memoryStore.credentials.get(email);
@@ -2276,8 +2279,7 @@ async function createServer() {
             return res.status(403).json({ error: 'Your account has been suspended by the Super Admin.' });
           }
           const nowIso = new Date().toISOString();
-          const nextRole: UserRole =
-            superAdminEmail && email === superAdminEmail ? 'super_admin' : rawDonor.role;
+          const nextRole: UserRole = enforceRolePolicy(email, rawDonor.role);
           const updatedLocalDonor = { ...rawDonor, role: nextRole, lastSeenAt: nowIso };
           memoryStore.donorMetaOverlay.set(rawDonor.id, {
             authUserId: rawDonor.authUserId ?? rawDonor.userId,
@@ -2330,13 +2332,13 @@ async function createServer() {
         donor &&
         !donor.authUserId &&
         (donor.role === 'admin' || donor.role === 'super_admin') &&
-        email !== superAdminEmail
+        !isDesignatedSuperAdminEmail(email)
       ) {
         donor = null;
       }
 
       if (!donor) {
-        const assignedRole: UserRole = superAdminEmail && email === superAdminEmail ? 'super_admin' : 'donor';
+        const assignedRole: UserRole = isDesignatedSuperAdminEmail(email) ? 'super_admin' : 'donor';
         donor = {
           id: makeId('donor'),
           userId: signInData.user.id,
@@ -2369,8 +2371,7 @@ async function createServer() {
         if (donor.accountStatus === 'suspended') {
           return res.status(403).json({ error: 'Your account has been suspended by the Super Admin.' });
         }
-        const nextRole: UserRole =
-          superAdminEmail && email === superAdminEmail ? 'super_admin' : donor.role;
+        const nextRole: UserRole = enforceRolePolicy(email, donor.role);
         donor = {
           ...donor,
           authUserId: signInData.user.id,
@@ -2437,8 +2438,10 @@ async function createServer() {
     }
 
     const now = new Date().toISOString();
-    memoryStore.donors[donorIdx] = { ...donor, lastSeenAt: now };
-    const authId = donor.authUserId || donor.userId;
+    const enforcedRole = enforceRolePolicy(email, donor.role);
+    const updatedDonor = { ...donor, role: enforcedRole, lastSeenAt: now };
+    memoryStore.donors[donorIdx] = updatedDonor;
+    const authId = updatedDonor.authUserId || updatedDonor.userId;
     const accessToken = signLocalToken({
       sub: authId,
       email,
@@ -2448,22 +2451,22 @@ async function createServer() {
     await recordUserActivity(
       null,
       req,
-      { id: authId, email, role: donor.role },
+      { id: authId, email, role: updatedDonor.role },
       'login',
-      `Signed in (${donor.role})`
+      `Signed in (${updatedDonor.role})`
     );
 
     setSessionCookie(req, res, accessToken);
     const authUser: AuthUser = {
       id: authId,
       email,
-      role: donor.role,
-      donorId: donor.id,
-      fullName: donor.fullName,
-      accountStatus: donor.accountStatus,
+      role: updatedDonor.role,
+      donorId: updatedDonor.id,
+      fullName: updatedDonor.fullName,
+      accountStatus: updatedDonor.accountStatus,
     };
 
-    return res.json({ accessToken, user: authUser, donor: memoryStore.donors[donorIdx] });
+    return res.json({ accessToken, user: authUser, donor: updatedDonor });
   });
 
   function resolvePublicAppOrigin(req: Request): string | null {
@@ -2595,6 +2598,472 @@ async function createServer() {
     });
   });
 
+  function getOAuthProviderCredentials(provider: OAuthProvider) {
+    if (provider === 'google') {
+      const clientId = process.env.GOOGLE_CLIENT_ID?.trim() || '';
+      const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim() || '';
+      return {
+        clientId,
+        clientSecret,
+        configured: Boolean(clientId && clientSecret),
+        label: 'Google',
+      };
+    }
+    const clientId = process.env.FACEBOOK_CLIENT_ID?.trim() || '';
+    const clientSecret = process.env.FACEBOOK_CLIENT_SECRET?.trim() || '';
+    return {
+      clientId,
+      clientSecret,
+      configured: Boolean(clientId && clientSecret),
+      label: 'Facebook',
+    };
+  }
+
+  async function findOrProvisionOAuthDonor(
+    req: Request,
+    params: {
+      provider: OAuthProvider;
+      providerUserId: string;
+      email: string;
+      emailVerified: boolean;
+      fullName: string;
+      avatarUrl: string;
+    }
+  ): Promise<{ ok: true; donor: Donor; authUser: AuthUser; sessionToken: string } | { ok: false; status: number; error: string }> {
+    const supabase = await getOperationalSupabase();
+    const oauthAuthId = `oauth:${params.provider}:${params.providerUserId}`;
+    const normalizedEmail = params.email.toLowerCase();
+    const nowIso = new Date().toISOString();
+    const providerLabel = params.provider === 'google' ? 'Google' : 'Facebook';
+
+    if (supabase) {
+      let donor = await findDonorByAuthOrEmail(supabase, oauthAuthId, normalizedEmail);
+      if (donor) {
+        if (donor.accountStatus === 'suspended') {
+          return { ok: false, status: 403, error: 'Your account has been suspended by the Super Admin.' };
+        }
+        const isExistingUnlinkedPrivileged =
+          !donor.authUserId &&
+          (donor.role === 'admin' || donor.role === 'super_admin') &&
+          !isDesignatedSuperAdminEmail(normalizedEmail);
+        if (isExistingUnlinkedPrivileged && !params.emailVerified) {
+          donor = null;
+        }
+      }
+
+      if (!donor) {
+        const assignedRole: UserRole = enforceRolePolicy(normalizedEmail, 'donor', params.emailVerified);
+        donor = {
+          id: makeId('donor'),
+          userId: oauthAuthId,
+          authUserId: oauthAuthId,
+          role: assignedRole,
+          accountStatus: 'active',
+          lastSeenAt: nowIso,
+          fullName: params.fullName || normalizedEmail.split('@')[0] || 'New Sondhani Donor',
+          bloodGroup: 'O+',
+          batch: 'SZMC',
+          districtArea: 'SZMC Campus, Bogura',
+          avatarUrl: params.avatarUrl || DEFAULT_AVATAR_URL,
+          availabilityStatus: 'available',
+          estimatedNextEligibility: 'Ready',
+          donationCount: 0,
+          certificatesCount: 0,
+          privacyLevel: 'public',
+          contactPreference: 'allow_request',
+          phoneNumber: '',
+          email: normalizedEmail,
+          achievements: [],
+          isVerifiedDonor: assignedRole === 'super_admin',
+          joinedDate: nowIso.slice(0, 10),
+        };
+        const upsertRes = await upsertDonorResilient(supabase, donor);
+        if (upsertRes.error) {
+          return { ok: false, status: 500, error: 'Failed to create donor profile in database.' };
+        }
+        await recordUserActivity(
+          supabase,
+          req,
+          { id: oauthAuthId, email: donor.email, role: donor.role },
+          'signup',
+          `Registered via ${providerLabel} (${donor.role})`
+        );
+      } else {
+        const effectiveAuthId = donor.authUserId || oauthAuthId;
+        const nextRole: UserRole = enforceRolePolicy(normalizedEmail, donor.role, params.emailVerified);
+        donor = {
+          ...donor,
+          authUserId: effectiveAuthId,
+          role: nextRole,
+          avatarUrl: donor.avatarUrl || params.avatarUrl || DEFAULT_AVATAR_URL,
+          lastSeenAt: nowIso,
+        };
+        await upsertDonorResilient(supabase, donor);
+        await recordUserActivity(
+          supabase,
+          req,
+          { id: effectiveAuthId, email: donor.email, role: donor.role },
+          'login',
+          `Signed in via ${providerLabel} (${donor.role})`
+        );
+      }
+
+      const finalAuthId = donor.authUserId || donor.userId;
+      const sessionToken = signLocalToken({
+        sub: finalAuthId,
+        email: donor.email,
+        exp: Date.now() + 1000 * 60 * 60 * 12,
+      });
+      const authUser: AuthUser = {
+        id: finalAuthId,
+        email: donor.email,
+        role: donor.role,
+        donorId: donor.id,
+        fullName: donor.fullName,
+        accountStatus: donor.accountStatus,
+      };
+      return { ok: true, donor, authUser, sessionToken };
+    }
+
+    // Preview in-memory fallback store
+    let donorIdx = memoryStore.donors.findIndex(
+      (d) =>
+        d.authUserId === oauthAuthId ||
+        (normalizedEmail && d.email.toLowerCase() === normalizedEmail)
+    );
+    let donor: Donor;
+
+    if (donorIdx !== -1) {
+      const existing = memoryStore.donors[donorIdx];
+      if (existing.accountStatus === 'suspended') {
+        return { ok: false, status: 403, error: 'Your account has been suspended by the Super Admin.' };
+      }
+      const nextRole: UserRole = enforceRolePolicy(normalizedEmail, existing.role, params.emailVerified);
+      donor = {
+        ...existing,
+        authUserId: existing.authUserId || oauthAuthId,
+        role: nextRole,
+        avatarUrl: existing.avatarUrl || params.avatarUrl || DEFAULT_AVATAR_URL,
+        lastSeenAt: nowIso,
+      };
+      memoryStore.donors[donorIdx] = donor;
+      await recordUserActivity(
+        null,
+        req,
+        { id: donor.authUserId || donor.userId, email: donor.email, role: donor.role },
+        'login',
+        `Signed in via ${providerLabel} (${donor.role})`
+      );
+    } else {
+      const assignedRole: UserRole = enforceRolePolicy(normalizedEmail, 'donor', params.emailVerified);
+      donor = {
+        id: makeId('donor'),
+        userId: oauthAuthId,
+        authUserId: oauthAuthId,
+        role: assignedRole,
+        accountStatus: 'active',
+        lastSeenAt: nowIso,
+        fullName: params.fullName || normalizedEmail.split('@')[0] || 'New Sondhani Donor',
+        bloodGroup: 'O+',
+        batch: 'SZMC',
+        districtArea: 'SZMC Campus, Bogura',
+        avatarUrl: params.avatarUrl || DEFAULT_AVATAR_URL,
+        availabilityStatus: 'available',
+        estimatedNextEligibility: 'Ready',
+        donationCount: 0,
+        certificatesCount: 0,
+        privacyLevel: 'public',
+        contactPreference: 'allow_request',
+        phoneNumber: '',
+        email: normalizedEmail,
+        achievements: [],
+        isVerifiedDonor: assignedRole === 'super_admin',
+        joinedDate: nowIso.slice(0, 10),
+      };
+      memoryStore.donors = [donor, ...memoryStore.donors];
+      await recordUserActivity(
+        null,
+        req,
+        { id: oauthAuthId, email: donor.email, role: donor.role },
+        'signup',
+        `Registered via ${providerLabel} (${donor.role})`
+      );
+    }
+
+    const finalAuthId = donor.authUserId || donor.userId;
+    const sessionToken = signLocalToken({
+      sub: finalAuthId,
+      email: donor.email,
+      exp: Date.now() + 1000 * 60 * 60 * 12,
+    });
+    const authUser: AuthUser = {
+      id: finalAuthId,
+      email: donor.email,
+      role: donor.role,
+      donorId: donor.id,
+      fullName: donor.fullName,
+      accountStatus: donor.accountStatus,
+    };
+    return { ok: true, donor, authUser, sessionToken };
+  }
+
+  app.get('/api/auth/providers', (req: Request, res: Response) => {
+    const googleCreds = getOAuthProviderCredentials('google');
+    const facebookCreds = getOAuthProviderCredentials('facebook');
+    return res.json({
+      google: googleCreds.configured,
+      facebook: facebookCreds.configured,
+      redirectUri: getRedirectUri('/auth/callback', req),
+    });
+  });
+
+  app.get('/api/auth/url', authLimiter, (req: Request, res: Response) => {
+    const providerRaw = cleanString(req.query.provider, 20).toLowerCase();
+    if (providerRaw !== 'google' && providerRaw !== 'facebook') {
+      return res.status(400).json({ error: 'Unsupported OAuth provider requested.' });
+    }
+    const provider: OAuthProvider = providerRaw;
+    const mode = req.query.mode === 'signup' ? 'signup' : 'login';
+    const creds = getOAuthProviderCredentials(provider);
+    const redirectUri = getRedirectUri('/auth/callback', req);
+
+    if (!creds.configured) {
+      return res.status(400).json({
+        error: `${creds.label} sign-in is not configured yet. Add ${
+          provider === 'google'
+            ? 'GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET'
+            : 'FACEBOOK_CLIENT_ID and FACEBOOK_CLIENT_SECRET'
+        } in Secrets and register ${redirectUri}.`,
+        missingCredentials: true,
+        provider,
+        redirectUri,
+      });
+    }
+
+    const { state, nonce, codeChallenge } = createOAuthState(provider, mode);
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.cookie(OAUTH_STATE_COOKIE_NAME, nonce, {
+      httpOnly: true,
+      sameSite: isHttps ? 'none' : 'lax',
+      secure: isHttps,
+      path: '/auth/callback',
+      maxAge: 10 * 60 * 1000,
+    });
+
+    if (provider === 'google') {
+      const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth');
+      authUrl.searchParams.set('client_id', creds.clientId);
+      authUrl.searchParams.set('redirect_uri', redirectUri);
+      authUrl.searchParams.set('response_type', 'code');
+      authUrl.searchParams.set('scope', 'openid email profile');
+      authUrl.searchParams.set('state', state);
+      authUrl.searchParams.set('code_challenge', codeChallenge);
+      authUrl.searchParams.set('code_challenge_method', 'S256');
+      authUrl.searchParams.set('prompt', 'select_account');
+      return res.json({ url: authUrl.toString() });
+    }
+
+    const fbAuthUrl = new URL('https://www.facebook.com/v20.0/dialog/oauth');
+    fbAuthUrl.searchParams.set('client_id', creds.clientId);
+    fbAuthUrl.searchParams.set('redirect_uri', redirectUri);
+    fbAuthUrl.searchParams.set('response_type', 'code');
+    fbAuthUrl.searchParams.set('scope', 'email,public_profile');
+    fbAuthUrl.searchParams.set('state', state);
+    return res.json({ url: fbAuthUrl.toString() });
+  });
+
+  app.get(['/auth/callback', '/auth/callback/'], authLimiter, async (req: Request, res: Response) => {
+    const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
+    res.clearCookie(OAUTH_STATE_COOKIE_NAME, {
+      httpOnly: true,
+      sameSite: isHttps ? 'none' : 'lax',
+      secure: isHttps,
+      path: '/auth/callback',
+    });
+
+    const providerErr = cleanString(req.query.error_description || req.query.error, 200);
+    if (providerErr) {
+      return res
+        .status(400)
+        .type('html')
+        .send(renderOAuthCallbackHtml(false, 'Sign-in was cancelled or denied by the provider.'));
+    }
+
+    const code = cleanString(req.query.code, 2000);
+    const incomingState = cleanString(req.query.state, 200);
+    const stateCookieNonce = parseCookies(req)[OAUTH_STATE_COOKIE_NAME];
+
+    const pending = consumeOAuthState(incomingState, stateCookieNonce);
+    if (!pending || !code) {
+      return res
+        .status(400)
+        .type('html')
+        .send(renderOAuthCallbackHtml(false, 'Invalid or expired authentication state. Please try again.'));
+    }
+
+    const creds = getOAuthProviderCredentials(pending.provider);
+    if (!creds.configured) {
+      return res
+        .status(400)
+        .type('html')
+        .send(renderOAuthCallbackHtml(false, `${creds.label} OAuth credentials are not configured.`));
+    }
+
+    const redirectUri = getRedirectUri('/auth/callback', req);
+
+    try {
+      let providerUserId = '';
+      let email = '';
+      let emailVerified = false;
+      let fullName = '';
+      let avatarUrl = '';
+
+      if (pending.provider === 'google') {
+        const tokenBody = new URLSearchParams({
+          grant_type: 'authorization_code',
+          client_id: creds.clientId,
+          client_secret: creds.clientSecret,
+          code,
+          redirect_uri: redirectUri,
+          code_verifier: pending.codeVerifier,
+        });
+        const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: tokenBody.toString(),
+          signal: AbortSignal.timeout(12_000),
+        });
+        const tokenJson = (await tokenRes.json().catch(() => ({}))) as Record<string, any>;
+        if (!tokenRes.ok || typeof tokenJson.access_token !== 'string') {
+          return res
+            .status(400)
+            .type('html')
+            .send(renderOAuthCallbackHtml(false, 'Google token exchange failed. Please verify OAuth settings.'));
+        }
+
+        const profileRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+          headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+          signal: AbortSignal.timeout(12_000),
+        });
+        const profile = (await profileRes.json().catch(() => ({}))) as Record<string, any>;
+        if (!profileRes.ok || !profile.sub || !profile.email) {
+          return res
+            .status(400)
+            .type('html')
+            .send(renderOAuthCallbackHtml(false, 'Unable to read Google account profile.'));
+        }
+        if (profile.email_verified === false) {
+          return res
+            .status(400)
+            .type('html')
+            .send(renderOAuthCallbackHtml(false, 'Please verify your Google email address first.'));
+        }
+
+        providerUserId = cleanString(String(profile.sub), 120);
+        email = cleanString(String(profile.email), 120).toLowerCase();
+        emailVerified = profile.email_verified !== false;
+        fullName = cleanString(profile.name, 120) || email.split('@')[0];
+        avatarUrl = sanitizeImageUrl(typeof profile.picture === 'string' ? profile.picture : '');
+      } else {
+        const fbTokenBody = new URLSearchParams({
+          client_id: creds.clientId,
+          client_secret: creds.clientSecret,
+          redirect_uri: redirectUri,
+          code,
+        });
+        const tokenRes = await fetch('https://graph.facebook.com/v20.0/oauth/access_token', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: fbTokenBody.toString(),
+          signal: AbortSignal.timeout(12_000),
+        });
+        const tokenJson = (await tokenRes.json().catch(() => ({}))) as Record<string, any>;
+        if (!tokenRes.ok || typeof tokenJson.access_token !== 'string') {
+          return res
+            .status(400)
+            .type('html')
+            .send(renderOAuthCallbackHtml(false, 'Facebook token exchange failed. Please verify OAuth settings.'));
+        }
+
+        const profileRes = await fetch(
+          'https://graph.facebook.com/v20.0/me?fields=id,name,email,picture.type(large)',
+          {
+            headers: { Authorization: `Bearer ${tokenJson.access_token}` },
+            signal: AbortSignal.timeout(12_000),
+          }
+        );
+        const profile = (await profileRes.json().catch(() => ({}))) as Record<string, any>;
+        if (!profileRes.ok || !profile.id) {
+          return res
+            .status(400)
+            .type('html')
+            .send(renderOAuthCallbackHtml(false, 'Unable to read Facebook account profile.'));
+        }
+
+        providerUserId = cleanString(String(profile.id), 120);
+        const rawFbEmail = cleanString(profile.email, 120).toLowerCase();
+        emailVerified = Boolean(rawFbEmail && rawFbEmail.includes('@'));
+        email = emailVerified ? rawFbEmail : `fb_${providerUserId}@facebook.sondhani.local`;
+        fullName = cleanString(profile.name, 120) || 'Sondhani Donor';
+        avatarUrl = sanitizeImageUrl(
+          typeof profile.picture?.data?.url === 'string' ? profile.picture.data.url : ''
+        );
+      }
+
+      if (!providerUserId || !email) {
+        return res
+          .status(400)
+          .type('html')
+          .send(renderOAuthCallbackHtml(false, 'Provider returned incomplete profile details.'));
+      }
+
+      const provisioned = await findOrProvisionOAuthDonor(req, {
+        provider: pending.provider,
+        providerUserId,
+        email,
+        emailVerified,
+        fullName,
+        avatarUrl,
+      });
+
+      if ('error' in provisioned) {
+        return res
+          .status(provisioned.status)
+          .type('html')
+          .send(renderOAuthCallbackHtml(false, provisioned.error));
+      }
+
+      setSessionCookie(req, res, provisioned.sessionToken);
+      return res.status(200).type('html').send(renderOAuthCallbackHtml(true));
+    } catch {
+      return res
+        .status(500)
+        .type('html')
+        .send(renderOAuthCallbackHtml(false, 'Unexpected authentication error. Please try again.'));
+    }
+  });
+
+  app.get('/api/auth/status', async (req: AuthedRequest, res: Response) => {
+    const session = await resolveSession(req);
+    return res.json({ connected: Boolean(session) });
+  });
+
+  app.get('/api/auth/oauth/session', async (req: AuthedRequest, res: Response) => {
+    const session = await resolveSessionRaw(req);
+    if (!session) {
+      return res.status(401).json({ error: 'No active session found. Please complete sign-in.' });
+    }
+    if (session.authUser.accountStatus === 'suspended') {
+      return res.status(403).json({ error: 'Your account has been suspended by the Super Admin.' });
+    }
+    return res.json({
+      connected: true,
+      accessToken: session.token,
+      user: session.authUser,
+      donor: session.donor,
+    });
+  });
+
   app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res: Response) => {
     return res.json({ user: req.authUser, donor: req.donorRecord });
   });
@@ -2630,10 +3099,7 @@ async function createServer() {
     const viewer = session?.authUser ?? null;
     const supabase = await getOperationalSupabase();
 
-    const superAdminEmailConfigured = Boolean(process.env.SUPER_ADMIN_EMAIL?.trim());
-
     const buildPreviewPayload = () => {
-      const hasSuperAdmin = memoryStore.donors.some((d) => d.role === 'super_admin');
       const donorId = viewer?.donorId;
       const readSet = donorId ? memoryStore.notificationReads.get(donorId) ?? new Set<string>() : new Set<string>();
       const visibleDonors = memoryStore.donors
@@ -2662,7 +3128,7 @@ async function createServer() {
       return {
         persisted: true,
         storageMode: 'preview',
-        bootstrapNeedsSuperAdmin: !superAdminEmailConfigured && !hasSuperAdmin,
+        bootstrapNeedsSuperAdmin: false,
         sessionUser: viewer,
         sessionDonor: session?.donor ?? null,
         donors: visibleDonors,
@@ -2806,7 +3272,6 @@ async function createServer() {
         isAdminOrSuper || d.donorId === viewer?.donorId ? d : { ...d, proofUrl: undefined }
       );
 
-      const hasSuperAdmin = dbDonors.some((d) => d.role === 'super_admin');
       const visibleDonors = dbDonors
         .map((d) => sanitizeDonorForViewer(d, viewer))
         .filter((d): d is Donor => Boolean(d));
@@ -2825,7 +3290,7 @@ async function createServer() {
       return res.json({
         persisted: true,
         storageMode: 'supabase',
-        bootstrapNeedsSuperAdmin: !superAdminEmailConfigured && !hasSuperAdmin,
+        bootstrapNeedsSuperAdmin: false,
         sessionUser: viewer,
         sessionDonor: session?.donor ?? null,
         donors: visibleDonors,
@@ -5034,9 +5499,13 @@ async function createServer() {
       const target = dbDonors.find((d) => d.id === donorId);
       if (!target) return res.status(404).json({ error: 'User not found.' });
 
-      const superAdmins = dbDonors.filter((d) => d.role === 'super_admin');
-      if (target.role === 'super_admin' && role !== 'super_admin' && superAdmins.length <= 1) {
-        return res.status(400).json({ error: 'Cannot demote the last remaining Super Admin.' });
+      if (role === 'super_admin' && !isDesignatedSuperAdminEmail(target.email)) {
+        return res.status(403).json({
+          error: `Only ${DESIGNATED_SUPER_ADMIN_EMAIL} can hold the Super Admin role.`,
+        });
+      }
+      if (isDesignatedSuperAdminEmail(target.email) && role !== 'super_admin') {
+        return res.status(400).json({ error: 'Cannot demote the designated Super Admin account.' });
       }
 
       const { error: updErr } = await supabase.from('donors').update({ role }).eq('id', donorId);
@@ -5050,11 +5519,15 @@ async function createServer() {
         lastSeenAt: existingOverlay?.lastSeenAt ?? target.lastSeenAt,
       });
     } else {
-      const superCount = memoryStore.donors.filter((d) => d.role === 'super_admin').length;
       const target = memoryStore.donors.find((d) => d.id === donorId);
       if (!target) return res.status(404).json({ error: 'User not found.' });
-      if (target.role === 'super_admin' && role !== 'super_admin' && superCount <= 1) {
-        return res.status(400).json({ error: 'Cannot demote the last remaining Super Admin.' });
+      if (role === 'super_admin' && !isDesignatedSuperAdminEmail(target.email)) {
+        return res.status(403).json({
+          error: `Only ${DESIGNATED_SUPER_ADMIN_EMAIL} can hold the Super Admin role.`,
+        });
+      }
+      if (isDesignatedSuperAdminEmail(target.email) && role !== 'super_admin') {
+        return res.status(400).json({ error: 'Cannot demote the designated Super Admin account.' });
       }
       memoryStore.donors = memoryStore.donors.map((d) => (d.id === donorId ? { ...d, role } : d));
     }

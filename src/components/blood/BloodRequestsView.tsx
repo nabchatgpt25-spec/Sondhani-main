@@ -12,9 +12,9 @@ import {
   Droplet,
   Eye,
   Heart,
+  HeartPulse,
   Phone,
   Search,
-  Send,
   Share2,
   ShieldAlert,
   ShieldCheck,
@@ -437,10 +437,14 @@ export const BloodRequestsView: React.FC<BloodRequestsViewProps> = ({
             <button
               type="button"
               onClick={onPostRequest}
-              className="h-[36px] px-4 rounded-full bg-[linear-gradient(180deg,#A81A33_0%,#921329_55%,#700B1E_100%)] hover:brightness-110 text-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shadow-[0_8px_18px_-6px_rgba(142,17,40,0.48),inset_0_1.5px_1px_rgba(255,255,255,0.44)] transition-all active:scale-[0.98] shrink-0"
+              className="emergency-btn-glow group relative overflow-hidden h-[36px] px-4 rounded-full bg-gradient-to-r from-[#E11D48] via-[#C81931] to-[#8F0E22] hover:brightness-110 ring-2 ring-rose-400/45 text-white text-[12.5px] font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap transition-all duration-200 hover:scale-[1.03] active:scale-[0.97] shrink-0"
             >
-              <Send className="w-3.5 h-3.5 -rotate-6 shrink-0" />
-              <span>Post Blood Request</span>
+              <span aria-hidden="true" className="emergency-hover-ripple-1" />
+              <span aria-hidden="true" className="emergency-hover-ripple-2" />
+              <span aria-hidden="true" className="emergency-hover-ripple-3" />
+              <span aria-hidden="true" className="donor-btn-sweep donor-btn-sweep-auto" />
+              <HeartPulse className="emergency-heart-bounce relative z-10 w-4 h-4 shrink-0" />
+              <span className="relative z-10">Post Blood Request</span>
             </button>
 
             <div className="flex items-center gap-1 min-w-0">
@@ -625,10 +629,14 @@ export const BloodRequestsView: React.FC<BloodRequestsViewProps> = ({
                 <button
                   type="button"
                   onClick={onPostRequest}
-                  className="h-[40px] px-6 rounded-full bg-[linear-gradient(180deg,#A81A33_0%,#921329_55%,#700B1E_100%)] hover:brightness-110 text-white text-[13.5px] font-semibold inline-flex items-center gap-2 whitespace-nowrap shadow-[0_12px_24px_-6px_rgba(142,17,40,0.52),0_4px_12px_rgba(255,192,203,0.45),inset_0_1.5px_1px_rgba(255,255,255,0.44)] transition-all duration-150 active:scale-[0.98]"
+                  className="emergency-btn-glow group relative overflow-hidden h-[40px] px-6 rounded-full bg-gradient-to-r from-[#E11D48] via-[#C81931] to-[#8F0E22] hover:brightness-110 ring-2 ring-rose-400/45 text-white text-[13.5px] font-bold inline-flex items-center gap-2 whitespace-nowrap transition-all duration-200 hover:scale-105 active:scale-[0.97]"
                 >
-                  <Send className="w-3.5 h-3.5 -rotate-6 shrink-0" />
-                  <span>Post Blood Request</span>
+                  <span aria-hidden="true" className="emergency-hover-ripple-1" />
+                  <span aria-hidden="true" className="emergency-hover-ripple-2" />
+                  <span aria-hidden="true" className="emergency-hover-ripple-3" />
+                  <span aria-hidden="true" className="donor-btn-sweep donor-btn-sweep-auto" />
+                  <HeartPulse className="emergency-heart-bounce relative z-10 w-4 h-4 shrink-0" />
+                  <span className="relative z-10">Post Blood Request</span>
                 </button>
               </div>
             </div>
