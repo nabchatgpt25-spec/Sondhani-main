@@ -17,14 +17,9 @@ import {
   HelpCircle,
   Lock,
   FileText,
-  BookOpen,
-  Users,
-  Newspaper,
 } from 'lucide-react';
 import { BloodGroup, BloodRequest, DonationCamp, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
-import { SONDHANI_WORKS } from '../../data/sondhaniWorks';
-import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 interface QuickJumpItem {
   id: string;
@@ -76,8 +71,6 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
   const [query, setQuery] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
-
-  useModalScrollLock(isOpen);
 
   const items = useMemo<QuickJumpItem[]>(() => {
     const navItems: QuickJumpItem[] = [
@@ -134,33 +127,6 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         keywords: 'community stories feed posts',
         icon: <MessageSquareHeart className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />,
         run: () => onNavigateTab('community'),
-      },
-      {
-        id: 'nav-our-works',
-        label: 'Our Works & 20 Unit Activities',
-        subtitle: 'Blood donation, Hepatitis B, medical camps, winter relief & awareness',
-        group: 'Navigation',
-        keywords: `our works activities achievements ${SONDHANI_WORKS.map((w) => w.title).join(' ').toLowerCase()}`,
-        icon: <BookOpen className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />,
-        run: () => onNavigateTab('our_works'),
-      },
-      {
-        id: 'nav-leadership',
-        label: 'Executive & Advisory Committees',
-        subtitle: 'Unit leadership directory, chairperson, general secretary & faculty advisors',
-        group: 'Navigation',
-        keywords: 'leadership executive committee advisory chairperson secretary members',
-        icon: <Users className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />,
-        run: () => onNavigateTab('leadership'),
-      },
-      {
-        id: 'nav-events-news',
-        label: 'Events & News Archive',
-        subtitle: 'Bilingual unit dispatches, campus blood drives & humanitarian press updates',
-        group: 'Navigation',
-        keywords: 'events news press bilingual bangla archive dispatches updates',
-        icon: <Newspaper className="w-4 h-4 text-[#234036] dark:text-[#A3D1BD]" />,
-        run: () => onNavigateTab('events_news'),
       },
       {
         id: 'nav-about',

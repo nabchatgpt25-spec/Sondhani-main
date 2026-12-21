@@ -1,16 +1,12 @@
 import 'dotenv/config';
 import crypto from 'node:crypto';
-import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
-import { WebSocketServer, WebSocket } from 'ws';
 import type {
-  AboutPageContent,
-  AboutPillarItem,
   AccountStatus,
   Achievement,
   AdminAuditLog,
@@ -19,33 +15,16 @@ import type {
   BloodGroup,
   BloodRequest,
   Certificate,
-  CommitteeType,
-  CommunityComment,
   CommunityPost,
-  CommunityPostType,
-  CommunityReport,
-  CommunitySocialState,
-  ContactFaqItem,
   ContactPreference,
   DonationCamp,
-  DonationCampaignItem,
   DonationRecord,
   Donor,
-  EventNewsCategory,
-  EventNewsItem,
-  HomepageCopyContent,
   InternalNotification,
-  JourneyStepItem,
-  LeadershipMember,
   Notice,
   NoticeSeverity,
-  OnGoingProjectItem,
-  PostVisibility,
   PrivacyLevel,
-  ReactionType,
-  ReportReason,
   RequestStatus,
-  SiteContentOverride,
   SiteSettings,
   StatsSummary,
   UrgencyLevel,
@@ -70,15 +49,9 @@ import { BLOOD_GROUPS, getCompatibleDonorsFor } from './src/utils/bloodUtils.ts'
 import {
   escapeIlikeLiteral,
   maskPhone,
-  sanitizeCmsImageUrl,
   sanitizeImageUrl,
   sanitizeRequestForViewer,
 } from './src/utils/security.ts';
-import {
-  getRoleLabel,
-  isExecutiveRole,
-  isStaffRole,
-} from './src/utils/rolePermissions.ts';
 import {
   OAUTH_STATE_COOKIE_NAME,
   type OAuthProvider,
@@ -116,13 +89,6 @@ if (
 ) {
   console.warn('[Security] SESSION_SECRET is not set in production; ephemeral key generated per process.');
 }
-const SESSION_TTL_STANDARD_MS = 1000 * 60 * 60 * 12;
-const SESSION_TTL_REMEMBERED_MS = 1000 * 60 * 60 * 24 * 30;
-
-function getSessionTtlMs(rememberMe: boolean): number {
-  return rememberMe ? SESSION_TTL_REMEMBERED_MS : SESSION_TTL_STANDARD_MS;
-}
-
 const SESSION_SIGNING_KEY =
   process.env.SESSION_SECRET?.trim() ||
   (process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
@@ -130,72 +96,14 @@ const SESSION_SIGNING_KEY =
         .createHmac('sha256', process.env.SUPABASE_SERVICE_ROLE_KEY.trim())
         .update('sondhani-szmc-local-session-key')
         .digest('hex')
-    : process.env.NODE_ENV !== 'production'
-    ? crypto
-        .createHmac('sha256', __dirname)
-        .update('sondhani-szmc-dev-session-key')
-        .digest('hex')
     : crypto.randomBytes(32).toString('hex'));
-
-type RealtimeEventPayload = {
-  type: string;
-  scope?: string;
-  path?: string;
-  method?: string;
-  onlineCount?: number;
-  timestamp: string;
-};
-
-const realtimeClients = new Set<WebSocket>();
-const realtimeClientAlive = new WeakMap<WebSocket, boolean>();
-
-function broadcastRealtimeEvent(payload: Omit<RealtimeEventPayload, 'timestamp'> & { timestamp?: string }) {
-  if (realtimeClients.size === 0) return;
-  const serialized = JSON.stringify({
-    ...payload,
-    timestamp: payload.timestamp || new Date().toISOString(),
-  });
-  for (const client of realtimeClients) {
-    if (client.readyState === WebSocket.OPEN) {
-      try {
-        client.send(serialized);
-      } catch {
-        // Ignore transient write failures; socket close/heartbeat handles cleanup
-      }
-    }
-  }
-}
-
-function classifyRealtimeScope(pathname: string): string | null {
-  if (
-    pathname.startsWith('/api/auth/login') ||
-    pathname.startsWith('/api/auth/logout') ||
-    pathname.startsWith('/api/auth/forgot-password') ||
-    pathname.startsWith('/api/auth/reset-password') ||
-    pathname.startsWith('/api/auth/oauth') ||
-    pathname.startsWith('/api/uploads')
-  ) {
-    return null;
-  }
-  if (pathname.startsWith('/api/requests')) return 'requests';
-  if (pathname.startsWith('/api/donors') || pathname.startsWith('/api/auth/signup')) return 'donors';
-  if (pathname.startsWith('/api/community')) return 'community';
-  if (pathname.startsWith('/api/donations')) return 'donations';
-  if (pathname.startsWith('/api/camps')) return 'camps';
-  if (pathname.startsWith('/api/notifications')) return 'notifications';
-  if (pathname.startsWith('/api/notices')) return 'notices';
-  if (pathname.startsWith('/api/settings')) return 'settings';
-  if (pathname.startsWith('/api/certificates')) return 'certificates';
-  if (pathname.startsWith('/api/super-admin')) return 'admin';
-  return 'general';
-}
 
 const VALID_BLOOD_GROUPS = new Set<BloodGroup>(['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']);
 const VALID_URGENCIES = new Set<UrgencyLevel>(['normal', 'urgent', 'critical']);
 const VALID_STATUSES = new Set<AvailabilityStatus>(['available', 'ineligible', 'inactive']);
 const VALID_PRIVACIES = new Set<PrivacyLevel>(['public', 'limited', 'private']);
 const VALID_CONTACT_PREFS = new Set<ContactPreference>(['allow_request', 'hide_contact']);
-const VALID_ROLES = new Set<UserRole>(['donor', 'admin', 'secretary', 'president', 'super_admin']);
+const VALID_ROLES = new Set<UserRole>(['donor', 'admin', 'super_admin']);
 const VALID_ACCOUNT_STATUSES = new Set<AccountStatus>(['active', 'suspended']);
 const VALID_NOTICE_SEVERITIES = new Set<NoticeSeverity>(['info', 'urgent', 'critical']);
 const VALID_REQUEST_STATUSES = new Set<RequestStatus>([
@@ -209,26 +117,7 @@ const VALID_REQUEST_STATUSES = new Set<RequestStatus>([
 ]);
 const VALID_DONATION_STATUSES = new Set(['pending', 'verified', 'rejected']);
 const VALID_CAMP_STATUSES = new Set(['upcoming', 'live', 'completed']);
-const VALID_POST_TYPES = new Set<CommunityPostType>([
-  'story',
-  'achievement',
-  'volunteer',
-  'discussion',
-  'announcement',
-  'certificate',
-  'general',
-]);
-const VALID_REACTION_TYPES = new Set<ReactionType>(['like', 'salute', 'inspire', 'support']);
-const VALID_POST_VISIBILITIES = new Set<PostVisibility>(['community', 'followers']);
-const VALID_REPORT_REASONS = new Set<ReportReason>([
-  'blood_request_misplaced',
-  'spam',
-  'harassment',
-  'misinformation',
-  'privacy',
-  'other',
-]);
-const VALID_REPORT_ACTIONS = new Set(['dismiss', 'resolve', 'remove_post']);
+const VALID_POST_TYPES = new Set(['story', 'achievement', 'certificate', 'general']);
 const VALID_FONTS = new Set([
   'Plus Jakarta Sans',
   'Outfit',
@@ -366,454 +255,6 @@ function logSchemaWarningOnce(context: string, err: any) {
   }
 }
 
-const CMS_DATA_DIR = path.resolve(process.cwd(), 'data');
-const CMS_CONTENT_FILE = path.resolve(CMS_DATA_DIR, 'site-content.json');
-const ROLE_OVERRIDES_FILE = path.resolve(CMS_DATA_DIR, 'role-overrides.json');
-const CMS_UPLOADS_DIR = path.resolve(CMS_DATA_DIR, 'cms-uploads');
-const SAFE_UPLOAD_FILENAME_RE = /^[a-zA-Z0-9._-]{4,120}$/;
-
-function loadPersistedRoleOverrides(): Map<
-  string,
-  { authUserId?: string; role: UserRole; accountStatus: AccountStatus; lastSeenAt?: string }
-> {
-  const map = new Map<
-    string,
-    { authUserId?: string; role: UserRole; accountStatus: AccountStatus; lastSeenAt?: string }
-  >();
-  try {
-    if (!fs.existsSync(ROLE_OVERRIDES_FILE)) return map;
-    const raw = fs.readFileSync(ROLE_OVERRIDES_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') {
-      for (const [donorId, entry] of Object.entries(parsed as Record<string, any>)) {
-        if (!entry || typeof entry !== 'object') continue;
-        const role = VALID_ROLES.has(entry.role) ? (entry.role as UserRole) : 'donor';
-        const accountStatus: AccountStatus =
-          entry.accountStatus === 'suspended' ? 'suspended' : 'active';
-        map.set(donorId, {
-          authUserId: typeof entry.authUserId === 'string' ? entry.authUserId : undefined,
-          role,
-          accountStatus,
-          lastSeenAt: typeof entry.lastSeenAt === 'string' ? entry.lastSeenAt : undefined,
-        });
-      }
-    }
-  } catch (err) {
-    console.warn('[RBAC] Unable to read persisted role-overrides.json:', err);
-  }
-  return map;
-}
-
-function persistRoleOverridesToDisk() {
-  try {
-    ensureCmsDataDirs();
-    const serialized: Record<
-      string,
-      { authUserId?: string; role: UserRole; accountStatus: AccountStatus; lastSeenAt?: string }
-    > = {};
-    for (const [donorId, entry] of memoryStore.donorMetaOverlay.entries()) {
-      serialized[donorId] = entry;
-    }
-    const tmpFile = `${ROLE_OVERRIDES_FILE}.tmp`;
-    fs.writeFileSync(tmpFile, JSON.stringify(serialized, null, 2), 'utf8');
-    fs.renameSync(tmpFile, ROLE_OVERRIDES_FILE);
-  } catch (err) {
-    console.warn('[RBAC] Unable to write role-overrides.json:', err);
-  }
-}
-
-async function persistDonorRoleToDb(
-  supabase: SupabaseClient,
-  donorId: string,
-  role: UserRole
-): Promise<{ error: any }> {
-  const res = await supabase.from('donors').update({ role }).eq('id', donorId);
-  if (!res.error) return { error: null };
-  // Graceful fallback if remote Supabase table still has a legacy CHECK constraint on ('donor','admin','super_admin')
-  if (role === 'president' || role === 'secretary') {
-    const fallbackRes = await supabase.from('donors').update({ role: 'admin' }).eq('id', donorId);
-    if (!fallbackRes.error) return { error: null };
-  }
-  return { error: res.error };
-}
-
-function ensureCmsDataDirs() {
-  try {
-    fs.mkdirSync(CMS_DATA_DIR, { recursive: true });
-    fs.mkdirSync(CMS_UPLOADS_DIR, { recursive: true });
-  } catch {
-    // Non-fatal in read-only environments; in-memory store continues to operate
-  }
-}
-
-function loadPersistedSiteContent(): SiteContentOverride | null {
-  try {
-    if (!fs.existsSync(CMS_CONTENT_FILE)) return null;
-    const raw = fs.readFileSync(CMS_CONTENT_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === 'object') {
-      return parsed as SiteContentOverride;
-    }
-  } catch (err) {
-    console.warn('[CMS] Unable to read persisted site-content.json:', err);
-  }
-  return null;
-}
-
-function persistSiteContentToDisk(content: SiteContentOverride | null) {
-  try {
-    ensureCmsDataDirs();
-    if (!content) {
-      if (fs.existsSync(CMS_CONTENT_FILE)) {
-        fs.unlinkSync(CMS_CONTENT_FILE);
-      }
-      return;
-    }
-    const tmpFile = `${CMS_CONTENT_FILE}.tmp`;
-    fs.writeFileSync(tmpFile, JSON.stringify(content, null, 2), 'utf8');
-    fs.renameSync(tmpFile, CMS_CONTENT_FILE);
-  } catch (err) {
-    console.warn('[CMS] Unable to write site-content.json:', err);
-  }
-}
-
-function resolveSafeCmsUploadPath(fileId: string): string | null {
-  if (!SAFE_UPLOAD_FILENAME_RE.test(fileId)) return null;
-  const resolved = path.resolve(CMS_UPLOADS_DIR, fileId);
-  if (!resolved.startsWith(CMS_UPLOADS_DIR + path.sep)) return null;
-  return resolved;
-}
-
-function persistCmsUploadToDisk(fileId: string, buffer: Buffer) {
-  const targetPath = resolveSafeCmsUploadPath(fileId);
-  if (!targetPath) return;
-  try {
-    ensureCmsDataDirs();
-    fs.writeFileSync(targetPath, buffer);
-  } catch (err) {
-    console.warn('[CMS] Unable to persist uploaded media file to disk:', err);
-  }
-}
-
-function readCmsUploadFromDisk(fileId: string): { buffer: Buffer; mimeType: string } | null {
-  const targetPath = resolveSafeCmsUploadPath(fileId);
-  if (!targetPath) return null;
-  try {
-    if (!fs.existsSync(targetPath)) return null;
-    const buffer = fs.readFileSync(targetPath);
-    const ext = path.extname(fileId).toLowerCase();
-    const mimeType =
-      ext === '.png'
-        ? 'image/png'
-        : ext === '.webp'
-        ? 'image/webp'
-        : ext === '.gif'
-        ? 'image/gif'
-        : 'image/jpeg';
-    return { buffer, mimeType };
-  } catch {
-    return null;
-  }
-}
-
-const VALID_EVENT_CATEGORIES = new Set<EventNewsCategory>([
-  'Blood Drive',
-  'Health Camp',
-  'Humanitarian Relief',
-  'Campus',
-]);
-
-const VALID_ACTION_TABS = new Set([
-  'home',
-  'find_blood',
-  'blood_requests',
-  'camps',
-  'community',
-  'our_works',
-  'about',
-  'contact',
-  'leadership',
-  'events_news',
-  'leaderboard',
-]);
-
-function deriveInitialsFromName(name: string): string {
-  const cleaned = name
-    .replace(/\b(prof|dr|md|mr|mrs|ms)\.?/gi, '')
-    .trim();
-  const parts = cleaned.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'SZ';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0] ?? ''}${parts[parts.length - 1][0] ?? ''}`.toUpperCase();
-}
-
-function sanitizeLeadershipList(
-  rawList: unknown,
-  committee: CommitteeType
-): LeadershipMember[] | undefined {
-  if (!Array.isArray(rawList)) return undefined;
-  const result: LeadershipMember[] = [];
-  for (const item of rawList.slice(0, 60)) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>;
-    const name = cleanString(rec.name, 120);
-    const designation = cleanString(rec.designation, 120);
-    if (!name || !designation) continue;
-    const id = cleanString(rec.id, 80) || `${committee}-${crypto.randomBytes(4).toString('hex')}`;
-    const photoUrl = sanitizeCmsImageUrl(rec.photoUrl);
-    const rawResp = Array.isArray(rec.responsibilities) ? rec.responsibilities : [];
-    const responsibilities = rawResp
-      .map((r) => cleanString(r, 240))
-      .filter(Boolean)
-      .slice(0, 12);
-    const initialsInput = cleanString(rec.initials, 4).toUpperCase();
-    result.push({
-      id,
-      committee,
-      featured: Boolean(rec.featured),
-      name,
-      designation,
-      affiliation: cleanString(rec.affiliation, 200),
-      tenure: cleanString(rec.tenure, 80) || '2025–2026 Session',
-      officeDesk: cleanString(rec.officeDesk, 140),
-      photoUrl,
-      initials: initialsInput || deriveInitialsFromName(name),
-      speech: cleanString(rec.speech, 1200) || undefined,
-      bio: cleanString(rec.bio, 1200),
-      responsibilities,
-    });
-  }
-  return result.length > 0 ? result : undefined;
-}
-
-function sanitizeProjectsList(rawList: unknown): OnGoingProjectItem[] | undefined {
-  if (!Array.isArray(rawList)) return undefined;
-  const result: OnGoingProjectItem[] = [];
-  for (const item of rawList.slice(0, 30)) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>;
-    const title = cleanString(rec.title, 160);
-    if (!title) continue;
-    const id = cleanString(rec.id, 80) || `proj-${crypto.randomBytes(4).toString('hex')}`;
-    const actionTabRaw = cleanString(rec.actionTab, 40);
-    const actionTab = VALID_ACTION_TABS.has(actionTabRaw) ? actionTabRaw : 'our_works';
-    const highlights = (Array.isArray(rec.highlights) ? rec.highlights : [])
-      .map((h) => cleanString(h, 240))
-      .filter(Boolean)
-      .slice(0, 10);
-    result.push({
-      id,
-      title,
-      category: cleanString(rec.category, 80) || 'Humanitarian Program',
-      shortDescription: cleanString(rec.shortDescription, 420),
-      fullOverview: cleanString(rec.fullOverview, 2000),
-      location: cleanString(rec.location, 160),
-      cadence: cleanString(rec.cadence, 120),
-      highlights,
-      imageUrl: sanitizeCmsImageUrl(rec.imageUrl) || '',
-      relatedWorkId: cleanString(rec.relatedWorkId, 100) || 'voluntary-blood-donation',
-      actionLabel: cleanString(rec.actionLabel, 80) || 'Explore Program',
-      actionTab,
-    });
-  }
-  return result.length > 0 ? result : undefined;
-}
-
-function sanitizeEventsList(rawList: unknown): EventNewsItem[] | undefined {
-  if (!Array.isArray(rawList)) return undefined;
-  const result: EventNewsItem[] = [];
-  for (const item of rawList.slice(0, 50)) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>;
-    const titleBn = cleanString(rec.titleBn, 260);
-    const titleEn = cleanString(rec.titleEn, 260);
-    if (!titleBn && !titleEn) continue;
-    const catRaw = cleanString(rec.category, 40) as EventNewsCategory;
-    const category: EventNewsCategory = VALID_EVENT_CATEGORIES.has(catRaw) ? catRaw : 'Campus';
-    const paragraphs = (Array.isArray(rec.paragraphs) ? rec.paragraphs : [])
-      .map((p) => cleanString(p, 1600))
-      .filter(Boolean)
-      .slice(0, 15);
-    result.push({
-      id: cleanString(rec.id, 80) || `evt-${crypto.randomBytes(4).toString('hex')}`,
-      category,
-      date: cleanString(rec.date, 30) || new Date().toISOString().slice(0, 10),
-      displayDate: cleanString(rec.displayDate, 40) || new Date().toISOString().slice(0, 10),
-      titleBn: titleBn || titleEn,
-      titleEn: titleEn || titleBn,
-      summary: cleanString(rec.summary, 600),
-      venue: cleanString(rec.venue, 200),
-      imageUrl: sanitizeCmsImageUrl(rec.imageUrl) || '',
-      paragraphs,
-    });
-  }
-  return result.length > 0 ? result : undefined;
-}
-
-function sanitizeCampaignsList(rawList: unknown): DonationCampaignItem[] | undefined {
-  if (!Array.isArray(rawList)) return undefined;
-  const result: DonationCampaignItem[] = [];
-  for (const item of rawList.slice(0, 12)) {
-    if (!item || typeof item !== 'object') continue;
-    const rec = item as Record<string, unknown>;
-    const title = cleanString(rec.title, 160);
-    if (!title) continue;
-    const accentTone = rec.accentTone === 'emerald' ? 'emerald' : 'crimson';
-    const whatSupportCovers = (Array.isArray(rec.whatSupportCovers) ? rec.whatSupportCovers : [])
-      .map((p) => cleanString(p, 260))
-      .filter(Boolean)
-      .slice(0, 10);
-    result.push({
-      id: cleanString(rec.id, 80) || `camp-${crypto.randomBytes(4).toString('hex')}`,
-      title,
-      subtitle: cleanString(rec.subtitle, 140),
-      impactNote: cleanString(rec.impactNote, 260),
-      description: cleanString(rec.description, 1400),
-      whatSupportCovers,
-      inKindAccepted: cleanString(rec.inKindAccepted, 360),
-      imageUrl: sanitizeCmsImageUrl(rec.imageUrl) || '',
-      accentTone,
-    });
-  }
-  return result.length > 0 ? result : undefined;
-}
-
-function sanitizeAboutContent(rawAbout: unknown): Partial<AboutPageContent> | undefined {
-  if (!rawAbout || typeof rawAbout !== 'object') return undefined;
-  const rec = rawAbout as Record<string, unknown>;
-  const about: Partial<AboutPageContent> = {};
-  const setStr = (key: keyof AboutPageContent, maxLen: number) => {
-    if (typeof rec[key] === 'string') {
-      (about as any)[key] = cleanString(rec[key], maxLen);
-    }
-  };
-  setStr('pageSubtitle', 600);
-  setStr('backgroundHeading', 120);
-  setStr('pullQuote', 600);
-  setStr('closingNote', 800);
-  setStr('missionHeading', 120);
-  setStr('missionText', 1400);
-  setStr('visionHeading', 120);
-  setStr('visionText', 1400);
-  setStr('objectivesHeading', 120);
-  setStr('pillarsHeading', 120);
-  setStr('contactSubtitle', 600);
-
-  if (Array.isArray(rec.backgroundParagraphs)) {
-    const paras = rec.backgroundParagraphs
-      .map((p) => cleanString(p, 1600))
-      .filter(Boolean)
-      .slice(0, 12);
-    if (paras.length > 0) about.backgroundParagraphs = paras;
-  }
-  if (Array.isArray(rec.objectives)) {
-    const objs = rec.objectives
-      .map((o) => cleanString(o, 400))
-      .filter(Boolean)
-      .slice(0, 20);
-    if (objs.length > 0) about.objectives = objs;
-  }
-  if (Array.isArray(rec.pillars)) {
-    const pillars: AboutPillarItem[] = rec.pillars
-      .slice(0, 8)
-      .map((p, idx) => {
-        const pr = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
-        return {
-          num: cleanString(pr.num, 8) || String(idx + 1).padStart(2, '0'),
-          title: cleanString(pr.title, 120),
-          desc: cleanString(pr.desc, 400),
-        };
-      })
-      .filter((p) => p.title.length > 0);
-    if (pillars.length > 0) about.pillars = pillars;
-  }
-  if (Array.isArray(rec.faqs)) {
-    const faqs: ContactFaqItem[] = rec.faqs
-      .slice(0, 20)
-      .map((f) => {
-        const fr = (f && typeof f === 'object' ? f : {}) as Record<string, unknown>;
-        return {
-          q: cleanString(fr.q, 280),
-          a: cleanString(fr.a, 1200),
-        };
-      })
-      .filter((f) => f.q.length > 0 && f.a.length > 0);
-    if (faqs.length > 0) about.faqs = faqs;
-  }
-  return about;
-}
-
-function sanitizeHomepageContent(rawHome: unknown): Partial<HomepageCopyContent> | undefined {
-  if (!rawHome || typeof rawHome !== 'object') return undefined;
-  const rec = rawHome as Record<string, unknown>;
-  const hp: Partial<HomepageCopyContent> = {};
-  const setStr = (key: keyof HomepageCopyContent, maxLen: number) => {
-    if (typeof rec[key] === 'string') {
-      (hp as any)[key] = cleanString(rec[key], maxLen);
-    }
-  };
-  if (typeof rec.heroImageUrl === 'string') {
-    const cleanUrl = sanitizeCmsImageUrl(rec.heroImageUrl);
-    if (cleanUrl) hp.heroImageUrl = cleanUrl;
-  }
-  setStr('heroTrustNote', 240);
-  setStr('journeyEyebrow', 120);
-  setStr('journeyTitle', 180);
-  setStr('journeyQuote', 320);
-  setStr('communityEyebrow', 120);
-  setStr('communityTitle', 180);
-  setStr('executiveEyebrow', 120);
-  setStr('executiveHeading', 140);
-  setStr('executiveSubtitle', 400);
-  setStr('advisoryEyebrow', 120);
-  setStr('advisoryHeading', 140);
-  setStr('advisorySubtitle', 400);
-  setStr('projectsEyebrow', 120);
-  setStr('projectsHeading', 140);
-  setStr('projectsSubtitle', 400);
-  setStr('eventsEyebrow', 120);
-  setStr('eventsHeading', 140);
-  setStr('eventsSubtitle', 400);
-  setStr('noticeEyebrow', 120);
-  setStr('noticeHeading', 140);
-  setStr('noticeSubtitle', 400);
-  setStr('campaignsEyebrow', 120);
-  setStr('campaignsHeading', 160);
-  setStr('campaignsSubtitle', 500);
-
-  if (Array.isArray(rec.journeySteps)) {
-    const steps: JourneyStepItem[] = rec.journeySteps
-      .slice(0, 8)
-      .map((s, idx) => {
-        const sr = (s && typeof s === 'object' ? s : {}) as Record<string, unknown>;
-        return {
-          num: cleanString(sr.num, 8) || String(idx + 1).padStart(2, '0'),
-          title: cleanString(sr.title, 80),
-          desc: cleanString(sr.desc, 260),
-        };
-      })
-      .filter((s) => s.title.length > 0);
-    if (steps.length > 0) hp.journeySteps = steps;
-  }
-  return hp;
-}
-
-function sanitizeSiteContentInput(body: unknown, actorEmail: string): SiteContentOverride {
-  const rec = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
-  const existing = memoryStore.siteContent ?? {};
-  return {
-    executiveCommittee: sanitizeLeadershipList(rec.executiveCommittee, 'executive') ?? existing.executiveCommittee,
-    advisoryCommittee: sanitizeLeadershipList(rec.advisoryCommittee, 'advisory') ?? existing.advisoryCommittee,
-    about: sanitizeAboutContent(rec.about) ?? existing.about,
-    ongoingProjects: sanitizeProjectsList(rec.ongoingProjects) ?? existing.ongoingProjects,
-    eventsAndNews: sanitizeEventsList(rec.eventsAndNews) ?? existing.eventsAndNews,
-    donationCampaigns: sanitizeCampaignsList(rec.donationCampaigns) ?? existing.donationCampaigns,
-    homepage: sanitizeHomepageContent(rec.homepage) ?? existing.homepage,
-    updatedAt: new Date().toISOString(),
-    updatedBy: actorEmail,
-  };
-}
-
 interface LocalCredential {
   donorId: string;
   email: string;
@@ -831,18 +272,12 @@ const memoryStore: {
   notifications: InternalNotification[];
   notices: Notice[];
   siteSettings: SiteSettings;
-  siteContent: SiteContentOverride | null;
   userActivityLogs: UserActivityLog[];
   adminAuditLogs: AdminAuditLog[];
   credentials: Map<string, LocalCredential>;
   donorMetaOverlay: Map<string, { authUserId?: string; role: UserRole; accountStatus: AccountStatus; lastSeenAt?: string }>;
   campRegistrations: Map<string, Set<string>>;
   postLikes: Map<string, Set<string>>;
-  postReactions: Map<string, Map<string, ReactionType>>;
-  postBookmarks: Map<string, Set<string>>;
-  donorFollows: Map<string, Set<string>>;
-  donorBlocks: Map<string, Set<string>>;
-  communityReports: CommunityReport[];
   requestPledges: Map<string, Set<string>>;
   notificationReads: Map<string, Set<string>>;
   contactRequests: Array<{
@@ -866,18 +301,12 @@ const memoryStore: {
   notifications: structuredClone(INITIAL_NOTIFICATIONS),
   notices: structuredClone(INITIAL_NOTICES),
   siteSettings: structuredClone(DEFAULT_SITE_SETTINGS),
-  siteContent: loadPersistedSiteContent(),
   userActivityLogs: structuredClone(INITIAL_USER_ACTIVITY_LOGS),
   adminAuditLogs: structuredClone(INITIAL_ADMIN_AUDIT_LOGS),
   credentials: new Map(),
-  donorMetaOverlay: loadPersistedRoleOverrides(),
+  donorMetaOverlay: new Map(),
   campRegistrations: new Map(),
   postLikes: new Map(),
-  postReactions: new Map(),
-  postBookmarks: new Map(),
-  donorFollows: new Map(),
-  donorBlocks: new Map(),
-  communityReports: [],
   requestPledges: new Map(),
   notificationReads: new Map(),
   contactRequests: [],
@@ -895,10 +324,6 @@ function applyDonorOverlay(donor: Donor): Donor {
     accountStatus: overlay.accountStatus ?? donor.accountStatus,
     lastSeenAt: overlay.lastSeenAt ?? donor.lastSeenAt,
   };
-}
-
-if (memoryStore.donorMetaOverlay.size > 0) {
-  memoryStore.donors = memoryStore.donors.map(applyDonorOverlay);
 }
 
 async function upsertDonorResilient(supabase: SupabaseClient, donor: Donor) {
@@ -987,14 +412,14 @@ function parseCookies(req: Request): Record<string, string> {
   return result;
 }
 
-function setSessionCookie(req: Request, res: Response, token: string, rememberMe = true) {
+function setSessionCookie(req: Request, res: Response, token: string) {
   const isHttps = req.secure || req.headers['x-forwarded-proto'] === 'https';
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: isHttps ? 'none' : 'lax',
     secure: isHttps,
     path: '/',
-    ...(rememberMe ? { maxAge: SESSION_TTL_REMEMBERED_MS } : {}),
+    maxAge: 1000 * 60 * 60 * 12,
   });
 }
 
@@ -1067,7 +492,7 @@ function urlMatchesRequestHost(urlString: string, requestHost: string): boolean 
 }
 
 function sanitizeDonorForViewer(donor: Donor, viewer?: AuthUser | null): Donor | null {
-  const isPrivileged = isStaffRole(viewer?.role);
+  const isPrivileged = viewer?.role === 'admin' || viewer?.role === 'super_admin';
   const isSelf = viewer?.donorId === donor.id;
   if (isPrivileged || isSelf) {
     return donor;
@@ -1267,28 +692,7 @@ function toCertificateRow(cert: Certificate) {
   };
 }
 
-function emptyReactionCounts(): Record<ReactionType, number> {
-  return { like: 0, salute: 0, inspire: 0, support: 0 };
-}
-
-function normalizeReactionCounts(raw: unknown, fallbackLikes = 0): Record<ReactionType, number> {
-  const base = emptyReactionCounts();
-  if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-    const obj = raw as Record<string, unknown>;
-    base.like = Math.max(0, Number(obj.like ?? 0) || 0);
-    base.salute = Math.max(0, Number(obj.salute ?? 0) || 0);
-    base.inspire = Math.max(0, Number(obj.inspire ?? 0) || 0);
-    base.support = Math.max(0, Number(obj.support ?? 0) || 0);
-  }
-  const sum = base.like + base.salute + base.inspire + base.support;
-  if (sum === 0 && fallbackLikes > 0) {
-    base.like = fallbackLikes;
-  }
-  return base;
-}
-
 function mapPostRow(row: Record<string, any>): CommunityPost {
-  const likesCount = Number(row.likes_count ?? 0);
   return {
     id: String(row.id),
     authorId: String(row.author_id),
@@ -1296,23 +700,15 @@ function mapPostRow(row: Record<string, any>): CommunityPost {
     authorBatch: String(row.author_batch),
     authorBloodGroup: row.author_blood_group as BloodGroup,
     authorAvatar: String(row.author_avatar || DEFAULT_AVATAR_URL),
-    postType: (VALID_POST_TYPES.has(row.post_type) ? row.post_type : 'general') as CommunityPostType,
-    visibility: (row.visibility === 'followers' ? 'followers' : 'community') as PostVisibility,
-    isPinned: Boolean(row.is_pinned),
+    postType: row.post_type ?? 'general',
     content: String(row.content),
     imageUrl: row.image_url ?? undefined,
     donationNumber: row.donation_number ?? undefined,
     achievementTitle: row.achievement_title ?? undefined,
-    mentions: Array.isArray(row.mentions) ? row.mentions.map(String) : [],
-    likesCount,
+    likesCount: Number(row.likes_count ?? 0),
     hasLiked: false,
-    reactions: normalizeReactionCounts(row.reactions, likesCount),
-    userReaction: null,
-    isBookmarked: false,
-    bookmarksCount: 0,
     comments: Array.isArray(row.comments) ? row.comments : [],
     timestamp: String(row.timestamp),
-    createdAt: row.created_at ? String(row.created_at) : undefined,
   };
 }
 
@@ -1325,37 +721,6 @@ function toPostRow(post: CommunityPost) {
     author_blood_group: post.authorBloodGroup,
     author_avatar: post.authorAvatar,
     post_type: post.postType,
-    visibility: post.visibility ?? 'community',
-    is_pinned: Boolean(post.isPinned),
-    content: post.content,
-    image_url: post.imageUrl ?? null,
-    donation_number: post.donationNumber ?? null,
-    achievement_title: post.achievementTitle ?? null,
-    mentions: post.mentions ?? [],
-    reactions: post.reactions ?? emptyReactionCounts(),
-    likes_count: post.likesCount,
-    has_liked: false,
-    comments: post.comments,
-    timestamp: post.timestamp,
-  };
-}
-
-function toLegacyPostRow(post: CommunityPost) {
-  const legacyType =
-    post.postType === 'story' ||
-    post.postType === 'achievement' ||
-    post.postType === 'certificate' ||
-    post.postType === 'general'
-      ? post.postType
-      : 'general';
-  return {
-    id: post.id,
-    author_id: post.authorId,
-    author_name: post.authorName,
-    author_batch: post.authorBatch,
-    author_blood_group: post.authorBloodGroup,
-    author_avatar: post.authorAvatar,
-    post_type: legacyType,
     content: post.content,
     image_url: post.imageUrl ?? null,
     donation_number: post.donationNumber ?? null,
@@ -1365,158 +730,6 @@ function toLegacyPostRow(post: CommunityPost) {
     comments: post.comments,
     timestamp: post.timestamp,
   };
-}
-
-function parseMentionedDonors(
-  text: string,
-  allDonors: Donor[],
-  excludeDonorId?: string
-): Donor[] {
-  if (!text || !text.includes('@')) return [];
-  const lowerText = text.toLowerCase();
-  const matched: Donor[] = [];
-  const seen = new Set<string>();
-
-  for (const d of allDonors) {
-    if (d.id === excludeDonorId) continue;
-    if (d.privacyLevel === 'private' || d.accountStatus === 'suspended') continue;
-    const fullHandle = `@${d.fullName.toLowerCase()}`;
-    const firstToken = d.fullName.split(/\s+/)[0]?.toLowerCase() ?? '';
-    const compactHandle = `@${d.fullName.replace(/\s+/g, '').toLowerCase()}`;
-    const matchedFull = lowerText.includes(fullHandle) || lowerText.includes(compactHandle);
-    const matchedFirst =
-      firstToken.length >= 4 &&
-      new RegExp(`@${firstToken.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![a-z0-9_])`, 'i').test(text);
-    if ((matchedFull || matchedFirst) && !seen.has(d.id)) {
-      seen.add(d.id);
-      matched.push(d);
-      if (matched.length >= 8) break;
-    }
-  }
-  return matched;
-}
-
-function isBlockedBetween(
-  donorA: string | undefined,
-  donorB: string | undefined,
-  blocksByBlocker: Map<string, Set<string>>
-): boolean {
-  if (!donorA || !donorB || donorA === donorB) return false;
-  return Boolean(blocksByBlocker.get(donorA)?.has(donorB) || blocksByBlocker.get(donorB)?.has(donorA));
-}
-
-function buildCommunitySocialFromMaps(
-  viewer: AuthUser | null,
-  followsByFollower: Map<string, Set<string>>,
-  bookmarksByDonor: Map<string, Set<string>>,
-  blocksByBlocker: Map<string, Set<string>>,
-  reports: CommunityReport[]
-): CommunitySocialState {
-  const viewerId = viewer?.donorId;
-  const isStaff = isStaffRole(viewer?.role);
-  const followingIds = viewerId ? Array.from(followsByFollower.get(viewerId) ?? []) : [];
-  const followerCounts: Record<string, number> = {};
-  const followerIds: string[] = [];
-  const followingMap: Record<string, string[]> = {};
-
-  for (const [followerId, set] of followsByFollower.entries()) {
-    const arr = Array.from(set);
-    if (arr.length > 0) followingMap[followerId] = arr;
-    for (const targetId of arr) {
-      followerCounts[targetId] = (followerCounts[targetId] ?? 0) + 1;
-      if (viewerId && targetId === viewerId) {
-        followerIds.push(followerId);
-      }
-    }
-  }
-
-  return {
-    followingIds,
-    followerIds,
-    followerCounts,
-    followingMap,
-    bookmarkedPostIds: viewerId ? Array.from(bookmarksByDonor.get(viewerId) ?? []) : [],
-    blockedDonorIds: viewerId ? Array.from(blocksByBlocker.get(viewerId) ?? []) : [],
-    ...(isStaff ? { reports } : {}),
-  };
-}
-
-function enrichAndFilterPostsForViewer(
-  rawPosts: CommunityPost[],
-  allDonors: Donor[],
-  viewer: AuthUser | null,
-  followsByFollower: Map<string, Set<string>>,
-  bookmarksByDonor: Map<string, Set<string>>,
-  blocksByBlocker: Map<string, Set<string>>,
-  reactionsByPost: Map<string, Map<string, ReactionType>>,
-  legacyLikedPostIds: Set<string>
-): CommunityPost[] {
-  const viewerId = viewer?.donorId;
-  const isStaff = isStaffRole(viewer?.role);
-  const donorById = new Map(allDonors.map((d) => [d.id, d]));
-  const viewerFollowing = viewerId ? followsByFollower.get(viewerId) ?? new Set<string>() : new Set<string>();
-  const viewerBookmarks = viewerId ? bookmarksByDonor.get(viewerId) ?? new Set<string>() : new Set<string>();
-
-  const bookmarkCounts = new Map<string, number>();
-  for (const set of bookmarksByDonor.values()) {
-    for (const pid of set) {
-      bookmarkCounts.set(pid, (bookmarkCounts.get(pid) ?? 0) + 1);
-    }
-  }
-
-  return rawPosts
-    .filter((post) => {
-      if (viewerId && !isStaff && isBlockedBetween(viewerId, post.authorId, blocksByBlocker)) {
-        return false;
-      }
-      if (post.visibility === 'followers') {
-        if (!viewerId) return false;
-        if (!isStaff && post.authorId !== viewerId && !viewerFollowing.has(post.authorId)) {
-          return false;
-        }
-      }
-      return true;
-    })
-    .map((post) => {
-      const author = donorById.get(post.authorId);
-      const postReactionMap = reactionsByPost.get(post.id);
-      const baseReactions = normalizeReactionCounts(post.reactions, post.likesCount);
-      const userReaction: ReactionType | null = viewerId
-        ? postReactionMap?.get(viewerId) ?? (legacyLikedPostIds.has(post.id) ? 'like' : null)
-        : null;
-      const totalReactions =
-        baseReactions.like + baseReactions.salute + baseReactions.inspire + baseReactions.support;
-      const likesCount = Math.max(totalReactions, post.likesCount);
-
-      const safeComments = (post.comments ?? [])
-        .filter((c) => !(viewerId && !isStaff && c.authorId && isBlockedBetween(viewerId, c.authorId, blocksByBlocker)))
-        .map((c) => {
-          const cAuthor = c.authorId ? donorById.get(c.authorId) : undefined;
-          return {
-            ...c,
-            authorBatch: c.authorBatch ?? cAuthor?.batch,
-            authorBloodGroup: c.authorBloodGroup ?? cAuthor?.bloodGroup,
-            authorVerified: c.authorVerified ?? cAuthor?.isVerifiedDonor,
-          };
-        });
-
-      return {
-        ...post,
-        authorRole: author?.role ?? post.authorRole ?? 'donor',
-        authorVerified: author?.isVerifiedDonor ?? post.authorVerified ?? false,
-        authorDonationCount: author?.donationCount ?? post.authorDonationCount ?? 0,
-        visibility: post.visibility ?? 'community',
-        isPinned: Boolean(post.isPinned),
-        reactions: baseReactions,
-        userReaction,
-        hasLiked: Boolean(userReaction),
-        likesCount,
-        isBookmarked: viewerBookmarks.has(post.id),
-        bookmarksCount: bookmarkCounts.get(post.id) ?? 0,
-        comments: safeComments,
-      };
-    })
-    .sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)));
 }
 
 function mapCampRow(row: Record<string, any>): DonationCamp {
@@ -1591,12 +804,12 @@ function mapNoticeRow(row: Record<string, any>): Notice {
     isActive: Boolean(row.is_active),
     expiresAt: row.expires_at ?? undefined,
     createdBy: String(row.created_by),
-    createdByRole: VALID_ROLES.has(row.created_by_role) ? row.created_by_role : 'admin',
+    createdByRole: row.created_by_role === 'super_admin' ? 'super_admin' : 'admin',
     createdAt: String(row.created_at),
   };
 }
 
-function toNoticeRow(notice: Notice, legacyRole = false) {
+function toNoticeRow(notice: Notice) {
   return {
     id: notice.id,
     title: notice.title,
@@ -1607,10 +820,7 @@ function toNoticeRow(notice: Notice, legacyRole = false) {
     is_active: notice.isActive,
     expires_at: notice.expiresAt ?? null,
     created_by: notice.createdBy,
-    created_by_role:
-      legacyRole && (notice.createdByRole === 'president' || notice.createdByRole === 'secretary')
-        ? 'admin'
-        : notice.createdByRole,
+    created_by_role: notice.createdByRole,
     created_at: notice.createdAt,
   };
 }
@@ -1713,39 +923,29 @@ function toUserActivityRow(log: UserActivityLog) {
 }
 
 function mapAdminAuditRow(row: Record<string, any>): AdminAuditLog {
-  const detailsObj = row.details && typeof row.details === 'object' ? row.details : {};
-  const resolvedRole: UserRole =
-    VALID_ROLES.has(detailsObj._actorRole)
-      ? detailsObj._actorRole
-      : VALID_ROLES.has(row.actor_role)
-      ? row.actor_role
-      : 'admin';
   return {
     id: String(row.id),
     actorId: String(row.actor_id),
     actorEmail: String(row.actor_email),
-    actorRole: resolvedRole,
+    actorRole: row.actor_role === 'super_admin' ? 'super_admin' : 'admin',
     action: String(row.action),
     targetTable: String(row.target_table),
     targetId: String(row.target_id),
-    details: detailsObj,
+    details: row.details && typeof row.details === 'object' ? row.details : {},
     createdAt: String(row.created_at),
   };
 }
 
-function toAdminAuditRow(log: AdminAuditLog, legacyRole = false) {
+function toAdminAuditRow(log: AdminAuditLog) {
   return {
     id: log.id,
     actor_id: log.actorId,
     actor_email: log.actorEmail,
-    actor_role:
-      legacyRole && (log.actorRole === 'president' || log.actorRole === 'secretary')
-        ? 'admin'
-        : log.actorRole,
+    actor_role: log.actorRole,
     action: log.action,
     target_table: log.targetTable,
     target_id: log.targetId,
-    details: { ...log.details, _actorRole: log.actorRole },
+    details: log.details,
     created_at: log.createdAt,
   };
 }
@@ -1880,7 +1080,7 @@ async function recordAdminAudit(
     id: makeId('aud'),
     actorId: actor.id,
     actorEmail: actor.email,
-    actorRole: actor.role,
+    actorRole: actor.role === 'super_admin' ? 'super_admin' : 'admin',
     action,
     targetTable,
     targetId,
@@ -1889,12 +1089,9 @@ async function recordAdminAudit(
   };
 
   if (supabase) {
-    const { error } = await supabase.from('admin_audit_logs').insert(toAdminAuditRow(entry, false));
+    const { error } = await supabase.from('admin_audit_logs').insert(toAdminAuditRow(entry));
     if (error) {
-      const legacyRes = await supabase.from('admin_audit_logs').insert(toAdminAuditRow(entry, true));
-      if (legacyRes.error) {
-        memoryStore.adminAuditLogs = [entry, ...memoryStore.adminAuditLogs].slice(0, 500);
-      }
+      memoryStore.adminAuditLogs = [entry, ...memoryStore.adminAuditLogs].slice(0, 500);
     }
   } else {
     memoryStore.adminAuditLogs = [entry, ...memoryStore.adminAuditLogs].slice(0, 500);
@@ -1937,7 +1134,7 @@ async function seedInitialDataIfEmpty(supabase: SupabaseClient): Promise<boolean
     await seedTable('community_posts', INITIAL_POSTS.map(toPostRow));
     await seedTable('donation_camps', INITIAL_CAMPS.map(toCampRow));
     await seedTable('notifications', INITIAL_NOTIFICATIONS.map((n) => toNotificationRow(n, false)));
-    await seedTable('notices', INITIAL_NOTICES.map((n) => toNoticeRow(n, false)));
+    await seedTable('notices', INITIAL_NOTICES.map(toNoticeRow));
   }
 
   const { data: existingSettings } = await supabase.from('site_settings').select('id').eq('id', 'global').limit(1);
@@ -2120,17 +1317,8 @@ async function requireAuth(req: AuthedRequest, res: Response, next: NextFunction
 }
 
 function requireAdmin(req: AuthedRequest, res: Response, next: NextFunction) {
-  if (!req.authUser || !isStaffRole(req.authUser.role)) {
-    return res.status(403).json({ error: 'Authorized staff access required.' });
-  }
-  return next();
-}
-
-function requireExecutive(req: AuthedRequest, res: Response, next: NextFunction) {
-  if (!req.authUser || !isExecutiveRole(req.authUser.role)) {
-    return res.status(403).json({
-      error: 'President, General Secretary, or Super Admin authority is required for this action.',
-    });
+  if (!req.authUser || (req.authUser.role !== 'admin' && req.authUser.role !== 'super_admin')) {
+    return res.status(403).json({ error: 'Admin or Super Admin access required.' });
   }
   return next();
 }
@@ -2249,7 +1437,7 @@ function filterNotificationsForViewer(
   viewer: AuthUser | null,
   readIds: Set<string>
 ): InternalNotification[] {
-  const isStaff = isStaffRole(viewer?.role);
+  const isStaff = viewer?.role === 'admin' || viewer?.role === 'super_admin';
   return list
     .filter((n) => {
       if (n.userId === 'all') return true;
@@ -2274,28 +1462,6 @@ async function createServer() {
     })
   );
   app.use(express.json({ limit: '1mb' }));
-
-  // Real-time WebSocket change broadcast for all successful mutating API requests
-  app.use('/api', (req: Request, res: Response, next: NextFunction) => {
-    const method = req.method.toUpperCase();
-    if (method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE') {
-      res.on('finish', () => {
-        if (res.statusCode >= 200 && res.statusCode < 300) {
-          const cleanPath = req.originalUrl.split('?')[0];
-          const scope = classifyRealtimeScope(cleanPath);
-          if (scope) {
-            broadcastRealtimeEvent({
-              type: 'sync:changed',
-              scope,
-              path: cleanPath,
-              method,
-            });
-          }
-        }
-      });
-    }
-    next();
-  });
 
   // Same-origin / CSRF protection for state-changing API requests
   app.use('/api', (req: Request, res: Response, next: NextFunction) => {
@@ -2595,16 +1761,12 @@ async function createServer() {
         avatar: { bucket: 'donor-avatars', maxBytes: 5 * 1024 * 1024, isPrivate: false, allowPdf: false },
         cover: { bucket: 'donor-covers', maxBytes: 8 * 1024 * 1024, isPrivate: false, allowPdf: false },
         community: { bucket: 'community-media', maxBytes: 8 * 1024 * 1024, isPrivate: false, allowPdf: false },
-        cms: { bucket: 'community-media', maxBytes: 8 * 1024 * 1024, isPrivate: false, allowPdf: false },
         donation_proof: { bucket: 'donation-proofs', maxBytes: 8 * 1024 * 1024, isPrivate: true, allowPdf: true },
       };
 
       const target = bucketMap[purpose];
       if (!target) {
         return res.status(400).json({ error: 'Invalid upload purpose.' });
-      }
-      if (purpose === 'cms' && req.authUser?.role !== 'super_admin') {
-        return res.status(403).json({ error: 'Only the Super Admin can upload website CMS media.' });
       }
 
       const match = /^data:([a-zA-Z0-9.+/-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
@@ -2662,7 +1824,7 @@ async function createServer() {
         console.warn('[Supabase Storage upload fallback]', uploadErr.message);
       }
 
-      // Preview / fallback binary store (+ durable disk save for public CMS media)
+      // Preview / fallback binary store
       if (memoryStore.uploadedFiles.size > 200) {
         const firstKey = memoryStore.uploadedFiles.keys().next().value;
         if (firstKey) memoryStore.uploadedFiles.delete(firstKey);
@@ -2673,9 +1835,6 @@ async function createServer() {
         ownerDonorId: donorId,
         isPrivate: target.isPrivate,
       });
-      if (!target.isPrivate && purpose === 'cms') {
-        persistCmsUploadToDisk(fileId, buffer);
-      }
 
       return res.status(201).json({
         url: target.isPrivate
@@ -2691,20 +1850,13 @@ async function createServer() {
   app.get('/api/uploads/preview/:id', (req: Request, res: Response) => {
     const fileId = cleanString(req.params.id, 120);
     const entry = memoryStore.uploadedFiles.get(fileId);
-    if (entry && !entry.isPrivate) {
-      res.setHeader('Content-Type', entry.mimeType);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'public, max-age=3600');
-      return res.send(entry.buffer);
+    if (!entry || entry.isPrivate) {
+      return res.status(404).json({ error: 'Uploaded media not found.' });
     }
-    const diskEntry = readCmsUploadFromDisk(fileId);
-    if (diskEntry) {
-      res.setHeader('Content-Type', diskEntry.mimeType);
-      res.setHeader('X-Content-Type-Options', 'nosniff');
-      res.setHeader('Cache-Control', 'public, max-age=3600');
-      return res.send(diskEntry.buffer);
-    }
-    return res.status(404).json({ error: 'Uploaded media not found.' });
+    res.setHeader('Content-Type', entry.mimeType);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.send(entry.buffer);
   });
 
   app.get('/api/uploads/proof', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -2712,7 +1864,7 @@ async function createServer() {
     if (!rawPath || rawPath.includes('..') || rawPath.startsWith('/')) {
       return res.status(400).json({ error: 'Invalid proof path.' });
     }
-    const isStaff = isStaffRole(req.authUser!.role);
+    const isStaff = req.authUser!.role === 'admin' || req.authUser!.role === 'super_admin';
 
     if (rawPath.startsWith('preview/')) {
       const fileId = rawPath.slice('preview/'.length);
@@ -2891,7 +2043,6 @@ async function createServer() {
     const batch = cleanString(body.batch, 80) || 'SZMC MBBS';
     const districtArea = cleanString(body.districtArea, 120) || 'SZMC Campus, Bogura';
     const phoneNumber = cleanString(body.phoneNumber, 30);
-    const rememberMe = body.rememberMe !== false;
 
     if (!email || !email.includes('@') || password.length < 6) {
       return res.status(400).json({ error: 'Valid email and password (minimum 6 characters) are required.' });
@@ -2972,7 +2123,7 @@ async function createServer() {
             accessToken = signLocalToken({
               sub: authUserId,
               email,
-              exp: Date.now() + getSessionTtlMs(rememberMe),
+              exp: Date.now() + 1000 * 60 * 60 * 12,
             });
           } else {
             return res.status(400).json({
@@ -3032,7 +2183,7 @@ async function createServer() {
         `Registered account as ${assignedRole}`
       );
 
-      setSessionCookie(req, res, accessToken, rememberMe);
+      setSessionCookie(req, res, accessToken);
       const authUser: AuthUser = {
         id: authUserId,
         email,
@@ -3042,7 +2193,7 @@ async function createServer() {
         accountStatus: 'active',
       };
 
-      return res.status(201).json({ accessToken, user: authUser, donor: newDonor, rememberMe });
+      return res.status(201).json({ accessToken, user: authUser, donor: newDonor });
       } catch (err) {
         console.error('Signup error:', err);
         return res.status(500).json({ error: 'Unable to complete signup. Please try again.' });
@@ -3093,7 +2244,7 @@ async function createServer() {
     const accessToken = signLocalToken({
       sub: authId,
       email,
-      exp: Date.now() + getSessionTtlMs(rememberMe),
+      exp: Date.now() + 1000 * 60 * 60 * 12,
     });
 
     await recordUserActivity(
@@ -3104,7 +2255,7 @@ async function createServer() {
       `Registered account as ${assignedRole}`
     );
 
-    setSessionCookie(req, res, accessToken, rememberMe);
+    setSessionCookie(req, res, accessToken);
     const authUser: AuthUser = {
       id: authId,
       email,
@@ -3114,13 +2265,12 @@ async function createServer() {
       accountStatus: 'active',
     };
 
-    return res.status(201).json({ accessToken, user: authUser, donor: newDonor, rememberMe });
+    return res.status(201).json({ accessToken, user: authUser, donor: newDonor });
   });
 
   app.post('/api/auth/login', authLimiter, async (req: Request, res: Response) => {
     const email = cleanString(req.body?.email, 120).toLowerCase();
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const rememberMe = req.body?.rememberMe !== false;
     if (!email || !password) {
       return res.status(400).json({ error: 'Email and password are required.' });
     }
@@ -3150,12 +2300,11 @@ async function createServer() {
             .update({ role: nextRole, last_seen_at: nowIso })
             .eq('id', rawDonor.id);
           const authId = rawDonor.authUserId || rawDonor.userId;
-          const accessToken = signLocalToken({ sub: authId, email, exp: Date.now() + getSessionTtlMs(rememberMe) });
+          const accessToken = signLocalToken({ sub: authId, email, exp: Date.now() + 1000 * 60 * 60 * 12 });
           await recordUserActivity(supabase, req, { id: authId, email, role: nextRole }, 'login', `Signed in (${nextRole})`);
-          setSessionCookie(req, res, accessToken, rememberMe);
+          setSessionCookie(req, res, accessToken);
           return res.json({
             accessToken,
-            rememberMe,
             user: {
               id: authId,
               email,
@@ -3190,7 +2339,7 @@ async function createServer() {
       if (
         donor &&
         !donor.authUserId &&
-        isStaffRole(donor.role) &&
+        (donor.role === 'admin' || donor.role === 'super_admin') &&
         !isDesignatedSuperAdminEmail(email)
       ) {
         donor = null;
@@ -3264,7 +2413,7 @@ async function createServer() {
         `Signed in (${donor.role})`
       );
 
-      setSessionCookie(req, res, signInData.session.access_token, rememberMe);
+      setSessionCookie(req, res, signInData.session.access_token);
       const authUser: AuthUser = {
         id: signInData.user.id,
         email,
@@ -3276,7 +2425,6 @@ async function createServer() {
 
       return res.json({
         accessToken: signInData.session.access_token,
-        rememberMe,
         user: authUser,
         donor,
       });
@@ -3305,7 +2453,7 @@ async function createServer() {
     const accessToken = signLocalToken({
       sub: authId,
       email,
-      exp: Date.now() + getSessionTtlMs(rememberMe),
+      exp: Date.now() + 1000 * 60 * 60 * 12,
     });
 
     await recordUserActivity(
@@ -3316,7 +2464,7 @@ async function createServer() {
       `Signed in (${updatedDonor.role})`
     );
 
-    setSessionCookie(req, res, accessToken, rememberMe);
+    setSessionCookie(req, res, accessToken);
     const authUser: AuthUser = {
       id: authId,
       email,
@@ -3326,7 +2474,7 @@ async function createServer() {
       accountStatus: updatedDonor.accountStatus,
     };
 
-    return res.json({ accessToken, rememberMe, user: authUser, donor: updatedDonor });
+    return res.json({ accessToken, user: authUser, donor: updatedDonor });
   });
 
   function resolvePublicAppOrigin(req: Request): string | null {
@@ -3504,7 +2652,7 @@ async function createServer() {
         }
         const isExistingUnlinkedPrivileged =
           !donor.authUserId &&
-          isStaffRole(donor.role) &&
+          (donor.role === 'admin' || donor.role === 'super_admin') &&
           !isDesignatedSuperAdminEmail(normalizedEmail);
         if (isExistingUnlinkedPrivileged && !params.emailVerified) {
           donor = null;
@@ -3572,7 +2720,7 @@ async function createServer() {
       const sessionToken = signLocalToken({
         sub: finalAuthId,
         email: donor.email,
-        exp: Date.now() + SESSION_TTL_REMEMBERED_MS,
+        exp: Date.now() + 1000 * 60 * 60 * 12,
       });
       const authUser: AuthUser = {
         id: finalAuthId,
@@ -3654,7 +2802,7 @@ async function createServer() {
     const sessionToken = signLocalToken({
       sub: finalAuthId,
       email: donor.email,
-      exp: Date.now() + SESSION_TTL_REMEMBERED_MS,
+      exp: Date.now() + 1000 * 60 * 60 * 12,
     });
     const authUser: AuthUser = {
       id: finalAuthId,
@@ -3965,7 +3113,7 @@ async function createServer() {
       const visibleDonors = memoryStore.donors
         .map((d) => sanitizeDonorForViewer(d, viewer))
         .filter((d): d is Donor => Boolean(d));
-      const isAdminOrSuper = isStaffRole(viewer?.role);
+      const isAdminOrSuper = viewer?.role === 'admin' || viewer?.role === 'super_admin';
       const visibleDonorIds = new Set(visibleDonors.map((d) => d.id));
       const rawVisibleDonations = isAdminOrSuper
         ? memoryStore.donationRecords
@@ -3985,30 +3133,6 @@ async function createServer() {
         ? memoryStore.siteSettings
         : { ...memoryStore.siteSettings, updatedBy: undefined };
 
-      const legacyLikedIds = new Set<string>();
-      if (donorId) {
-        memoryStore.posts.forEach((p) => {
-          if (memoryStore.postLikes.get(p.id)?.has(donorId)) legacyLikedIds.add(p.id);
-        });
-      }
-      const enrichedPosts = enrichAndFilterPostsForViewer(
-        memoryStore.posts,
-        memoryStore.donors,
-        viewer,
-        memoryStore.donorFollows,
-        memoryStore.postBookmarks,
-        memoryStore.donorBlocks,
-        memoryStore.postReactions,
-        legacyLikedIds
-      );
-      const communitySocial = buildCommunitySocialFromMaps(
-        viewer,
-        memoryStore.donorFollows,
-        memoryStore.postBookmarks,
-        memoryStore.donorBlocks,
-        memoryStore.communityReports
-      );
-
       return {
         persisted: true,
         storageMode: 'preview',
@@ -4025,8 +3149,10 @@ async function createServer() {
         }),
         donationRecords: visibleDonations,
         certificates: visibleCertificates,
-        posts: enrichedPosts,
-        communitySocial,
+        posts: memoryStore.posts.map((p) => ({
+          ...p,
+          hasLiked: donorId ? memoryStore.postLikes.get(p.id)?.has(donorId) ?? false : false,
+        })),
         camps: memoryStore.camps.map((c) => ({
           ...c,
           isRegistered: donorId ? memoryStore.campRegistrations.get(c.id)?.has(donorId) ?? false : false,
@@ -4034,11 +3160,6 @@ async function createServer() {
         notifications: filterNotificationsForViewer(memoryStore.notifications, viewer, readSet),
         notices: visibleNotices,
         siteSettings: visibleSiteSettings,
-        siteContent: memoryStore.siteContent
-          ? isAdminOrSuper
-            ? memoryStore.siteContent
-            : { ...memoryStore.siteContent, updatedBy: undefined }
-          : null,
         statsSummary: computeStatsSummary(
           memoryStore.donors,
           memoryStore.requests,
@@ -4146,120 +3267,10 @@ async function createServer() {
         }
       }
 
-      // Load community social graph & interaction tables gracefully (falling back to memoryStore if optional tables aren't migrated yet)
-      const isAdminOrSuper = isStaffRole(viewer?.role);
-      const [followsRes, bookmarksRes, blocksRes, reactionsRes, reportsRes] = await Promise.all([
-        supabase.from('donor_follows').select('follower_id, following_id'),
-        supabase.from('post_bookmarks').select('post_id, donor_id'),
-        donorId
-          ? supabase
-              .from('donor_blocks')
-              .select('blocker_id, blocked_id')
-              .or(`blocker_id.eq.${donorId},blocked_id.eq.${donorId}`)
-          : Promise.resolve({ data: [], error: null }),
-        donorId
-          ? supabase.from('post_reactions').select('post_id, donor_id, reaction_type').eq('donor_id', donorId)
-          : Promise.resolve({ data: [], error: null }),
-        isAdminOrSuper
-          ? supabase.from('community_reports').select('*').order('created_at', { ascending: false }).limit(100)
-          : Promise.resolve({ data: [], error: null }),
-      ]);
-
-      const followsMap = new Map<string, Set<string>>();
-      if (!followsRes.error && Array.isArray(followsRes.data)) {
-        for (const row of followsRes.data) {
-          const fId = String(row.follower_id);
-          const tId = String(row.following_id);
-          const set = followsMap.get(fId) ?? new Set<string>();
-          set.add(tId);
-          followsMap.set(fId, set);
-        }
-      } else {
-        for (const [k, v] of memoryStore.donorFollows.entries()) followsMap.set(k, new Set(v));
-      }
-
-      const bookmarksMap = new Map<string, Set<string>>();
-      if (!bookmarksRes.error && Array.isArray(bookmarksRes.data)) {
-        for (const row of bookmarksRes.data) {
-          const dId = String(row.donor_id);
-          const pId = String(row.post_id);
-          const set = bookmarksMap.get(dId) ?? new Set<string>();
-          set.add(pId);
-          bookmarksMap.set(dId, set);
-        }
-      } else {
-        for (const [k, v] of memoryStore.postBookmarks.entries()) bookmarksMap.set(k, new Set(v));
-      }
-
-      const blocksMap = new Map<string, Set<string>>();
-      if (!blocksRes.error && Array.isArray(blocksRes.data)) {
-        for (const row of blocksRes.data as Array<Record<string, any>>) {
-          const bId = String(row.blocker_id);
-          const tId = String(row.blocked_id);
-          const set = blocksMap.get(bId) ?? new Set<string>();
-          set.add(tId);
-          blocksMap.set(bId, set);
-        }
-      } else {
-        for (const [k, v] of memoryStore.donorBlocks.entries()) blocksMap.set(k, new Set(v));
-      }
-
-      const reactionsByPost = new Map<string, Map<string, ReactionType>>();
-      if (!reactionsRes.error && Array.isArray(reactionsRes.data)) {
-        for (const row of reactionsRes.data as Array<Record<string, any>>) {
-          const pId = String(row.post_id);
-          const dId = String(row.donor_id);
-          const rType = VALID_REACTION_TYPES.has(row.reaction_type) ? (row.reaction_type as ReactionType) : 'like';
-          const m = reactionsByPost.get(pId) ?? new Map<string, ReactionType>();
-          m.set(dId, rType);
-          reactionsByPost.set(pId, m);
-        }
-      } else {
-        for (const [k, v] of memoryStore.postReactions.entries()) reactionsByPost.set(k, new Map(v));
-      }
-
-      const dbReports: CommunityReport[] =
-        !reportsRes.error && Array.isArray(reportsRes.data)
-          ? (reportsRes.data as Array<Record<string, any>>).map((r) => ({
-              id: String(r.id),
-              postId: String(r.post_id),
-              commentId: r.comment_id ? String(r.comment_id) : undefined,
-              reporterDonorId: String(r.reporter_donor_id),
-              reporterName: String(r.reporter_name),
-              targetDonorId: String(r.target_donor_id),
-              targetName: String(r.target_name),
-              reason: (VALID_REPORT_REASONS.has(r.reason) ? r.reason : 'other') as ReportReason,
-              details: r.details ? String(r.details) : undefined,
-              status: (r.status === 'resolved' || r.status === 'dismissed' ? r.status : 'open') as
-                | 'open'
-                | 'resolved'
-                | 'dismissed',
-              postExcerpt: r.post_excerpt ? String(r.post_excerpt) : undefined,
-              createdAt: String(r.created_at ?? new Date().toISOString()),
-              resolvedBy: r.resolved_by ? String(r.resolved_by) : undefined,
-              resolvedAt: r.resolved_at ? String(r.resolved_at) : undefined,
-            }))
-          : memoryStore.communityReports;
-
-      dbPosts = enrichAndFilterPostsForViewer(
-        dbPosts,
-        dbDonors,
-        viewer,
-        followsMap,
-        bookmarksMap,
-        blocksMap,
-        reactionsByPost,
-        likedPostIds
-      );
-      const communitySocial = buildCommunitySocialFromMaps(
-        viewer,
-        followsMap,
-        bookmarksMap,
-        blocksMap,
-        dbReports
-      );
+      dbPosts = dbPosts.map((p) => ({ ...p, hasLiked: likedPostIds.has(p.id) }));
       dbCamps = dbCamps.map((c) => ({ ...c, isRegistered: registeredCampIds.has(c.id) }));
 
+      const isAdminOrSuper = viewer?.role === 'admin' || viewer?.role === 'super_admin';
       const rawVisibleDonations = isAdminOrSuper
         ? dbDonations
         : viewer
@@ -4301,16 +3312,10 @@ async function createServer() {
         donationRecords: visibleDonations,
         certificates: visibleCertificates,
         posts: dbPosts,
-        communitySocial,
         camps: dbCamps,
         notifications: filterNotificationsForViewer(dbNotifs, viewer, readNotifIds),
         notices: visibleNotices,
         siteSettings: visibleSiteSettings,
-        siteContent: memoryStore.siteContent
-          ? isAdminOrSuper
-            ? memoryStore.siteContent
-            : { ...memoryStore.siteContent, updatedBy: undefined }
-          : null,
         statsSummary: computeStatsSummary(dbDonors, dbRequests, dbDonations),
       });
     } catch (err) {
@@ -4350,7 +3355,7 @@ async function createServer() {
       return res.status(400).json({ error: 'Invalid blood request payload. Check required fields, YYYY-MM-DD date, and units (1-20).' });
     }
 
-    const isStaff = isStaffRole(session?.authUser.role);
+    const isStaff = session?.authUser.role === 'admin' || session?.authUser.role === 'super_admin';
     const initialStatus: RequestStatus = isStaff ? 'verified' : 'pending';
 
     const requestRecord: BloodRequest = {
@@ -4663,7 +3668,7 @@ async function createServer() {
     if (!id) return res.status(400).json({ error: 'Missing request ID.' });
 
     const viewer = req.authUser!;
-    const isPrivileged = isStaffRole(viewer.role);
+    const isPrivileged = viewer.role === 'admin' || viewer.role === 'super_admin';
     const supabase = await getOperationalSupabase();
 
     let targetRequest: BloodRequest | null = null;
@@ -4770,7 +3775,7 @@ async function createServer() {
       targetDonor = memoryStore.donors.find((d) => d.id === targetDonorId) ?? null;
     }
 
-    const isStaff = isStaffRole(session?.authUser.role);
+    const isStaff = session?.authUser.role === 'admin' || session?.authUser.role === 'super_admin';
     const isSelf = session?.authUser.donorId === targetDonor?.id;
     if (
       !targetDonor ||
@@ -4946,7 +3951,7 @@ async function createServer() {
     }
 
     const isOwner = req.authUser?.donorId === id;
-    const isAdmin = isStaffRole(req.authUser?.role);
+    const isAdmin = req.authUser?.role === 'admin' || req.authUser?.role === 'super_admin';
     if (!isOwner && !isAdmin) {
       return res.status(403).json({ error: 'You can only update your own availability status.' });
     }
@@ -5090,54 +4095,13 @@ async function createServer() {
     return res.json({ donor: safeDonor });
   });
 
-  async function getAllDonorsSnapshot(supabase: SupabaseClient | null): Promise<Donor[]> {
-    if (!supabase) return memoryStore.donors;
-    const { data, error } = await supabase.from('donors').select('*');
-    if (error || !Array.isArray(data)) return memoryStore.donors;
-    return data.map((r) => applyDonorOverlay(mapDonorRow(r)));
-  }
-
-  async function sendCommunityNotif(
-    supabase: SupabaseClient | null,
-    targetDonorId: string,
-    title: string,
-    message: string,
-    entityId?: string,
-    type: InternalNotification['type'] = 'community'
-  ) {
-    if (!targetDonorId) return;
-    const notif: InternalNotification = {
-      id: makeId('notif-com'),
-      userId: targetDonorId,
-      type,
-      title: title.slice(0, 140),
-      message: message.slice(0, 320),
-      timestamp: 'Just now',
-      isRead: false,
-      entityId,
-    };
-    await insertNotificationResilient(supabase, notif);
-  }
-
   app.post('/api/posts', requireAuth, async (req: AuthedRequest, res: Response) => {
     const body = req.body ?? {};
     const content = cleanString(body.content, 1500);
     if (!content) return res.status(400).json({ error: 'Post content is required.' });
 
     const donor = req.donorRecord!;
-    const isExecutive = isExecutiveRole(req.authUser!.role);
-    const requestedType = VALID_POST_TYPES.has(body.postType) ? (body.postType as CommunityPostType) : 'story';
-    if (requestedType === 'announcement' && !isExecutive) {
-      return res.status(403).json({ error: 'Only President, Secretary, or Super Admin can publish official announcements.' });
-    }
-    const visibility: PostVisibility = VALID_POST_VISIBILITIES.has(body.visibility)
-      ? (body.visibility as PostVisibility)
-      : 'community';
-
-    const supabase = await getOperationalSupabase();
-    const allDonors = await getAllDonorsSnapshot(supabase);
-    const mentionedDonors = parseMentionedDonors(content, allDonors, donor.id);
-
+    const postType = VALID_POST_TYPES.has(body.postType) ? body.postType : 'general';
     const post: CommunityPost = {
       id: makeId('post'),
       authorId: donor.id,
@@ -5145,54 +4109,27 @@ async function createServer() {
       authorBatch: donor.batch,
       authorBloodGroup: donor.bloodGroup,
       authorAvatar: donor.avatarUrl || DEFAULT_AVATAR_URL,
-      authorRole: donor.role,
-      authorVerified: donor.isVerifiedDonor,
-      authorDonationCount: donor.donationCount,
-      postType: requestedType,
-      visibility: requestedType === 'announcement' ? 'community' : visibility,
-      isPinned: Boolean(isExecutive && body.isPinned),
+      postType,
       content,
       imageUrl: sanitizeImageUrl(body.imageUrl),
-      donationNumber:
-        (requestedType === 'story' || requestedType === 'achievement') && donor.donationCount > 0
-          ? donor.donationCount
-          : undefined,
+      donationNumber: postType === 'story' && donor.donationCount > 0 ? donor.donationCount : undefined,
       achievementTitle:
-        requestedType === 'achievement' && donor.achievements.length > 0
+        postType === 'achievement' && donor.achievements.length > 0
           ? donor.achievements[donor.achievements.length - 1].name
           : undefined,
-      mentions: mentionedDonors.map((d) => d.id),
       likesCount: 0,
       hasLiked: false,
-      reactions: emptyReactionCounts(),
-      userReaction: null,
-      isBookmarked: false,
-      bookmarksCount: 0,
       comments: [],
       timestamp: 'Just now',
-      createdAt: new Date().toISOString(),
     };
 
+    const supabase = await getOperationalSupabase();
     if (supabase) {
       const { error } = await supabase.from('community_posts').insert(toPostRow(post));
-      if (error) {
-        const legacyRes = await supabase.from('community_posts').insert(toLegacyPostRow(post));
-        if (legacyRes.error) return res.status(500).json({ error: 'Failed to publish post.' });
-      }
+      if (error) return res.status(500).json({ error: 'Failed to publish post.' });
     } else {
       memoryStore.posts = [post, ...memoryStore.posts];
     }
-
-    for (const mentioned of mentionedDonors) {
-      await sendCommunityNotif(
-        supabase,
-        mentioned.id,
-        `${donor.fullName} mentioned you`,
-        `"${content.slice(0, 120)}${content.length > 120 ? '…' : ''}"`,
-        post.id
-      );
-    }
-
     return res.status(201).json({ post });
   });
 
@@ -5201,355 +4138,140 @@ async function createServer() {
     if (!id) return res.status(400).json({ error: 'Missing post ID.' });
 
     const supabase = await getOperationalSupabase();
-    const canModeratePosts = isExecutiveRole(req.authUser!.role);
+    const isAdmin = req.authUser!.role === 'admin' || req.authUser!.role === 'super_admin';
 
     if (supabase) {
       const { data: postRow } = await supabase.from('community_posts').select('author_id').eq('id', id).single();
       if (!postRow) return res.status(404).json({ error: 'Post not found.' });
-      if (postRow.author_id !== req.authUser!.donorId && !canModeratePosts) {
-        return res.status(403).json({ error: 'Only the author or President/Secretary/Super Admin can delete this post.' });
+      if (postRow.author_id !== req.authUser!.donorId && !isAdmin) {
+        return res.status(403).json({ error: 'You can only delete your own posts.' });
       }
       const { error } = await supabase.from('community_posts').delete().eq('id', id);
       if (error) return res.status(500).json({ error: 'Failed to delete post.' });
     } else {
       const existing = memoryStore.posts.find((p) => p.id === id);
       if (!existing) return res.status(404).json({ error: 'Post not found.' });
-      if (existing.authorId !== req.authUser!.donorId && !canModeratePosts) {
-        return res.status(403).json({ error: 'Only the author or President/Secretary/Super Admin can delete this post.' });
+      if (existing.authorId !== req.authUser!.donorId && !isAdmin) {
+        return res.status(403).json({ error: 'You can only delete your own posts.' });
       }
       memoryStore.posts = memoryStore.posts.filter((p) => p.id !== id);
     }
 
-    if (canModeratePosts) {
-      await recordAdminAudit(supabase, req.authUser!, 'delete_community_post', 'community_posts', id, {});
-    }
-
-    memoryStore.postLikes.delete(id);
-    memoryStore.postReactions.delete(id);
-    for (const bSet of memoryStore.postBookmarks.values()) bSet.delete(id);
-
     return res.json({ ok: true });
   });
 
-  async function handlePostReaction(req: AuthedRequest, res: Response, forcedReaction?: ReactionType) {
+  app.post('/api/posts/:id/like', requireAuth, async (req: AuthedRequest, res: Response) => {
     const id = cleanString(req.params.id, 80);
     if (!id) return res.status(400).json({ error: 'Missing post ID.' });
-    const donor = req.donorRecord!;
-    const donorId = donor.id;
-    const requestedType: ReactionType = forcedReaction
-      ? forcedReaction
-      : VALID_REACTION_TYPES.has(req.body?.reactionType)
-      ? (req.body.reactionType as ReactionType)
-      : 'like';
+    const donorId = req.authUser!.donorId;
 
     const supabase = await getOperationalSupabase();
-    let userReaction: ReactionType | null = null;
-    let reactions: Record<ReactionType, number> = emptyReactionCounts();
+    let hasLiked = false;
     let likesCount = 0;
-    let postAuthorId = '';
-    let isNewReaction = false;
-
-    const applyReactionDelta = (
-      currentReactions: Record<ReactionType, number>,
-      prevReaction: ReactionType | null,
-      nextRequested: ReactionType
-    ) => {
-      const next = { ...currentReactions };
-      let resolved: ReactionType | null = null;
-      if (prevReaction === nextRequested) {
-        next[prevReaction] = Math.max(0, (next[prevReaction] ?? 0) - 1);
-        resolved = null;
-      } else {
-        if (prevReaction) {
-          next[prevReaction] = Math.max(0, (next[prevReaction] ?? 0) - 1);
-        }
-        next[nextRequested] = (next[nextRequested] ?? 0) + 1;
-        resolved = nextRequested;
-      }
-      const total = next.like + next.salute + next.inspire + next.support;
-      return { next, resolved, total };
-    };
 
     if (supabase) {
       const { data: postRow, error: postErr } = await supabase
         .from('community_posts')
-        .select('author_id, likes_count, reactions')
+        .select('likes_count')
         .eq('id', id)
         .single();
-      if (postErr || !postRow) {
-        const fallbackRow = await supabase
-          .from('community_posts')
-          .select('author_id, likes_count')
-          .eq('id', id)
-          .single();
-        if (fallbackRow.error || !fallbackRow.data) {
-          return res.status(404).json({ error: 'Post not found.' });
-        }
-        postAuthorId = String(fallbackRow.data.author_id);
-        reactions = normalizeReactionCounts(null, Number(fallbackRow.data.likes_count ?? 0));
-      } else {
-        postAuthorId = String(postRow.author_id);
-        reactions = normalizeReactionCounts(postRow.reactions, Number(postRow.likes_count ?? 0));
-      }
+      if (postErr || !postRow) return res.status(404).json({ error: 'Post not found.' });
 
-      let prevReaction: ReactionType | null = null;
-      const { data: existingReact, error: reactErr } = await supabase
-        .from('post_reactions')
-        .select('reaction_type')
-        .eq('post_id', id)
-        .eq('donor_id', donorId)
-        .maybeSingle();
-
-      if (!reactErr) {
-        prevReaction =
-          existingReact && VALID_REACTION_TYPES.has(existingReact.reaction_type)
-            ? (existingReact.reaction_type as ReactionType)
-            : null;
-        const applied = applyReactionDelta(reactions, prevReaction, requestedType);
-        reactions = applied.next;
-        userReaction = applied.resolved;
-        likesCount = applied.total;
-        isNewReaction = Boolean(userReaction && !prevReaction);
-
-        if (userReaction === null) {
-          await supabase.from('post_reactions').delete().eq('post_id', id).eq('donor_id', donorId);
-          await supabase.from('post_likes').delete().eq('post_id', id).eq('donor_id', donorId).then(() => {});
-        } else {
-          await supabase
-            .from('post_reactions')
-            .upsert({ post_id: id, donor_id: donorId, reaction_type: userReaction }, { onConflict: 'post_id,donor_id' });
-          await supabase
-            .from('post_likes')
-            .upsert({ post_id: id, donor_id: donorId }, { onConflict: 'post_id,donor_id' })
-            .then(() => {});
-        }
-      } else {
-        const postMap = memoryStore.postReactions.get(id) ?? new Map<string, ReactionType>();
-        prevReaction = postMap.get(donorId) ?? (memoryStore.postLikes.get(id)?.has(donorId) ? 'like' : null);
-        const applied = applyReactionDelta(reactions, prevReaction, requestedType);
-        reactions = applied.next;
-        userReaction = applied.resolved;
-        likesCount = applied.total;
-        isNewReaction = Boolean(userReaction && !prevReaction);
-
-        if (userReaction === null) {
-          postMap.delete(donorId);
-          memoryStore.postLikes.get(id)?.delete(donorId);
-        } else {
-          postMap.set(donorId, userReaction);
-          const lSet = memoryStore.postLikes.get(id) ?? new Set<string>();
-          lSet.add(donorId);
-          memoryStore.postLikes.set(id, lSet);
-        }
-        memoryStore.postReactions.set(id, postMap);
-      }
-
-      const updRes = await supabase
-        .from('community_posts')
-        .update({ likes_count: likesCount, reactions })
-        .eq('id', id);
-      if (updRes.error) {
-        await supabase.from('community_posts').update({ likes_count: likesCount }).eq('id', id);
-      }
-    } else {
-      const idx = memoryStore.posts.findIndex((p) => p.id === id);
-      if (idx === -1) return res.status(404).json({ error: 'Post not found.' });
-      const post = memoryStore.posts[idx];
-      postAuthorId = post.authorId;
-      const postMap = memoryStore.postReactions.get(id) ?? new Map<string, ReactionType>();
-      const prevReaction = postMap.get(donorId) ?? (memoryStore.postLikes.get(id)?.has(donorId) ? 'like' : null);
-      const currentCounts = normalizeReactionCounts(post.reactions, post.likesCount);
-      const applied = applyReactionDelta(currentCounts, prevReaction, requestedType);
-      reactions = applied.next;
-      userReaction = applied.resolved;
-      likesCount = applied.total;
-      isNewReaction = Boolean(userReaction && !prevReaction);
-
-      if (userReaction === null) {
-        postMap.delete(donorId);
-        memoryStore.postLikes.get(id)?.delete(donorId);
-      } else {
-        postMap.set(donorId, userReaction);
-        const lSet = memoryStore.postLikes.get(id) ?? new Set<string>();
-        lSet.add(donorId);
-        memoryStore.postLikes.set(id, lSet);
-      }
-      memoryStore.postReactions.set(id, postMap);
-      memoryStore.posts[idx] = {
-        ...post,
-        hasLiked: Boolean(userReaction),
-        userReaction,
-        reactions,
-        likesCount,
-      };
-    }
-
-    if (isNewReaction && postAuthorId && postAuthorId !== donorId) {
-      const reactionLabels: Record<ReactionType, string> = {
-        like: 'appreciated',
-        salute: 'saluted',
-        inspire: 'was inspired by',
-        support: 'supported',
-      };
-      await sendCommunityNotif(
-        supabase,
-        postAuthorId,
-        `${donor.fullName} reacted to your post`,
-        `${donor.fullName} (${donor.bloodGroup}) ${reactionLabels[userReaction!]} your community post.`,
-        id
-      );
-    }
-
-    return res.json({
-      ok: true,
-      hasLiked: Boolean(userReaction),
-      userReaction,
-      reactions,
-      likesCount,
-    });
-  }
-
-  app.post('/api/posts/:id/like', requireAuth, async (req: AuthedRequest, res: Response) => {
-    return handlePostReaction(req, res, 'like');
-  });
-
-  app.post('/api/posts/:id/react', requireAuth, async (req: AuthedRequest, res: Response) => {
-    return handlePostReaction(req, res);
-  });
-
-  app.post('/api/posts/:id/bookmark', requireAuth, async (req: AuthedRequest, res: Response) => {
-    const id = cleanString(req.params.id, 80);
-    if (!id) return res.status(400).json({ error: 'Missing post ID.' });
-    const donorId = req.authUser!.donorId;
-    const supabase = await getOperationalSupabase();
-
-    let isBookmarked = false;
-    if (supabase) {
-      const { data: postRow } = await supabase.from('community_posts').select('id').eq('id', id).maybeSingle();
-      if (!postRow) return res.status(404).json({ error: 'Post not found.' });
-
-      const { data: existing, error: selErr } = await supabase
-        .from('post_bookmarks')
+      const { data: existingLike, error: likeErr } = await supabase
+        .from('post_likes')
         .select('post_id')
         .eq('post_id', id)
         .eq('donor_id', donorId)
         .maybeSingle();
 
-      if (!selErr) {
-        if (existing) {
-          await supabase.from('post_bookmarks').delete().eq('post_id', id).eq('donor_id', donorId);
-          isBookmarked = false;
+      if (!likeErr) {
+        if (existingLike) {
+          const { error: delLikeErr } = await supabase
+            .from('post_likes')
+            .delete()
+            .eq('post_id', id)
+            .eq('donor_id', donorId);
+          if (delLikeErr) return res.status(500).json({ error: 'Failed to remove post like.' });
+          hasLiked = false;
         } else {
-          await supabase.from('post_bookmarks').insert({ post_id: id, donor_id: donorId });
-          isBookmarked = true;
+          const { error: insLikeErr } = await supabase
+            .from('post_likes')
+            .insert({ post_id: id, donor_id: donorId });
+          if (insLikeErr && insLikeErr.code !== '23505') {
+            return res.status(500).json({ error: 'Failed to record post like.' });
+          }
+          hasLiked = true;
         }
-      } else {
-        const set = memoryStore.postBookmarks.get(donorId) ?? new Set<string>();
-        if (set.has(id)) {
-          set.delete(id);
-          isBookmarked = false;
+        const { count } = await supabase
+          .from('post_likes')
+          .select('post_id', { count: 'exact', head: true })
+          .eq('post_id', id);
+        likesCount = Number(count ?? 0);
+      } else if (isMissingRelationError(likeErr)) {
+        const set = memoryStore.postLikes.get(id) ?? new Set<string>();
+        if (set.has(donorId)) {
+          set.delete(donorId);
+          hasLiked = false;
+          likesCount = Math.max(0, Number(postRow.likes_count ?? 0) - 1);
         } else {
-          set.add(id);
-          isBookmarked = true;
+          set.add(donorId);
+          hasLiked = true;
+          likesCount = Number(postRow.likes_count ?? 0) + 1;
         }
-        memoryStore.postBookmarks.set(donorId, set);
-      }
-    } else {
-      if (!memoryStore.posts.some((p) => p.id === id)) {
-        return res.status(404).json({ error: 'Post not found.' });
-      }
-      const set = memoryStore.postBookmarks.get(donorId) ?? new Set<string>();
-      if (set.has(id)) {
-        set.delete(id);
-        isBookmarked = false;
+        memoryStore.postLikes.set(id, set);
       } else {
-        set.add(id);
-        isBookmarked = true;
+        return res.status(500).json({ error: 'Failed to update like.' });
       }
-      memoryStore.postBookmarks.set(donorId, set);
-    }
 
-    return res.json({ ok: true, isBookmarked });
-  });
-
-  app.post('/api/posts/:id/pin', requireAuth, async (req: AuthedRequest, res: Response) => {
-    const canPin = isExecutiveRole(req.authUser!.role);
-    if (!canPin) {
-      return res.status(403).json({ error: 'Only President, Secretary, or Super Admin can pin posts.' });
-    }
-    const id = cleanString(req.params.id, 80);
-    if (!id) return res.status(400).json({ error: 'Missing post ID.' });
-    const supabase = await getOperationalSupabase();
-    let isPinned = false;
-
-    if (supabase) {
-      const { data: postRow, error } = await supabase
-        .from('community_posts')
-        .select('is_pinned')
-        .eq('id', id)
-        .single();
-      if (error || !postRow) return res.status(404).json({ error: 'Post not found.' });
-      isPinned = !Boolean(postRow.is_pinned);
       const { error: updErr } = await supabase
         .from('community_posts')
-        .update({ is_pinned: isPinned })
+        .update({ likes_count: likesCount })
         .eq('id', id);
-      if (updErr) return res.status(500).json({ error: 'Failed to update pin status.' });
+      if (updErr) return res.status(500).json({ error: 'Failed to update post likes.' });
     } else {
       const idx = memoryStore.posts.findIndex((p) => p.id === id);
       if (idx === -1) return res.status(404).json({ error: 'Post not found.' });
-      isPinned = !Boolean(memoryStore.posts[idx].isPinned);
-      memoryStore.posts[idx] = { ...memoryStore.posts[idx], isPinned };
+      const set = memoryStore.postLikes.get(id) ?? new Set<string>();
+      if (set.has(donorId)) {
+        set.delete(donorId);
+        hasLiked = false;
+        likesCount = Math.max(0, memoryStore.posts[idx].likesCount - 1);
+      } else {
+        set.add(donorId);
+        hasLiked = true;
+        likesCount = memoryStore.posts[idx].likesCount + 1;
+      }
+      memoryStore.postLikes.set(id, set);
+      memoryStore.posts[idx] = { ...memoryStore.posts[idx], hasLiked, likesCount };
     }
 
-    return res.json({ ok: true, isPinned });
+    return res.json({ ok: true, hasLiked, likesCount });
   });
 
   app.post('/api/posts/:id/comments', requireAuth, async (req: AuthedRequest, res: Response) => {
     const id = cleanString(req.params.id, 80);
     const text = cleanString(req.body?.text, 600);
-    const parentId = cleanString(req.body?.parentId, 80) || undefined;
     if (!id || !text) return res.status(400).json({ error: 'Post ID and comment text are required.' });
 
     const donor = req.donorRecord!;
-    const supabase = await getOperationalSupabase();
-    const allDonors = await getAllDonorsSnapshot(supabase);
-    const mentionedDonors = parseMentionedDonors(text, allDonors, donor.id);
-
-    const comment: CommunityComment = {
+    const comment = {
       id: makeId('c'),
-      authorId: donor.id,
       authorName: donor.fullName,
       authorAvatar: donor.avatarUrl || DEFAULT_AVATAR_URL,
-      authorBatch: donor.batch,
-      authorBloodGroup: donor.bloodGroup,
-      authorVerified: donor.isVerifiedDonor,
       content: text,
-      parentId,
-      mentions: mentionedDonors.map((d) => d.id),
       timestamp: 'Just now',
     };
 
-    let updatedComments: CommunityComment[] = [comment];
-    let postAuthorId = '';
-    let parentCommentAuthorId: string | undefined;
+    const supabase = await getOperationalSupabase();
+    let updatedComments: CommunityPost['comments'] = [comment];
 
     if (supabase) {
       const { data: postRow, error: postErr } = await supabase
         .from('community_posts')
-        .select('author_id, comments')
+        .select('comments')
         .eq('id', id)
         .single();
       if (postErr || !postRow) return res.status(404).json({ error: 'Post not found.' });
-      postAuthorId = String(postRow.author_id);
-
-      const existingComments: CommunityComment[] = Array.isArray(postRow.comments) ? postRow.comments : [];
-      if (parentId) {
-        const parent = existingComments.find((c) => c.id === parentId);
-        if (!parent) return res.status(400).json({ error: 'Parent comment not found.' });
-        parentCommentAuthorId = parent.authorId;
-        comment.parentId = parent.parentId ? parent.parentId : parent.id;
-      }
 
       await supabase
         .from('post_comments')
@@ -5563,6 +4285,7 @@ async function createServer() {
         })
         .then(() => {});
 
+      const existingComments = Array.isArray(postRow.comments) ? postRow.comments : [];
       updatedComments = [...existingComments, comment];
       const { error: updErr } = await supabase
         .from('community_posts')
@@ -5572,394 +4295,11 @@ async function createServer() {
     } else {
       const idx = memoryStore.posts.findIndex((p) => p.id === id);
       if (idx === -1) return res.status(404).json({ error: 'Post not found.' });
-      const existingPost = memoryStore.posts[idx];
-      postAuthorId = existingPost.authorId;
-      if (parentId) {
-        const parent = existingPost.comments.find((c) => c.id === parentId);
-        if (!parent) return res.status(400).json({ error: 'Parent comment not found.' });
-        parentCommentAuthorId = parent.authorId;
-        comment.parentId = parent.parentId ? parent.parentId : parent.id;
-      }
-      updatedComments = [...existingPost.comments, comment];
-      memoryStore.posts[idx] = { ...existingPost, comments: updatedComments };
-    }
-
-    const notifiedIds = new Set<string>([donor.id]);
-    if (parentCommentAuthorId && !notifiedIds.has(parentCommentAuthorId)) {
-      notifiedIds.add(parentCommentAuthorId);
-      await sendCommunityNotif(
-        supabase,
-        parentCommentAuthorId,
-        `${donor.fullName} replied to your comment`,
-        `"${text.slice(0, 120)}${text.length > 120 ? '…' : ''}"`,
-        id
-      );
-    }
-    if (postAuthorId && !notifiedIds.has(postAuthorId)) {
-      notifiedIds.add(postAuthorId);
-      await sendCommunityNotif(
-        supabase,
-        postAuthorId,
-        `${donor.fullName} commented on your post`,
-        `"${text.slice(0, 120)}${text.length > 120 ? '…' : ''}"`,
-        id
-      );
-    }
-    for (const mentioned of mentionedDonors) {
-      if (notifiedIds.has(mentioned.id)) continue;
-      notifiedIds.add(mentioned.id);
-      await sendCommunityNotif(
-        supabase,
-        mentioned.id,
-        `${donor.fullName} mentioned you in a comment`,
-        `"${text.slice(0, 120)}${text.length > 120 ? '…' : ''}"`,
-        id
-      );
+      updatedComments = [...memoryStore.posts[idx].comments, comment];
+      memoryStore.posts[idx] = { ...memoryStore.posts[idx], comments: updatedComments };
     }
 
     return res.status(201).json({ ok: true, comment, comments: updatedComments });
-  });
-
-  app.delete('/api/posts/:postId/comments/:commentId', requireAuth, async (req: AuthedRequest, res: Response) => {
-    const postId = cleanString(req.params.postId, 80);
-    const commentId = cleanString(req.params.commentId, 80);
-    if (!postId || !commentId) return res.status(400).json({ error: 'Post ID and comment ID are required.' });
-
-    const viewerId = req.authUser!.donorId;
-    const isStaff = isExecutiveRole(req.authUser!.role);
-    const supabase = await getOperationalSupabase();
-    let updatedComments: CommunityComment[] = [];
-
-    if (supabase) {
-      const { data: postRow, error } = await supabase
-        .from('community_posts')
-        .select('author_id, comments')
-        .eq('id', postId)
-        .single();
-      if (error || !postRow) return res.status(404).json({ error: 'Post not found.' });
-      const comments: CommunityComment[] = Array.isArray(postRow.comments) ? postRow.comments : [];
-      const target = comments.find((c) => c.id === commentId);
-      if (!target) return res.status(404).json({ error: 'Comment not found.' });
-      if (target.authorId !== viewerId && postRow.author_id !== viewerId && !isStaff) {
-        return res.status(403).json({ error: 'You cannot delete this comment.' });
-      }
-      updatedComments = comments.filter((c) => c.id !== commentId && c.parentId !== commentId);
-      const { error: updErr } = await supabase
-        .from('community_posts')
-        .update({ comments: updatedComments })
-        .eq('id', postId);
-      if (updErr) return res.status(500).json({ error: 'Failed to delete comment.' });
-      await supabase.from('post_comments').delete().eq('id', commentId).then(() => {});
-    } else {
-      const idx = memoryStore.posts.findIndex((p) => p.id === postId);
-      if (idx === -1) return res.status(404).json({ error: 'Post not found.' });
-      const post = memoryStore.posts[idx];
-      const target = post.comments.find((c) => c.id === commentId);
-      if (!target) return res.status(404).json({ error: 'Comment not found.' });
-      if (target.authorId !== viewerId && post.authorId !== viewerId && !isStaff) {
-        return res.status(403).json({ error: 'You cannot delete this comment.' });
-      }
-      updatedComments = post.comments.filter((c) => c.id !== commentId && c.parentId !== commentId);
-      memoryStore.posts[idx] = { ...post, comments: updatedComments };
-    }
-
-    return res.json({ ok: true, comments: updatedComments });
-  });
-
-  app.post('/api/community/follow/:donorId', requireAuth, async (req: AuthedRequest, res: Response) => {
-    const targetDonorId = cleanString(req.params.donorId, 80);
-    const viewer = req.donorRecord!;
-    if (!targetDonorId) return res.status(400).json({ error: 'Target donor ID is required.' });
-    if (targetDonorId === viewer.id) {
-      return res.status(400).json({ error: 'You cannot follow yourself.' });
-    }
-
-    const supabase = await getOperationalSupabase();
-    const allDonors = await getAllDonorsSnapshot(supabase);
-    const targetDonor = allDonors.find((d) => d.id === targetDonorId);
-    if (!targetDonor || targetDonor.accountStatus === 'suspended' || targetDonor.privacyLevel === 'private') {
-      return res.status(404).json({ error: 'Member not found.' });
-    }
-
-    let isFollowing = false;
-    if (supabase) {
-      const { data: blockRow } = await supabase
-        .from('donor_blocks')
-        .select('blocker_id')
-        .or(`and(blocker_id.eq.${viewer.id},blocked_id.eq.${targetDonorId}),and(blocker_id.eq.${targetDonorId},blocked_id.eq.${viewer.id})`)
-        .limit(1);
-      if (Array.isArray(blockRow) && blockRow.length > 0) {
-        return res.status(403).json({ error: 'Unable to follow this member due to block settings.' });
-      }
-
-      const { data: existing, error: selErr } = await supabase
-        .from('donor_follows')
-        .select('follower_id')
-        .eq('follower_id', viewer.id)
-        .eq('following_id', targetDonorId)
-        .maybeSingle();
-
-      if (!selErr) {
-        if (existing) {
-          await supabase
-            .from('donor_follows')
-            .delete()
-            .eq('follower_id', viewer.id)
-            .eq('following_id', targetDonorId);
-          isFollowing = false;
-        } else {
-          await supabase.from('donor_follows').insert({ follower_id: viewer.id, following_id: targetDonorId });
-          isFollowing = true;
-        }
-      } else {
-        const set = memoryStore.donorFollows.get(viewer.id) ?? new Set<string>();
-        if (set.has(targetDonorId)) {
-          set.delete(targetDonorId);
-          isFollowing = false;
-        } else {
-          set.add(targetDonorId);
-          isFollowing = true;
-        }
-        memoryStore.donorFollows.set(viewer.id, set);
-      }
-    } else {
-      if (isBlockedBetween(viewer.id, targetDonorId, memoryStore.donorBlocks)) {
-        return res.status(403).json({ error: 'Unable to follow this member due to block settings.' });
-      }
-      const set = memoryStore.donorFollows.get(viewer.id) ?? new Set<string>();
-      if (set.has(targetDonorId)) {
-        set.delete(targetDonorId);
-        isFollowing = false;
-      } else {
-        set.add(targetDonorId);
-        isFollowing = true;
-      }
-      memoryStore.donorFollows.set(viewer.id, set);
-    }
-
-    if (isFollowing) {
-      await sendCommunityNotif(
-        supabase,
-        targetDonorId,
-        `${viewer.fullName} started following you`,
-        `${viewer.fullName} (${viewer.batch} · ${viewer.bloodGroup}) connected with you in Sondhani Community.`,
-        viewer.id
-      );
-    }
-
-    return res.json({ ok: true, isFollowing, targetDonorId });
-  });
-
-  app.post('/api/community/block/:donorId', requireAuth, async (req: AuthedRequest, res: Response) => {
-    const targetDonorId = cleanString(req.params.donorId, 80);
-    const viewer = req.donorRecord!;
-    if (!targetDonorId) return res.status(400).json({ error: 'Target donor ID is required.' });
-    if (targetDonorId === viewer.id) {
-      return res.status(400).json({ error: 'You cannot block yourself.' });
-    }
-
-    const supabase = await getOperationalSupabase();
-    let isBlocked = false;
-
-    if (supabase) {
-      const { data: existing, error: selErr } = await supabase
-        .from('donor_blocks')
-        .select('blocker_id')
-        .eq('blocker_id', viewer.id)
-        .eq('blocked_id', targetDonorId)
-        .maybeSingle();
-
-      if (!selErr) {
-        if (existing) {
-          await supabase
-            .from('donor_blocks')
-            .delete()
-            .eq('blocker_id', viewer.id)
-            .eq('blocked_id', targetDonorId);
-          isBlocked = false;
-        } else {
-          await supabase.from('donor_blocks').insert({ blocker_id: viewer.id, blocked_id: targetDonorId });
-          await supabase
-            .from('donor_follows')
-            .delete()
-            .or(`and(follower_id.eq.${viewer.id},following_id.eq.${targetDonorId}),and(follower_id.eq.${targetDonorId},following_id.eq.${viewer.id})`)
-            .then(() => {});
-          isBlocked = true;
-        }
-      } else {
-        const set = memoryStore.donorBlocks.get(viewer.id) ?? new Set<string>();
-        if (set.has(targetDonorId)) {
-          set.delete(targetDonorId);
-          isBlocked = false;
-        } else {
-          set.add(targetDonorId);
-          memoryStore.donorFollows.get(viewer.id)?.delete(targetDonorId);
-          memoryStore.donorFollows.get(targetDonorId)?.delete(viewer.id);
-          isBlocked = true;
-        }
-        memoryStore.donorBlocks.set(viewer.id, set);
-      }
-    } else {
-      const set = memoryStore.donorBlocks.get(viewer.id) ?? new Set<string>();
-      if (set.has(targetDonorId)) {
-        set.delete(targetDonorId);
-        isBlocked = false;
-      } else {
-        set.add(targetDonorId);
-        memoryStore.donorFollows.get(viewer.id)?.delete(targetDonorId);
-        memoryStore.donorFollows.get(targetDonorId)?.delete(viewer.id);
-        isBlocked = true;
-      }
-      memoryStore.donorBlocks.set(viewer.id, set);
-    }
-
-    return res.json({ ok: true, isBlocked, targetDonorId });
-  });
-
-  app.post('/api/community/report', requireAuth, publicActionLimiter, async (req: AuthedRequest, res: Response) => {
-    const body = req.body ?? {};
-    const postId = cleanString(body.postId, 80);
-    const commentId = cleanString(body.commentId, 80) || undefined;
-    const reason = VALID_REPORT_REASONS.has(body.reason) ? (body.reason as ReportReason) : null;
-    const details = cleanString(body.details, 500) || undefined;
-    if (!postId || !reason) {
-      return res.status(400).json({ error: 'Valid post ID and report reason are required.' });
-    }
-
-    const reporter = req.donorRecord!;
-    const supabase = await getOperationalSupabase();
-    let targetDonorId = '';
-    let targetName = 'Member';
-    let postExcerpt = '';
-
-    if (supabase) {
-      const { data: postRow } = await supabase
-        .from('community_posts')
-        .select('author_id, author_name, content')
-        .eq('id', postId)
-        .single();
-      if (!postRow) return res.status(404).json({ error: 'Post not found.' });
-      targetDonorId = String(postRow.author_id);
-      targetName = String(postRow.author_name);
-      postExcerpt = String(postRow.content ?? '').slice(0, 140);
-    } else {
-      const post = memoryStore.posts.find((p) => p.id === postId);
-      if (!post) return res.status(404).json({ error: 'Post not found.' });
-      targetDonorId = post.authorId;
-      targetName = post.authorName;
-      postExcerpt = post.content.slice(0, 140);
-    }
-
-    const report: CommunityReport = {
-      id: makeId('rep'),
-      postId,
-      commentId,
-      reporterDonorId: reporter.id,
-      reporterName: reporter.fullName,
-      targetDonorId,
-      targetName,
-      reason,
-      details,
-      status: 'open',
-      postExcerpt,
-      createdAt: new Date().toISOString(),
-    };
-
-    if (supabase) {
-      const { error } = await supabase.from('community_reports').insert({
-        id: report.id,
-        post_id: report.postId,
-        comment_id: report.commentId ?? null,
-        reporter_donor_id: report.reporterDonorId,
-        reporter_name: report.reporterName,
-        target_donor_id: report.targetDonorId,
-        target_name: report.targetName,
-        reason: report.reason,
-        details: report.details ?? null,
-        status: report.status,
-        post_excerpt: report.postExcerpt ?? null,
-      });
-      if (error) {
-        memoryStore.communityReports = [report, ...memoryStore.communityReports].slice(0, 200);
-      }
-    } else {
-      memoryStore.communityReports = [report, ...memoryStore.communityReports].slice(0, 200);
-    }
-
-    await sendCommunityNotif(
-      supabase,
-      'admins',
-      'Community Safety Report Submitted',
-      `${reporter.fullName} flagged a post by ${targetName} (${reason.replace(/_/g, ' ')}).`,
-      postId,
-      'system'
-    );
-
-    return res.status(201).json({ ok: true, reportId: report.id });
-  });
-
-  app.post('/api/community/reports/:id/resolve', requireAuth, async (req: AuthedRequest, res: Response) => {
-    const canModerate = isExecutiveRole(req.authUser!.role);
-    if (!canModerate) {
-      return res.status(403).json({ error: 'Only President, Secretary, or Super Admin can moderate community reports.' });
-    }
-    const id = cleanString(req.params.id, 80);
-    const action = cleanString(req.body?.action, 30);
-    if (!id || !VALID_REPORT_ACTIONS.has(action)) {
-      return res.status(400).json({ error: 'Valid report ID and moderation action are required.' });
-    }
-
-    const nextStatus: 'resolved' | 'dismissed' = action === 'dismiss' ? 'dismissed' : 'resolved';
-    const resolvedAt = new Date().toISOString();
-    const resolvedBy = req.authUser!.fullName;
-    const supabase = await getOperationalSupabase();
-    let targetPostId: string | undefined;
-
-    if (supabase) {
-      const { data: repRow, error } = await supabase
-        .from('community_reports')
-        .select('post_id')
-        .eq('id', id)
-        .single();
-      if (!error && repRow) {
-        targetPostId = String(repRow.post_id);
-        await supabase
-          .from('community_reports')
-          .update({ status: nextStatus, resolved_by: resolvedBy, resolved_at: resolvedAt })
-          .eq('id', id);
-      } else {
-        const memRep = memoryStore.communityReports.find((r) => r.id === id);
-        if (!memRep) return res.status(404).json({ error: 'Report not found.' });
-        targetPostId = memRep.postId;
-        memoryStore.communityReports = memoryStore.communityReports.map((r) =>
-          r.id === id ? { ...r, status: nextStatus, resolvedBy, resolvedAt } : r
-        );
-      }
-      if (action === 'remove_post' && targetPostId) {
-        await supabase.from('community_posts').delete().eq('id', targetPostId);
-      }
-    } else {
-      const memRep = memoryStore.communityReports.find((r) => r.id === id);
-      if (!memRep) return res.status(404).json({ error: 'Report not found.' });
-      targetPostId = memRep.postId;
-      memoryStore.communityReports = memoryStore.communityReports.map((r) =>
-        r.id === id ? { ...r, status: nextStatus, resolvedBy, resolvedAt } : r
-      );
-      if (action === 'remove_post' && targetPostId) {
-        memoryStore.posts = memoryStore.posts.filter((p) => p.id !== targetPostId);
-      }
-    }
-
-    await recordAdminAudit(
-      supabase,
-      req.authUser!,
-      `community_report_${action}`,
-      'community_reports',
-      id,
-      { postId: targetPostId, action }
-    );
-
-    return res.json({ ok: true, status: nextStatus, removedPostId: action === 'remove_post' ? targetPostId : undefined });
   });
 
   app.post('/api/camps/:id/toggle-register', requireAuth, async (req: AuthedRequest, res: Response) => {
@@ -6106,7 +4446,7 @@ async function createServer() {
     if (!id) return res.status(400).json({ error: 'Missing notification ID.' });
     const donorId = req.authUser!.donorId;
     const authId = req.authUser!.id;
-    const isAdminOrSuper = isStaffRole(req.authUser!.role);
+    const isAdminOrSuper = req.authUser!.role === 'admin' || req.authUser!.role === 'super_admin';
 
     const supabase = await getOperationalSupabase();
     if (supabase) {
@@ -6211,7 +4551,7 @@ async function createServer() {
       ? 'Verified SZMC Donor Badge Granted'
       : 'Donor Verification Status Updated';
     const notifMessage = verified
-      ? `Your donor profile was officially verified by ${actor.fullName} (${getRoleLabel(actor.role)}).${notes ? ` Note: ${notes}` : ''}`
+      ? `Your donor profile was officially verified by ${actor.fullName} (${actor.role === 'super_admin' ? 'Super Admin' : 'Admin'}).${notes ? ` Note: ${notes}` : ''}`
       : `Your verified donor badge was revoked by ${actor.fullName}.${notes ? ` Reason: ${notes}` : ''}`;
 
     await insertNotificationResilient(supabase, {
@@ -6358,7 +4698,7 @@ async function createServer() {
     const updatedDonation: DonationRecord = {
       ...targetDonation,
       status: 'verified',
-      verifiedBy: `${actor.fullName} (${getRoleLabel(actor.role)})`,
+      verifiedBy: `${actor.fullName} (${actor.role === 'super_admin' ? 'Super Admin' : 'Admin'})`,
       verifiedDate,
       verificationNotes: notes,
     };
@@ -6577,7 +4917,7 @@ async function createServer() {
     return res.json({ ok: true, request: updatedReq });
   });
 
-  app.post('/api/admin/camps', requireAuth, requireExecutive, async (req: AuthedRequest, res: Response) => {
+  app.post('/api/admin/camps', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
     const body = req.body ?? {};
     const name = cleanString(body.name, 140);
     const date = cleanString(body.date, 30);
@@ -6616,7 +4956,7 @@ async function createServer() {
     return res.status(201).json({ camp });
   });
 
-  app.patch('/api/admin/camps/:id', requireAuth, requireExecutive, async (req: AuthedRequest, res: Response) => {
+  app.patch('/api/admin/camps/:id', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
     const id = cleanString(req.params.id, 80);
     const updates = req.body ?? {};
     if (!id) return res.status(400).json({ error: 'Missing camp ID.' });
@@ -6884,7 +5224,7 @@ async function createServer() {
     });
   });
 
-  app.post('/api/admin/notices', requireAuth, requireExecutive, async (req: AuthedRequest, res: Response) => {
+  app.post('/api/admin/notices', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
     const body = req.body ?? {};
     const title = cleanString(body.title, 140);
     const message = cleanString(body.message, 600);
@@ -6908,7 +5248,7 @@ async function createServer() {
       isActive: true,
       expiresAt,
       createdBy: actor.fullName,
-      createdByRole: actor.role,
+      createdByRole: actor.role === 'super_admin' ? 'super_admin' : 'admin',
       createdAt: new Date().toISOString(),
     };
 
@@ -6928,11 +5268,8 @@ async function createServer() {
 
     const supabase = await getOperationalSupabase();
     if (supabase) {
-      const { error } = await supabase.from('notices').insert(toNoticeRow(notice, false));
-      if (error) {
-        const fallbackRes = await supabase.from('notices').insert(toNoticeRow(notice, true));
-        if (fallbackRes.error) return res.status(500).json({ error: 'Failed to publish notice.' });
-      }
+      const { error } = await supabase.from('notices').insert(toNoticeRow(notice));
+      if (error) return res.status(500).json({ error: 'Failed to publish notice.' });
       if (createdNotif) {
         await insertNotificationResilient(supabase, createdNotif);
       }
@@ -6953,7 +5290,7 @@ async function createServer() {
     return res.status(201).json({ notice, notification: createdNotif });
   });
 
-  app.patch('/api/admin/notices/:id/toggle', requireAuth, requireExecutive, async (req: AuthedRequest, res: Response) => {
+  app.patch('/api/admin/notices/:id/toggle', requireAuth, requireAdmin, async (req: AuthedRequest, res: Response) => {
     const id = cleanString(req.params.id, 80);
     const isActive = Boolean(req.body?.isActive);
     if (!id) return res.status(400).json({ error: 'Missing notice ID.' });
@@ -6976,182 +5313,6 @@ async function createServer() {
 
     await recordAdminAudit(supabase, req.authUser!, 'toggle_notice', 'notices', id, { isActive });
     return res.json({ ok: true });
-  });
-
-  // Executive Certificate Issuance (President, General Secretary, Super Admin)
-  app.post('/api/admin/certificates/issue', requireAuth, requireExecutive, async (req: AuthedRequest, res: Response) => {
-    const donorId = cleanString(req.body?.donorId, 80);
-    const achievementName = cleanString(req.body?.achievementName, 120) || 'CERTIFICATE OF HONOUR';
-    const customSigner = cleanString(req.body?.authorizedSigner, 120);
-    const notes = cleanString(req.body?.notes, 280);
-
-    if (!donorId) {
-      return res.status(400).json({ error: 'Please select a registered donor.' });
-    }
-
-    const actor = req.authUser!;
-    const supabase = await getOperationalSupabase();
-    let targetDonor: Donor | null = null;
-
-    if (supabase) {
-      const { data, error } = await supabase.from('donors').select('*').eq('id', donorId).maybeSingle();
-      if (error) return res.status(500).json({ error: 'Failed to look up donor.' });
-      if (!data) return res.status(404).json({ error: 'Donor not found.' });
-      targetDonor = applyDonorOverlay(mapDonorRow(data));
-    } else {
-      targetDonor = memoryStore.donors.find((d) => d.id === donorId) ?? null;
-      if (!targetDonor) return res.status(404).json({ error: 'Donor not found.' });
-    }
-
-    const certSerial = crypto.randomInt(100000, 999999);
-    const certId = `SDN-CERT-${new Date().getFullYear()}-${String(certSerial)}`;
-    const signerLabel =
-      customSigner ||
-      `${actor.fullName} (${getRoleLabel(actor.role)}, Sondhani SZMC)`;
-
-    const newCert: Certificate = {
-      id: certId,
-      donorId: targetDonor.id,
-      donorName: targetDonor.fullName,
-      achievementName: achievementName.toUpperCase(),
-      verifiedDonationCount: targetDonor.donationCount,
-      issueDate: new Date().toISOString().slice(0, 10),
-      authorizedSigner: signerLabel,
-      qrCodeUrl: `/?cert=${certId}`,
-    };
-
-    const nextCertificatesCount = targetDonor.certificatesCount + 1;
-    const updatedDonor: Donor = {
-      ...targetDonor,
-      certificatesCount: nextCertificatesCount,
-    };
-
-    const notif: InternalNotification = {
-      id: makeId('notif-cert'),
-      userId: targetDonor.id,
-      type: 'certificate',
-      title: `Official Certificate Issued: ${newCert.achievementName}`,
-      message: `Issued by ${actor.fullName} (${getRoleLabel(actor.role)}). Certificate ID: ${certId}.${notes ? ` ${notes}` : ''}`,
-      timestamp: 'Just now',
-      isRead: false,
-      entityId: certId,
-    };
-
-    if (supabase) {
-      const { error: certErr } = await supabase.from('certificates').upsert(toCertificateRow(newCert));
-      if (certErr) return res.status(500).json({ error: 'Failed to issue certificate.' });
-      await supabase
-        .from('donors')
-        .update({ certificates_count: nextCertificatesCount })
-        .eq('id', targetDonor.id);
-      await insertNotificationResilient(supabase, notif);
-    } else {
-      memoryStore.certificates = [newCert, ...memoryStore.certificates];
-      memoryStore.donors = memoryStore.donors.map((d) =>
-        d.id === targetDonor!.id ? updatedDonor : d
-      );
-      memoryStore.notifications = [notif, ...memoryStore.notifications];
-    }
-
-    await recordAdminAudit(supabase, actor, 'issue_certificate', 'certificates', certId, {
-      donorId: targetDonor.id,
-      achievementName: newCert.achievementName,
-      authorizedSigner: signerLabel,
-    });
-
-    return res.status(201).json({
-      ok: true,
-      certificate: newCert,
-      donor: updatedDonor,
-      notification: notif,
-    });
-  });
-
-  // Executive Admin Appointment (President & General Secretary can promote/demote normal 'admin' only)
-  app.patch('/api/admin/team/:donorId/role', requireAuth, requireExecutive, async (req: AuthedRequest, res: Response) => {
-    const donorId = cleanString(req.params.donorId, 80);
-    const requestedRole = req.body?.role as UserRole;
-    if (!donorId || (requestedRole !== 'donor' && requestedRole !== 'admin')) {
-      return res.status(400).json({
-        error: 'Executive leadership can only assign or revoke the standard Admin role.',
-      });
-    }
-
-    const actor = req.authUser!;
-    if (actor.donorId === donorId) {
-      return res.status(400).json({ error: 'You cannot change your own role here.' });
-    }
-
-    const supabase = await getOperationalSupabase();
-    let target: Donor | null = null;
-
-    if (supabase) {
-      const { data, error } = await supabase.from('donors').select('*').eq('id', donorId).maybeSingle();
-      if (error) return res.status(500).json({ error: 'Failed to inspect member role.' });
-      if (!data) return res.status(404).json({ error: 'Member not found.' });
-      target = applyDonorOverlay(mapDonorRow(data));
-    } else {
-      target = memoryStore.donors.find((d) => d.id === donorId) ?? null;
-      if (!target) return res.status(404).json({ error: 'Member not found.' });
-    }
-
-    // Protect Super Admin, President, and Secretary seats from being altered by non-Super-Admin executives
-    if (
-      isDesignatedSuperAdminEmail(target.email) ||
-      target.role === 'super_admin' ||
-      target.role === 'president' ||
-      target.role === 'secretary'
-    ) {
-      return res.status(403).json({
-        error: 'Super Admin, President, and General Secretary roles can only be modified by the Super Admin.',
-      });
-    }
-
-    if (supabase) {
-      const { error: updErr } = await persistDonorRoleToDb(supabase, donorId, requestedRole);
-      if (updErr) return res.status(500).json({ error: 'Failed to update admin role.' });
-      const existingOverlay = memoryStore.donorMetaOverlay.get(donorId);
-      memoryStore.donorMetaOverlay.set(donorId, {
-        authUserId: existingOverlay?.authUserId ?? target.authUserId,
-        role: requestedRole,
-        accountStatus: existingOverlay?.accountStatus ?? target.accountStatus,
-        lastSeenAt: existingOverlay?.lastSeenAt ?? target.lastSeenAt,
-      });
-      persistRoleOverridesToDisk();
-    } else {
-      memoryStore.donors = memoryStore.donors.map((d) =>
-        d.id === donorId ? { ...d, role: requestedRole } : d
-      );
-      const existingOverlay = memoryStore.donorMetaOverlay.get(donorId);
-      memoryStore.donorMetaOverlay.set(donorId, {
-        authUserId: existingOverlay?.authUserId ?? target.authUserId,
-        role: requestedRole,
-        accountStatus: existingOverlay?.accountStatus ?? target.accountStatus,
-        lastSeenAt: existingOverlay?.lastSeenAt ?? target.lastSeenAt,
-      });
-      persistRoleOverridesToDisk();
-    }
-
-    await insertNotificationResilient(supabase, {
-      id: makeId('notif-role'),
-      userId: target.id,
-      type: 'system',
-      title: requestedRole === 'admin' ? 'Admin Desk Access Granted' : 'Admin Desk Access Revoked',
-      message:
-        requestedRole === 'admin'
-          ? `${actor.fullName} (${getRoleLabel(actor.role)}) appointed you as a Sondhani Verification Admin.`
-          : `${actor.fullName} (${getRoleLabel(actor.role)}) updated your account role back to Voluntary Donor.`,
-      timestamp: 'Just now',
-      isRead: false,
-      entityId: target.id,
-    });
-
-    await recordAdminAudit(supabase, actor, 'executive_manage_admin_role', 'donors', donorId, {
-      previousRole: target.role,
-      newRole: requestedRole,
-    });
-
-    return res.json({ ok: true, role: requestedRole });
   });
 
   // =========================================================
@@ -7183,7 +5344,6 @@ async function createServer() {
         allNotifications: memoryStore.notifications,
         notices: memoryStore.notices,
         siteSettings: memoryStore.siteSettings,
-        siteContent: memoryStore.siteContent,
         userActivityLogs: memoryStore.userActivityLogs,
         adminAuditLogs: memoryStore.adminAuditLogs,
       });
@@ -7281,7 +5441,6 @@ async function createServer() {
         !settingsRes.error && settingsRes.data && settingsRes.data[0]
           ? mapSiteSettingsRow(settingsRes.data[0])
           : memoryStore.siteSettings,
-      siteContent: memoryStore.siteContent,
       userActivityLogs: activityRes.error
         ? memoryStore.userActivityLogs
         : (activityRes.data ?? []).map(mapUserActivityRow),
@@ -7290,57 +5449,6 @@ async function createServer() {
         : (auditRes.data ?? []).map(mapAdminAuditRow),
     });
   });
-
-  app.get('/api/site-content', async (req: AuthedRequest, res: Response) => {
-    const session = await resolveSession(req);
-    const isAdminOrSuper = isStaffRole(session?.authUser?.role);
-    const content = memoryStore.siteContent
-      ? isAdminOrSuper
-        ? memoryStore.siteContent
-        : { ...memoryStore.siteContent, updatedBy: undefined }
-      : null;
-    return res.json({ siteContent: content });
-  });
-
-  app.put(
-    '/api/super-admin/site-content',
-    express.json({ limit: '4mb' }),
-    requireAuth,
-    requireSuperAdmin,
-    async (req: AuthedRequest, res: Response) => {
-      const actor = req.authUser!;
-      const sanitized = sanitizeSiteContentInput(req.body ?? {}, actor.email);
-      memoryStore.siteContent = sanitized;
-      persistSiteContentToDisk(sanitized);
-
-      const supabase = await getOperationalSupabase();
-      await recordAdminAudit(supabase, actor, 'update_website_cms_content', 'site_content', 'global', {
-        executiveCount: sanitized.executiveCommittee?.length ?? 0,
-        advisoryCount: sanitized.advisoryCommittee?.length ?? 0,
-        projectsCount: sanitized.ongoingProjects?.length ?? 0,
-        eventsCount: sanitized.eventsAndNews?.length ?? 0,
-        campaignsCount: sanitized.donationCampaigns?.length ?? 0,
-      });
-
-      return res.json({ siteContent: sanitized });
-    }
-  );
-
-  app.post(
-    '/api/super-admin/site-content/reset',
-    requireAuth,
-    requireSuperAdmin,
-    async (req: AuthedRequest, res: Response) => {
-      const actor = req.authUser!;
-      memoryStore.siteContent = null;
-      persistSiteContentToDisk(null);
-
-      const supabase = await getOperationalSupabase();
-      await recordAdminAudit(supabase, actor, 'reset_website_cms_content', 'site_content', 'global', {});
-
-      return res.json({ siteContent: null });
-    }
-  );
 
   app.put('/api/super-admin/site-settings', requireAuth, requireSuperAdmin, async (req: AuthedRequest, res: Response) => {
     const actor = req.authUser!;
@@ -7408,7 +5516,7 @@ async function createServer() {
         return res.status(400).json({ error: 'Cannot demote the designated Super Admin account.' });
       }
 
-      const { error: updErr } = await persistDonorRoleToDb(supabase, donorId, role);
+      const { error: updErr } = await supabase.from('donors').update({ role }).eq('id', donorId);
       if (updErr) return res.status(500).json({ error: 'Failed to update user role.' });
 
       const existingOverlay = memoryStore.donorMetaOverlay.get(donorId);
@@ -7418,7 +5526,6 @@ async function createServer() {
         accountStatus: existingOverlay?.accountStatus ?? target.accountStatus,
         lastSeenAt: existingOverlay?.lastSeenAt ?? target.lastSeenAt,
       });
-      persistRoleOverridesToDisk();
     } else {
       const target = memoryStore.donors.find((d) => d.id === donorId);
       if (!target) return res.status(404).json({ error: 'User not found.' });
@@ -7431,14 +5538,6 @@ async function createServer() {
         return res.status(400).json({ error: 'Cannot demote the designated Super Admin account.' });
       }
       memoryStore.donors = memoryStore.donors.map((d) => (d.id === donorId ? { ...d, role } : d));
-      const existingOverlay = memoryStore.donorMetaOverlay.get(donorId);
-      memoryStore.donorMetaOverlay.set(donorId, {
-        authUserId: existingOverlay?.authUserId ?? target.authUserId,
-        role,
-        accountStatus: existingOverlay?.accountStatus ?? target.accountStatus,
-        lastSeenAt: existingOverlay?.lastSeenAt ?? target.lastSeenAt,
-      });
-      persistRoleOverridesToDisk();
     }
 
     await recordAdminAudit(supabase, actor, 'change_role', 'donors', donorId, { role });
@@ -7487,7 +5586,7 @@ async function createServer() {
     return res.json({ ok: true });
   });
 
-  app.post('/api/super-admin/notifications/broadcast', requireAuth, requireExecutive, async (req: AuthedRequest, res: Response) => {
+  app.post('/api/super-admin/notifications/broadcast', requireAuth, requireSuperAdmin, async (req: AuthedRequest, res: Response) => {
     const title = cleanString(req.body?.title, 140);
     const message = cleanString(req.body?.message, 500);
     const type =
@@ -7815,82 +5914,8 @@ async function createServer() {
     console.log(`Server listening on http://0.0.0.0:${PORT}`);
   });
 
-  const wss = new WebSocketServer({ server, path: '/ws' });
-
-  wss.on('connection', (ws) => {
-    realtimeClients.add(ws);
-    realtimeClientAlive.set(ws, true);
-
-    ws.on('pong', () => {
-      realtimeClientAlive.set(ws, true);
-    });
-
-    ws.on('message', (raw) => {
-      try {
-        const msg = JSON.parse(String(raw));
-        if (msg?.type === 'ping' && ws.readyState === WebSocket.OPEN) {
-          ws.send(JSON.stringify({ type: 'pong', timestamp: new Date().toISOString() }));
-        }
-      } catch {
-        // Ignore malformed client frames
-      }
-    });
-
-    ws.on('close', () => {
-      realtimeClients.delete(ws);
-      realtimeClientAlive.delete(ws);
-    });
-
-    ws.on('error', () => {
-      realtimeClients.delete(ws);
-      realtimeClientAlive.delete(ws);
-    });
-
-    if (ws.readyState === WebSocket.OPEN) {
-      ws.send(
-        JSON.stringify({
-          type: 'connected',
-          onlineCount: realtimeClients.size,
-          timestamp: new Date().toISOString(),
-        })
-      );
-    }
-  });
-
-  const wsHeartbeatTimer = setInterval(() => {
-    for (const client of realtimeClients) {
-      if (realtimeClientAlive.get(client) === false) {
-        realtimeClients.delete(client);
-        realtimeClientAlive.delete(client);
-        try {
-          client.terminate();
-        } catch {
-          // ignore
-        }
-        continue;
-      }
-      realtimeClientAlive.set(client, false);
-      try {
-        client.ping();
-      } catch {
-        // ignore
-      }
-    }
-  }, 30_000);
-  wsHeartbeatTimer.unref();
-
   const shutdown = (signal: string) => {
     console.log(`${signal} received, shutting down gracefully...`);
-    clearInterval(wsHeartbeatTimer);
-    for (const client of realtimeClients) {
-      try {
-        client.close();
-      } catch {
-        // ignore
-      }
-    }
-    realtimeClients.clear();
-    wss.close();
     server.close(() => {
       process.exit(0);
     });

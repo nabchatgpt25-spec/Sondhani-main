@@ -1,653 +1,537 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { isExecutiveRole } from '../../utils/rolePermissions';
+import React, { useEffect, useRef, useState } from 'react';
 import {
-  ArrowRight,
-  Award,
-  Bookmark,
-  Compass,
-  Droplet,
-  HandHeart,
   Heart,
-  Megaphone,
   MessageSquare,
-  Plus,
-  Search,
+  Share2,
+  Send,
+  Award,
+  Droplet,
+  PlusCircle,
+  Image as ImageIcon,
   Sparkles,
-  Users,
   X,
+  Trash2,
+  Loader2,
 } from 'lucide-react';
-import type {
-  Certificate,
-  CommunityPost,
-  CommunityPostType,
-  CommunitySocialState,
-  Donor,
-  PostVisibility,
-  ReactionType,
-  ReportReason,
-} from '../../types';
-import { CommunityComposerModal } from './CommunityComposerModal';
-import { CommunityDiscoverySidebar } from './CommunityDiscoverySidebar';
-import { CommunityPostCard } from './CommunityPostCard';
-import { BlockedMembersModal, ReportPostModal } from './CommunitySafetyModals';
-import {
-  classifyMemberCohort,
-  getMutualConnections,
-  type MemberCohort,
-  scorePostForFeed,
-} from './communityUtils';
-
-type FeedTab = 'for_you' | 'following' | 'stories' | 'discussions' | 'volunteer' | 'official' | 'saved';
+import { AuthUser, CommunityPost, Donor } from '../../types';
+import { uploadMediaFile } from '../../utils/uploadImage';
+import { DonorAvatar } from '../common/DonorAvatar';
 
 interface CommunityViewProps {
   posts: CommunityPost[];
-  donors: Donor[];
-  certificates: Certificate[];
   currentDonor: Donor | null;
-  social: CommunitySocialState;
-  focusedPostId?: string | null;
-  onClearFocusedPost?: () => void;
-  authToken?: string | null;
-  onSelectDonor: (donor: Donor) => void;
-  onGoToBloodRequests: () => void;
-  onReactPost: (postId: string, reactionType: ReactionType) => void;
-  onBookmarkPost: (postId: string) => void;
-  onPinPost: (postId: string) => void;
-  onAddComment: (postId: string, text: string, parentId?: string) => Promise<void> | void;
-  onDeleteComment: (postId: string, commentId: string) => void;
-  onCreatePost: (payload: {
-    postType: CommunityPostType;
-    content: string;
-    imageUrl?: string;
-    visibility: PostVisibility;
-    isPinned?: boolean;
-  }) => Promise<boolean> | void;
-  onDeletePost: (postId: string) => void;
-  onFollowToggle: (donorId: string) => void;
-  onBlockToggle: (donorId: string, donorName: string) => void;
-  onReportPost: (payload: {
-    postId: string;
-    commentId?: string;
-    reason: ReportReason;
-    details?: string;
-  }) => Promise<boolean> | void;
-  onResolveReport: (reportId: string, action: 'dismiss' | 'resolve' | 'remove_post') => void;
-  onSharePost: (post: CommunityPost) => void;
+  authUser: AuthUser | null;
+  onLikePost: (postId: string) => void;
+  onAddComment: (postId: string, text: string) => void;
+  onCreatePost: (post: Omit<CommunityPost, 'id' | 'likesCount' | 'comments' | 'timestamp'>) => void;
+  onDeletePost?: (postId: string) => void;
   onRequireAuth: () => void;
+  onNotify?: (message: string) => void;
+  accessToken?: string | null;
 }
 
 export const CommunityView: React.FC<CommunityViewProps> = ({
   posts,
-  donors,
-  certificates,
   currentDonor,
-  social,
-  focusedPostId,
-  onClearFocusedPost,
-  authToken,
-  onSelectDonor,
-  onGoToBloodRequests,
-  onReactPost,
-  onBookmarkPost,
-  onPinPost,
+  authUser,
+  onLikePost,
   onAddComment,
-  onDeleteComment,
   onCreatePost,
   onDeletePost,
-  onFollowToggle,
-  onBlockToggle,
-  onReportPost,
-  onResolveReport,
-  onSharePost,
   onRequireAuth,
+  onNotify,
+  accessToken,
 }) => {
-  const [feedTab, setFeedTab] = useState<FeedTab>('for_you');
-  const [cohortFilter, setCohortFilter] = useState<'all' | MemberCohort>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [mobilePanel, setMobilePanel] = useState<'feed' | 'discover'>('feed');
-  const [composerOpen, setComposerOpen] = useState(false);
-  const [composerType, setComposerType] = useState<CommunityPostType>('story');
-  const [reportTarget, setReportTarget] = useState<{ post: CommunityPost; commentId?: string } | null>(null);
-  const [blockedModalOpen, setBlockedModalOpen] = useState(false);
-  const [highlightedPostId, setHighlightedPostId] = useState<string | null>(focusedPostId ?? null);
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [postType, setPostType] = useState<'story' | 'achievement' | 'certificate' | 'general'>('story');
+  const [content, setContent] = useState('');
+  const [imageUrl, setImageUrl] = useState('');
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [commentInputs, setCommentInputs] = useState<Record<string, string>>({});
+  const [activeCommentsPostId, setActiveCommentsPostId] = useState<string | null>(null);
+  const [confirmDeletePostId, setConfirmDeletePostId] = useState<string | null>(null);
+  const [justLikedId, setJustLikedId] = useState<string | null>(null);
+  const likeTimerRef = useRef<number | null>(null);
 
-  const isStaff = isExecutiveRole(currentDonor?.role);
-  const followingSet = useMemo(() => new Set(social.followingIds), [social.followingIds]);
-  const blockedSet = useMemo(() => new Set(social.blockedDonorIds), [social.blockedDonorIds]);
-  const donorById = useMemo(() => new Map(donors.map((d) => [d.id, d])), [donors]);
-
-  // Handle deep-link or notification post focus
   useEffect(() => {
-    if (!focusedPostId) return;
-    setFeedTab('for_you');
-    setCohortFilter('all');
-    setSearchQuery('');
-    setMobilePanel('feed');
-    setHighlightedPostId(focusedPostId);
-    const timer = window.setTimeout(() => {
-      const el = document.getElementById(`community-post-${focusedPostId}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 120);
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedPostId(null);
-      onClearFocusedPost?.();
-    }, 4500);
     return () => {
-      window.clearTimeout(timer);
-      window.clearTimeout(clearTimer);
+      if (likeTimerRef.current) window.clearTimeout(likeTimerRef.current);
     };
-  }, [focusedPostId, onClearFocusedPost]);
+  }, []);
 
-  const handleJumpToPost = (postId: string) => {
-    setFeedTab('for_you');
-    setCohortFilter('all');
-    setSearchQuery('');
-    setMobilePanel('feed');
-    setHighlightedPostId(postId);
-    window.setTimeout(() => {
-      const el = document.getElementById(`community-post-${postId}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 100);
-    window.setTimeout(() => setHighlightedPostId((curr) => (curr === postId ? null : curr)), 3500);
+  useEffect(() => {
+    if (!showCreateModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowCreateModal(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showCreateModal]);
+
+  const triggerLike = (postId: string) => {
+    setJustLikedId(postId);
+    if (likeTimerRef.current) window.clearTimeout(likeTimerRef.current);
+    likeTimerRef.current = window.setTimeout(() => setJustLikedId(null), 380);
+    onLikePost(postId);
   };
 
-  const openComposerWith = (type: CommunityPostType) => {
-    if (!currentDonor) {
+  const isStaff = authUser?.role === 'admin' || authUser?.role === 'super_admin';
+
+  const handleOpenDonationDraft = () => {
+    if (!authUser || !currentDonor) {
       onRequireAuth();
       return;
     }
-    setComposerType(type);
-    setComposerOpen(true);
+    setPostType('story');
+    setContent(
+      `Completed ${currentDonor.donationCount} verified blood donation(s) with Sondhani SZMC! Every drop creates a story. Honored to support our patients in Bogura.`
+    );
+    setShowCreateModal(true);
   };
 
-  // Filter + personalize posts
-  const visiblePosts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
+  const handleOpenGeneralPost = () => {
+    if (!authUser || !currentDonor) {
+      onRequireAuth();
+      return;
+    }
+    setPostType('general');
+    setContent('');
+    setShowCreateModal(true);
+  };
 
-    const filtered = posts.filter((post) => {
-      if (blockedSet.has(post.authorId)) return false;
+  const handleFormSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!authUser || !currentDonor) {
+      onRequireAuth();
+      return;
+    }
+    if (!content.trim()) return;
 
-      if (feedTab === 'following') {
-        if (!currentDonor) return false;
-        if (post.authorId !== currentDonor.id && !followingSet.has(post.authorId)) return false;
-      } else if (feedTab === 'stories') {
-        if (!['story', 'achievement', 'certificate'].includes(post.postType)) return false;
-      } else if (feedTab === 'discussions') {
-        if (post.postType !== 'discussion') return false;
-      } else if (feedTab === 'volunteer') {
-        if (post.postType !== 'volunteer') return false;
-      } else if (feedTab === 'official') {
-        if (post.postType !== 'announcement') return false;
-      } else if (feedTab === 'saved') {
-        if (!post.isBookmarked) return false;
-      }
-
-      if (cohortFilter !== 'all') {
-        const cohort = classifyMemberCohort(post.authorBatch, post.authorRole);
-        if (cohort !== cohortFilter) return false;
-      }
-
-      if (q) {
-        const haystack = `${post.authorName} ${post.authorBatch} ${post.authorBloodGroup} ${post.content} ${post.achievementTitle ?? ''}`.toLowerCase();
-        if (!haystack.includes(q)) return false;
-      }
-
-      return true;
+    onCreatePost({
+      authorId: currentDonor.id,
+      authorName: currentDonor.fullName,
+      authorBatch: currentDonor.batch,
+      authorBloodGroup: currentDonor.bloodGroup,
+      authorAvatar: currentDonor.avatarUrl,
+      postType,
+      content: content.trim(),
+      imageUrl: imageUrl.trim() || undefined,
+      donationNumber: postType === 'story' ? currentDonor.donationCount : undefined,
+      achievementTitle:
+        postType === 'achievement' && currentDonor.achievements.length > 0
+          ? currentDonor.achievements[currentDonor.achievements.length - 1].name
+          : undefined,
     });
 
-    if (feedTab === 'for_you') {
-      return filtered
-        .map((post, idx) => ({
-          post,
-          score: scorePostForFeed(post, currentDonor, followingSet, donorById, idx),
-        }))
-        .sort((a, b) => b.score - a.score)
-        .map((item) => item.post);
+    setContent('');
+    setImageUrl('');
+    setUploadError(null);
+    setShowCreateModal(false);
+  };
+
+  const handleCommentSubmit = (postId: string) => {
+    if (!authUser || !currentDonor) {
+      onRequireAuth();
+      return;
     }
-
-    return filtered;
-  }, [posts, blockedSet, feedTab, currentDonor, followingSet, cohortFilter, searchQuery, donorById]);
-
-  // Verified members spotlight strip (strictly real verified donors)
-  const verifiedSpotlight = useMemo(() => {
-    return donors
-      .filter(
-        (d) =>
-          d.isVerifiedDonor &&
-          d.accountStatus !== 'suspended' &&
-          d.privacyLevel !== 'private' &&
-          !blockedSet.has(d.id)
-      )
-      .sort((a, b) => b.donationCount - a.donationCount)
-      .slice(0, 8);
-  }, [donors, blockedSet]);
-
-  const savedCount = useMemo(() => posts.filter((p) => p.isBookmarked).length, [posts]);
-
-  const feedTabs: Array<{ id: FeedTab; label: string; icon: React.ReactNode; count?: number }> = [
-    { id: 'for_you', label: 'For You', icon: <Sparkles className="w-3.5 h-3.5" /> },
-    { id: 'following', label: 'Following', icon: <Users className="w-3.5 h-3.5" /> },
-    { id: 'stories', label: 'Stories & Milestones', icon: <Award className="w-3.5 h-3.5" /> },
-    { id: 'discussions', label: 'Discussions', icon: <MessageSquare className="w-3.5 h-3.5" /> },
-    { id: 'volunteer', label: 'Volunteer', icon: <HandHeart className="w-3.5 h-3.5" /> },
-    { id: 'official', label: 'Official', icon: <Megaphone className="w-3.5 h-3.5" /> },
-    { id: 'saved', label: 'Saved', icon: <Bookmark className="w-3.5 h-3.5" />, count: savedCount },
-  ];
-
-  const openReportsCount = (social.reports ?? []).filter((r) => r.status === 'open').length;
+    const text = commentInputs[postId];
+    if (!text || !text.trim()) return;
+    onAddComment(postId, text.trim());
+    setCommentInputs({ ...commentInputs, [postId]: '' });
+  };
 
   return (
-    <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-20 space-y-5">
-      {/* Editorial Community Header */}
-      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-            <span className="font-semibold text-[#761D32] dark:text-[#E27B8C]">Sondhani SZMC Network</span>
-            <span aria-hidden="true">·</span>
-            <span>{donors.length} Members</span>
-            <span aria-hidden="true">·</span>
-            <span>{posts.length} Posts</span>
-            {currentDonor && (
-              <>
-                <span aria-hidden="true">·</span>
-                <span>{social.followingIds.length} Following</span>
-              </>
-            )}
+    <div className="py-8 sm:py-12 max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-[#E2DDD5] dark:border-[#232B33] pb-6">
+        <div>
+          <div className="flex items-center gap-2 text-xs font-semibold text-[#761D32] dark:text-[#F4A5B5] uppercase tracking-wider mb-1">
+            <Sparkles className="w-4 h-4" />
+            <span>SZMC Donor Stories &amp; Voices</span>
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--text-primary)]">
+          <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#202A29] dark:text-[#F4F2ED]">
             Sondhani Community
           </h1>
-          <p className="text-sm text-[var(--text-muted)] max-w-2xl leading-relaxed">
-            Stories, verified donation milestones, volunteer moments, and meaningful discussions across SZMC students,
-            interns, and alumni.
+          <p className="text-xs sm:text-sm text-[#525E5C] dark:text-[#9BA6A3] mt-1">
+            Real stories, achievement announcements, and donor reflections from Shaheed Ziaur Rahman Medical College.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <button
-            type="button"
-            onClick={onGoToBloodRequests}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-[#B92F45]/50 text-xs font-semibold text-[var(--text-primary)] transition-colors min-h-[40px]"
+            onClick={handleOpenDonationDraft}
+            className="btn-tactile px-4 py-2.5 rounded-xl bg-[#761D32] hover:bg-[#5E1628] text-white font-semibold text-xs shadow-sm flex items-center gap-1.5"
           >
-            <Droplet className="w-3.5 h-3.5 text-[#B92F45]" />
-            <span>Need Blood? Requests</span>
-            <ArrowRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+            <Droplet className="w-3.5 h-3.5 fill-white" />
+            <span>Share Donation Story</span>
           </button>
-
           <button
-            type="button"
-            onClick={() => openComposerWith('story')}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#761D32] hover:bg-[#5E1627] text-white text-xs font-semibold shadow-sm transition-colors min-h-[40px]"
+            onClick={handleOpenGeneralPost}
+            className="btn-tactile p-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#12171E] hover:bg-[#EFECE5] dark:hover:bg-[#192029] text-[#202A29] dark:text-[#F4F2ED] border border-[#E2DDD5] dark:border-[#232B33]"
+            title="Create Post"
+            aria-label="Create Post"
           >
-            <Plus className="w-4 h-4" />
-            <span>Share Update</span>
+            <PlusCircle className="w-4 h-4" />
           </button>
         </div>
-      </header>
-
-      {/* Mobile Feed / Discover Switcher */}
-      <div className="flex lg:hidden items-center gap-1 p-1 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-subtle)]">
-        <button
-          type="button"
-          onClick={() => setMobilePanel('feed')}
-          className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-colors min-h-[40px] ${
-            mobilePanel === 'feed'
-              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-              : 'text-[var(--text-muted)]'
-          }`}
-        >
-          Community Feed
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobilePanel('discover')}
-          className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold transition-colors min-h-[40px] inline-flex items-center justify-center gap-1.5 ${
-            mobilePanel === 'discover'
-              ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-              : 'text-[var(--text-muted)]'
-          }`}
-        >
-          <Compass className="w-3.5 h-3.5" />
-          <span>Discover & Members</span>
-          {isStaff && openReportsCount > 0 && (
-            <span className="w-2 h-2 rounded-full bg-[#B92F45]" aria-label={`${openReportsCount} open reports`} />
-          )}
-        </button>
       </div>
 
-      {/* Main Two-Column Layout */}
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_336px] gap-6 items-start">
-        {/* LEFT COLUMN: Personalized Feed */}
-        <div className={`space-y-4 min-w-0 ${mobilePanel === 'discover' ? 'hidden lg:block' : 'block'}`}>
-          {/* Quick Structured Composer Bar */}
-          <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-4 space-y-3">
-            <div className="flex items-center gap-3">
-              {currentDonor ? (
-                <img
-                  src={currentDonor.avatarUrl}
-                  alt={currentDonor.fullName}
-                  className="w-10 h-10 rounded-full object-cover border border-[var(--border-subtle)] shrink-0"
-                />
-              ) : (
-                <div className="w-10 h-10 rounded-full bg-[var(--bg-inset)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
-                  <Heart className="w-4 h-4 text-[#761D32]" />
-                </div>
-              )}
-              <button
-                type="button"
-                onClick={() => openComposerWith('story')}
-                className="flex-1 text-left px-4 py-2.5 rounded-xl bg-[var(--bg-inset)] hover:bg-[var(--border-subtle)]/40 text-xs sm:text-sm text-[var(--text-muted)] transition-colors min-h-[42px]"
+      {posts.length === 0 ? (
+        <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] p-12 text-center space-y-2.5">
+          <Sparkles className="w-8 h-8 text-[#761D32] dark:text-[#F4A5B5] mx-auto" />
+          <h2 className="text-base font-semibold text-[#202A29] dark:text-[#F4F2ED]">
+            No Community Stories Published Yet
+          </h2>
+          <p className="text-xs text-[#525E5C] dark:text-[#9BA6A3] max-w-md mx-auto">
+            Be the first SZMC donor to share a blood donation journey or milestone reflection with the campus community.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {posts.map((post) => {
+            const canDelete = Boolean(
+              onDeletePost && authUser && (post.authorId === authUser.donorId || isStaff)
+            );
+            return (
+              <article
+                key={post.id}
+                className="rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] p-5 sm:p-6 shadow-sm"
               >
-                {currentDonor
-                  ? `Share a donation story, volunteer note, or discussion, ${currentDonor.fullName.split(' ')[0]}...`
-                  : 'Sign in to share your donation story or join SZMC discussions...'}
-              </button>
-            </div>
-
-            <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
-              <button
-                type="button"
-                onClick={() => openComposerWith('story')}
-                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--text-muted)] hover:text-[#761D32] hover:bg-[var(--bg-inset)] transition-colors"
-              >
-                <Heart className="w-3.5 h-3.5 text-[#B92F45]" />
-                <span>Donation Story</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openComposerWith('achievement')}
-                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--text-muted)] hover:text-[#761D32] hover:bg-[var(--bg-inset)] transition-colors"
-              >
-                <Award className="w-3.5 h-3.5 text-amber-600" />
-                <span>Milestone</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openComposerWith('volunteer')}
-                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--text-muted)] hover:text-[#761D32] hover:bg-[var(--bg-inset)] transition-colors"
-              >
-                <HandHeart className="w-3.5 h-3.5 text-[#4B7564]" />
-                <span>Volunteer</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => openComposerWith('discussion')}
-                className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[var(--text-muted)] hover:text-[#761D32] hover:bg-[var(--bg-inset)] transition-colors"
-              >
-                <MessageSquare className="w-3.5 h-3.5 text-[#761D32]" />
-                <span>Discussion</span>
-              </button>
-              {isStaff && (
-                <button
-                  type="button"
-                  onClick={() => openComposerWith('announcement')}
-                  className="shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold text-[#761D32] bg-[#761D32]/8 hover:bg-[#761D32]/15 transition-colors"
-                >
-                  <Megaphone className="w-3.5 h-3.5" />
-                  <span>Announcement</span>
-                </button>
-              )}
-            </div>
-          </div>
-
-          {/* Verified Donors Recognition Strip */}
-          {verifiedSpotlight.length > 0 && (
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-3.5 space-y-2.5">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-[var(--text-primary)]">Verified Donors & Alumni</span>
-                <span className="text-[11px] text-[var(--text-muted)]">Tap a member to view profile</span>
-              </div>
-              <div className="flex items-center gap-3 overflow-x-auto pb-1 no-scrollbar">
-                {verifiedSpotlight.map((member) => {
-                  const topBadge = member.achievements[member.achievements.length - 1]?.name;
-                  return (
-                    <button
-                      key={member.id}
-                      type="button"
-                      onClick={() => onSelectDonor(member)}
-                      className="shrink-0 w-[132px] p-2.5 rounded-xl bg-[var(--bg-inset)] hover:bg-[var(--border-subtle)]/40 transition-colors text-left space-y-1.5"
-                    >
-                      <div className="flex items-center gap-2">
-                        <img
-                          src={member.avatarUrl}
-                          alt={member.fullName}
-                          className="w-8 h-8 rounded-full object-cover border border-[var(--border-subtle)] shrink-0"
-                        />
-                        <span className="text-xs font-mono font-bold text-[#761D32] dark:text-[#E27B8C]">
-                          {member.bloodGroup}
+                <div className="flex items-start justify-between gap-3 mb-4">
+                  <div className="flex items-center gap-3">
+                    <DonorAvatar
+                      src={post.authorAvatar}
+                      name={post.authorName}
+                      className="w-11 h-11 rounded-xl shrink-0"
+                    />
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h3 className="font-semibold text-sm text-[#202A29] dark:text-[#F4F2ED]">
+                          {post.authorName}
+                        </h3>
+                        <span className="font-mono px-2 py-0.5 rounded-md bg-[#761D32]/10 dark:bg-[#761D32]/30 border border-[#761D32]/20 text-[#761D32] dark:text-[#F4A5B5] font-bold text-[10px]">
+                          {post.authorBloodGroup}
                         </span>
                       </div>
-                      <p className="text-xs font-bold text-[var(--text-primary)] truncate">{member.fullName}</p>
-                      <p className="text-[10px] text-[var(--text-muted)] truncate">
-                        {topBadge ? `${topBadge} · ` : ''}
-                        {member.donationCount}x
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          )}
+                      <div className="flex items-center gap-2 text-xs text-[#525E5C] dark:text-[#9BA6A3] mt-0.5">
+                        <span>{post.authorBatch}</span>
+                        <span>•</span>
+                        <span>{post.timestamp}</span>
+                      </div>
+                    </div>
+                  </div>
 
-          {/* Feed Navigation Tabs + Cohort & Search Controls */}
-          <div className="space-y-2.5">
-            <div className="flex items-center gap-1 overflow-x-auto pb-1 no-scrollbar">
-              {feedTabs.map((tab) => {
-                const active = feedTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      if ((tab.id === 'following' || tab.id === 'saved') && !currentDonor) {
-                        onRequireAuth();
-                        return;
-                      }
-                      setFeedTab(tab.id);
-                    }}
-                    className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition-colors min-h-[38px] ${
-                      active
-                        ? 'bg-[#761D32] text-white shadow-xs'
-                        : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border border-[var(--border-subtle)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {tab.icon}
-                    <span>{tab.label}</span>
-                    {typeof tab.count === 'number' && tab.count > 0 && (
-                      <span className={`font-mono text-[10px] ${active ? 'text-white/85' : 'text-[var(--text-muted)]'}`}>
-                        {tab.count}
-                      </span>
+                  <div className="flex items-center gap-2">
+                    {post.postType === 'achievement' && (
+                      <div className="px-2.5 py-1 rounded-md bg-[#FEF7E6] dark:bg-amber-950/40 border border-[#E5C98B] dark:border-amber-700/40 text-[#92621A] dark:text-amber-300 text-[11px] font-semibold flex items-center gap-1">
+                        <Award className="w-3.5 h-3.5" />
+                        <span>{post.achievementTitle || 'MILESTONE'}</span>
+                      </div>
                     )}
-                  </button>
-                );
-              })}
-            </div>
+                    {canDelete &&
+                      (confirmDeletePostId === post.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            onClick={() => {
+                              onDeletePost?.(post.id);
+                              setConfirmDeletePostId(null);
+                            }}
+                            className="px-2.5 py-1 rounded-lg bg-[#B92F45] text-white text-[11px] font-semibold"
+                          >
+                            Confirm
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeletePostId(null)}
+                            className="px-2.5 py-1 rounded-lg bg-[#EFECE5] dark:bg-[#192029] text-[#202A29] dark:text-[#F4F2ED] text-[11px]"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          onClick={() => setConfirmDeletePostId(post.id)}
+                          className="p-1.5 rounded-lg text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#B92F45] hover:bg-[#B92F45]/10 transition-colors"
+                          title="Delete post"
+                          aria-label="Delete post"
+                        >
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      ))}
+                  </div>
+                </div>
 
-            {/* Cohort Filter + Search Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--bg-inset)] border border-[var(--border-subtle)] self-start">
-                {(
-                  [
-                    { id: 'all', label: 'All' },
-                    { id: 'student', label: 'Students' },
-                    { id: 'intern', label: 'Interns' },
-                    { id: 'alumni', label: 'Alumni' },
-                  ] as const
-                ).map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => setCohortFilter(c.id)}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                      cohortFilter === c.id
-                        ? 'bg-[var(--bg-surface)] text-[var(--text-primary)] shadow-xs'
-                        : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {c.label}
-                  </button>
-                ))}
-              </div>
+                <p className="text-xs sm:text-sm text-[#202A29] dark:text-[#E2E6E4] leading-relaxed whitespace-pre-line mb-4">
+                  {post.content}
+                </p>
 
-              <div className="relative flex-1">
-                <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search stories, batch, blood group, or member..."
-                  className="w-full pl-8 pr-8 py-2 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)]/75 focus:outline-none focus:border-[#761D32]"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                    aria-label="Clear search"
-                  >
-                    <X className="w-3.5 h-3.5" />
-                  </button>
+                {post.imageUrl && (
+                  <div className="mb-4 rounded-xl overflow-hidden border border-[#E2DDD5] dark:border-[#232B33] bg-[#F7F5F1] dark:bg-[#0B0E11]">
+                    <img
+                      src={post.imageUrl}
+                      alt={`${post.authorName} post attachment`}
+                      className="w-full max-h-96 object-cover"
+                      loading="lazy"
+                    />
+                  </div>
                 )}
-              </div>
-            </div>
-          </div>
 
-          {/* Posts Feed List */}
-          {visiblePosts.length === 0 ? (
-            <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-8 text-center space-y-3">
-              <p className="text-sm font-bold text-[var(--text-primary)]">
-                {feedTab === 'following'
-                  ? 'Your Following feed is quiet right now'
-                  : feedTab === 'saved'
-                  ? 'No saved posts yet'
-                  : 'No community posts match this filter'}
-              </p>
-              <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto leading-relaxed">
-                {feedTab === 'following'
-                  ? 'Follow SZMC donors, interns, and alumni in the Discover panel to see their stories and milestones here.'
-                  : feedTab === 'saved'
-                  ? 'Bookmark helpful discussions, donation stories, or official announcements to return to them anytime.'
-                  : 'Try switching tabs, clearing your search, or be the first to start a meaningful conversation.'}
-              </p>
-              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
-                {feedTab === 'following' && (
-                  <button
-                    type="button"
-                    onClick={() => setMobilePanel('discover')}
-                    className="lg:hidden px-4 py-2 rounded-lg bg-[#761D32] text-white text-xs font-semibold"
-                  >
-                    Discover SZMC Members
-                  </button>
+                {post.donationNumber && post.donationNumber > 0 && (
+                  <div className="mb-4 p-4 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#761D32]/25 flex items-center justify-between gap-4">
+                    <div className="flex items-center gap-3">
+                      <div className="w-11 h-11 rounded-xl bg-[#761D32] text-white flex items-center justify-center font-mono font-bold text-sm tabular-nums shrink-0">
+                        #{post.donationNumber}
+                      </div>
+                      <div>
+                        <h4 className="font-semibold text-xs sm:text-sm text-[#202A29] dark:text-[#F4F2ED]">
+                          Verified Blood Donation Completed
+                        </h4>
+                        <p className="text-[11px] text-[#525E5C] dark:text-[#9BA6A3]">
+                          Sondhani SZMC Transfusion Medicine Registry
+                        </p>
+                      </div>
+                    </div>
+                    <Droplet className="w-6 h-6 text-[#761D32]/40 dark:text-[#F4A5B5]/40 fill-[#761D32]/15 shrink-0" />
+                  </div>
                 )}
-                {feedTab !== 'for_you' && (
+
+                <div className="pt-4 border-t border-[#E2DDD5] dark:border-[#232B33] flex items-center justify-between text-xs text-[#525E5C] dark:text-[#9BA6A3]">
+                  <div className="flex items-center gap-5">
+                    <button
+                      onClick={() => triggerLike(post.id)}
+                      className={`btn-tactile flex items-center gap-1.5 transition-colors tabular-nums ${
+                        post.hasLiked
+                          ? 'text-[#B92F45] font-semibold'
+                          : 'hover:text-[#202A29] dark:hover:text-[#F4F2ED]'
+                      }`}
+                    >
+                      <Heart
+                        className={`w-4 h-4 ${post.hasLiked ? 'fill-[#B92F45]' : ''} ${
+                          justLikedId === post.id ? 'animate-heart-pop' : ''
+                        }`}
+                      />
+                      <span>{post.likesCount} Likes</span>
+                    </button>
+
+                    <button
+                      onClick={() =>
+                        setActiveCommentsPostId(activeCommentsPostId === post.id ? null : post.id)
+                      }
+                      className="btn-tactile flex items-center gap-1.5 hover:text-[#202A29] dark:hover:text-[#F4F2ED] transition-colors tabular-nums"
+                    >
+                      <MessageSquare className="w-4 h-4" />
+                      <span>{post.comments.length} Comments</span>
+                    </button>
+                  </div>
+
                   <button
-                    type="button"
-                    onClick={() => {
-                      setFeedTab('for_you');
-                      setCohortFilter('all');
-                      setSearchQuery('');
+                    onClick={async () => {
+                      const shareUrl = `${window.location.origin}/?tab=community`;
+                      try {
+                        if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+                        await navigator.clipboard.writeText(shareUrl);
+                        onNotify?.('Community feed link copied to clipboard.');
+                      } catch {
+                        onNotify?.('Clipboard access is blocked in this browser.');
+                      }
                     }}
-                    className="px-4 py-2 rounded-lg bg-[var(--bg-inset)] text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--border-subtle)]/60"
+                    className="btn-tactile hover:text-[#202A29] dark:hover:text-[#F4F2ED] transition-colors flex items-center gap-1"
                   >
-                    Back to For You
+                    <Share2 className="w-3.5 h-3.5" />
+                    <span>Share</span>
                   </button>
+                </div>
+
+                {(activeCommentsPostId === post.id || post.comments.length > 0) && (
+                  <div className="mt-4 pt-4 border-t border-[#E2DDD5] dark:border-[#232B33] space-y-3 animate-fade-in">
+                    {post.comments.map((comment) => (
+                      <div key={comment.id} className="flex items-start gap-2.5 text-xs">
+                        <DonorAvatar
+                          src={comment.authorAvatar}
+                          name={comment.authorName}
+                          className="w-7 h-7 rounded-lg text-[10px] shrink-0 mt-0.5"
+                        />
+                        <div className="p-2.5 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] flex-1">
+                          <div className="flex items-center justify-between gap-2 mb-0.5">
+                            <span className="font-semibold text-[#202A29] dark:text-[#F4F2ED] text-[11px]">
+                              {comment.authorName}
+                            </span>
+                            <span className="text-[10px] text-[#525E5C] dark:text-[#9BA6A3]">
+                              {comment.timestamp}
+                            </span>
+                          </div>
+                          <p className="text-[#202A29] dark:text-[#D9DEDB] text-xs">{comment.content}</p>
+                        </div>
+                      </div>
+                    ))}
+
+                    <div className="flex items-center gap-2 pt-2">
+                      <input
+                        type="text"
+                        value={commentInputs[post.id] || ''}
+                        onChange={(e) =>
+                          setCommentInputs({ ...commentInputs, [post.id]: e.target.value })
+                        }
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') handleCommentSubmit(post.id);
+                        }}
+                        placeholder={
+                          authUser
+                            ? 'Write an encouraging comment...'
+                            : 'Sign in to write a comment...'
+                        }
+                        className="flex-1 px-3 py-2 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] placeholder:text-[#525E5C]/70 text-xs focus:outline-none focus:border-[#761D32]"
+                      />
+                      <button
+                        onClick={() => handleCommentSubmit(post.id)}
+                        className="p-2.5 rounded-xl bg-[#761D32] hover:bg-[#5E1628] text-white text-xs transition-colors"
+                        aria-label="Send comment"
+                      >
+                        <Send className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
                 )}
+              </article>
+            );
+          })}
+        </div>
+      )}
+
+      {showCreateModal && currentDonor && (
+        <div
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowCreateModal(false);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/65 animate-fade-in"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Share With Sondhani Community"
+        >
+          <div className="relative w-full max-w-lg rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] p-6 sm:p-8 shadow-2xl space-y-4 animate-scale-up">
+            <button
+              onClick={() => setShowCreateModal(false)}
+              className="btn-tactile absolute top-5 right-5 p-2 rounded-xl text-[#525E5C] dark:text-[#9BA6A3] hover:text-[#202A29] dark:hover:text-[#F4F2ED] hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
+              aria-label="Close modal"
+            >
+              <X className="w-5 h-5" />
+            </button>
+
+            <h3 className="font-display text-xl font-semibold text-[#202A29] dark:text-[#F4F2ED]">
+              Share With Sondhani Community
+            </h3>
+
+            <div className="grid grid-cols-3 gap-2">
+              <button
+                type="button"
+                onClick={() => setPostType('story')}
+                className={`py-2 rounded-xl text-xs font-semibold transition-all ${
+                  postType === 'story'
+                    ? 'bg-[#761D32] text-white'
+                    : 'bg-[#F7F5F1] dark:bg-[#0B0E11] text-[#525E5C] dark:text-[#9BA6A3] border border-[#E2DDD5] dark:border-[#232B33]'
+                }`}
+              >
+                Donation Story
+              </button>
+              <button
+                type="button"
+                onClick={() => setPostType('achievement')}
+                className={`py-2 rounded-xl text-xs font-semibold transition-all ${
+                  postType === 'achievement'
+                    ? 'bg-[#92621A] text-white'
+                    : 'bg-[#F7F5F1] dark:bg-[#0B0E11] text-[#525E5C] dark:text-[#9BA6A3] border border-[#E2DDD5] dark:border-[#232B33]'
+                }`}
+              >
+                Achievement
+              </button>
+              <button
+                type="button"
+                onClick={() => setPostType('general')}
+                className={`py-2 rounded-xl text-xs font-semibold transition-all ${
+                  postType === 'general'
+                    ? 'bg-[#234036] text-white'
+                    : 'bg-[#F7F5F1] dark:bg-[#0B0E11] text-[#525E5C] dark:text-[#9BA6A3] border border-[#E2DDD5] dark:border-[#232B33]'
+                }`}
+              >
+                General Post
+              </button>
+            </div>
+
+            <textarea
+              rows={4}
+              value={content}
+              onChange={(e) => setContent(e.target.value)}
+              placeholder="What would you like to share with SZMC doctors and fellow donors?"
+              className="w-full p-3.5 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] placeholder:text-[#525E5C]/70 text-xs focus:outline-none focus:border-[#761D32]"
+            />
+
+            {imageUrl && (
+              <div className="relative rounded-xl overflow-hidden border border-[#E2DDD5] dark:border-[#232B33] bg-[#F7F5F1] dark:bg-[#0B0E11]">
+                <img src={imageUrl} alt="Upload preview" className="w-full max-h-48 object-cover" />
                 <button
                   type="button"
-                  onClick={() => openComposerWith(feedTab === 'discussions' ? 'discussion' : 'story')}
-                  className="px-4 py-2 rounded-lg bg-[#761D32] hover:bg-[#5E1627] text-white text-xs font-semibold"
+                  onClick={() => setImageUrl('')}
+                  className="absolute top-2 right-2 p-1.5 rounded-lg bg-[#202A29]/85 text-white hover:bg-[#B92F45] transition-colors"
+                  aria-label="Remove attached photo"
                 >
-                  Create Post
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
+            {uploadError && (
+              <p className="text-xs text-[#B92F45] dark:text-[#F4A5B5]">{uploadError}</p>
+            )}
+
+            <div className="flex items-center justify-between pt-2">
+              <label className="cursor-pointer inline-flex items-center gap-2 px-3 py-2 rounded-xl bg-[#F7F5F1] dark:bg-[#0B0E11] hover:bg-[#EFECE5] dark:hover:bg-[#192029] border border-[#E2DDD5] dark:border-[#232B33] text-[#202A29] dark:text-[#F4F2ED] text-xs font-semibold transition-colors">
+                {uploadingImage ? (
+                  <Loader2 className="w-4 h-4 animate-spin text-[#761D32]" />
+                ) : (
+                  <ImageIcon className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />
+                )}
+                <span>{uploadingImage ? 'Uploading...' : imageUrl ? 'Replace Photo' : 'Attach Photo'}</span>
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  className="hidden"
+                  disabled={uploadingImage}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = '';
+                    if (!file) return;
+                    setUploadError(null);
+                    setUploadingImage(true);
+                    try {
+                      const uploaded = await uploadMediaFile(file, 'community', accessToken);
+                      setImageUrl(uploaded.url);
+                    } catch (err: any) {
+                      setUploadError(err?.message || 'Unable to upload photo.');
+                    } finally {
+                      setUploadingImage(false);
+                    }
+                  }}
+                />
+              </label>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => setShowCreateModal(false)}
+                  className="btn-tactile px-4 py-2 rounded-xl bg-[#EFECE5] dark:bg-[#192029] text-[#202A29] dark:text-[#F4F2ED] text-xs font-medium"
+                >
+                  Cancel
+                </button>
+                <button
+                  onClick={handleFormSubmit}
+                  disabled={!content.trim() || uploadingImage}
+                  className="btn-tactile px-5 py-2 rounded-xl bg-[#761D32] hover:bg-[#5E1628] disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold"
+                >
+                  Publish Post
                 </button>
               </div>
             </div>
-          ) : (
-            <div className="space-y-4">
-              {visiblePosts.map((post) => {
-                const mutuals = getMutualConnections(
-                  currentDonor?.id,
-                  post.authorId,
-                  social.followingMap,
-                  donors
-                );
-                return (
-                  <CommunityPostCard
-                    key={post.id}
-                    post={post}
-                    currentDonor={currentDonor}
-                    donors={donors}
-                    isFollowingAuthor={followingSet.has(post.authorId)}
-                    isHighlighted={highlightedPostId === post.id}
-                    mutualCount={mutuals.length}
-                    onSelectDonor={onSelectDonor}
-                    onReact={onReactPost}
-                    onBookmark={onBookmarkPost}
-                    onShare={onSharePost}
-                    onFollowToggle={onFollowToggle}
-                    onAddComment={onAddComment}
-                    onDeleteComment={onDeleteComment}
-                    onDeletePost={onDeletePost}
-                    onPinPost={onPinPost}
-                    onOpenReport={(p, commentId) => setReportTarget({ post: p, commentId })}
-                    onBlockAuthor={onBlockToggle}
-                    onRequireAuth={onRequireAuth}
-                  />
-                );
-              })}
-            </div>
-          )}
+          </div>
         </div>
-
-        {/* RIGHT COLUMN: Sticky Community Discovery, Connections & Safety */}
-        <div
-          className={`lg:sticky lg:top-20 ${mobilePanel === 'discover' ? 'block' : 'hidden lg:block'}`}
-        >
-          <CommunityDiscoverySidebar
-            currentDonor={currentDonor}
-            donors={donors}
-            posts={posts}
-            certificates={certificates}
-            social={social}
-            onSelectDonor={onSelectDonor}
-            onFollowToggle={onFollowToggle}
-            onJumpToPost={handleJumpToPost}
-            onOpenBlockedModal={() => setBlockedModalOpen(true)}
-            onResolveReport={onResolveReport}
-            onRequireAuth={onRequireAuth}
-          />
-        </div>
-      </div>
-
-      {/* Composer Modal */}
-      {currentDonor && (
-        <CommunityComposerModal
-          isOpen={composerOpen}
-          onClose={() => setComposerOpen(false)}
-          currentDonor={currentDonor}
-          donors={donors}
-          initialPostType={composerType}
-          authToken={authToken}
-          onPublish={onCreatePost}
-          onGoToBloodRequests={onGoToBloodRequests}
-        />
       )}
-
-      {/* Report Post Modal */}
-      <ReportPostModal
-        target={reportTarget}
-        onClose={() => setReportTarget(null)}
-        onSubmitReport={onReportPost}
-        onGoToBloodRequests={onGoToBloodRequests}
-      />
-
-      {/* Blocked Members Management Modal */}
-      <BlockedMembersModal
-        isOpen={blockedModalOpen}
-        onClose={() => setBlockedModalOpen(false)}
-        blockedDonorIds={social.blockedDonorIds}
-        donors={donors}
-        onUnblock={onBlockToggle}
-      />
     </div>
   );
 };

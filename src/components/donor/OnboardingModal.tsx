@@ -15,7 +15,6 @@ import { BloodGroup, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 import { uploadMediaFile } from '../../utils/uploadImage';
 import { DonorAvatar } from '../common/DonorAvatar';
-import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 interface OnboardingModalProps {
   isOpen: boolean;
@@ -32,8 +31,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onClose,
   onComplete,
 }) => {
-  useModalScrollLock(isOpen);
-
   const [step, setStep] = useState(1);
   const totalSteps = 6;
 

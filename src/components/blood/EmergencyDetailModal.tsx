@@ -17,7 +17,6 @@ import {
   Undo2,
 } from 'lucide-react';
 import { BloodRequest } from '../../types';
-import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 function sanitizeTelHref(phone: string): string {
   const cleaned = phone.replace(/[^\d+]/g, '');
@@ -53,8 +52,6 @@ export const EmergencyDetailModal: React.FC<EmergencyDetailModalProps> = ({
   isSignedIn = false,
   accessToken,
 }) => {
-  useModalScrollLock(Boolean(request));
-
   const [pledged, setPledged] = useState(Boolean(request?.hasPledged));
   const [loading, setLoading] = useState(false);
   const [withdrawing, setWithdrawing] = useState(false);

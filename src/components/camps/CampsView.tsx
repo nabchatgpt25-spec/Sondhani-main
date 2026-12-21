@@ -14,7 +14,6 @@ import {
   Check,
 } from 'lucide-react';
 import { DonationCamp, Donor } from '../../types';
-import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 interface CampsViewProps {
   camps: DonationCamp[];
@@ -31,8 +30,6 @@ export const CampsView: React.FC<CampsViewProps> = ({
   const [passCamp, setPassCamp] = useState<DonationCamp | null>(null);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
   const [passCopied, setPassCopied] = useState(false);
-
-  useModalScrollLock(Boolean(passCamp));
 
   const counts = useMemo(() => {
     return {

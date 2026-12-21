@@ -14,7 +14,6 @@ import {
 import { Donor } from '../../types';
 import { maskPhoneNumber } from '../../utils/bloodUtils';
 import { DonorAvatar } from '../common/DonorAvatar';
-import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 interface DonorContactModalProps {
   donor: Donor | null;
@@ -60,7 +59,6 @@ export const DonorContactModal: React.FC<DonorContactModalProps> = ({
   onDispatched,
 }) => {
   const uid = useId().replace(/:/g, '');
-  useModalScrollLock(Boolean(donor));
   const reasonInputRef = useRef<HTMLInputElement | null>(null);
   const [reason, setReason] = useState(QUICK_CONTACT_OPTIONS[0].value);
   const [showReasonInput, setShowReasonInput] = useState(false);

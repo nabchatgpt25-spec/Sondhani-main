@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'motion/react';
 import {
   AccountStatus,
@@ -10,31 +10,22 @@ import {
   BloodRequest,
   Certificate,
   CommunityPost,
-  CommunityPostType,
-  CommunitySocialState,
   DonationCamp,
   DonationRecord,
   Donor,
   InternalNotification,
   Notice,
   NoticeSeverity,
-  PostVisibility,
-  ReactionType,
-  ReportReason,
   RequestStatus,
-  SiteContent,
   SiteSettings,
   StatsSummary,
   UserActivityLog,
   UserRole,
 } from './types';
 import { DEFAULT_SITE_SETTINGS } from './data/mockData';
-import { DEFAULT_SITE_CONTENT, mergeSiteContent } from './data/defaultSiteContent';
 import { parseAuthCallbackFromUrl, stripAuthCallbackParams } from './utils/authUrl';
 import { cacheBootstrap, getCachedBootstrap } from './utils/offlineCache';
-import { clearSavedAuthSession, loadSavedAuthToken, saveAuthSession } from './utils/authSession';
 import { buildFontFamilyStack } from './utils/designSystem';
-import { isStaffRole } from './utils/rolePermissions';
 
 // Layout & Auth components
 import { Navbar } from './components/common/Navbar';
@@ -53,11 +44,6 @@ import { LiveStatsSection } from './components/home/LiveStatsSection';
 import { BloodGroupAvailabilitySection } from './components/home/BloodGroupAvailabilitySection';
 import { JourneySection } from './components/home/JourneySection';
 import { OurCommunitySection } from './components/home/OurCommunitySection';
-import { LeadershipSections } from './components/home/LeadershipSections';
-import { OnGoingProjectsSection } from './components/home/OnGoingProjectsSection';
-import { EventsNewsSection } from './components/home/EventsNewsSection';
-import { NoticeBoardSection } from './components/home/NoticeBoardSection';
-import { DonationCampaignsSection } from './components/home/DonationCampaignsSection';
 
 // Blood / Directory components
 import { FindBloodView } from './components/blood/FindBloodView';
@@ -88,13 +74,7 @@ import {
   NotFoundView,
   PrivacyPolicyView,
   TermsView,
-  type AboutSectionKey,
 } from './components/pages/PublicInfoViews';
-import { OurWorksView } from './components/pages/OurWorksView';
-import { CommitteeDirectoryView } from './components/pages/CommitteeDirectoryView';
-import { EventsNewsArchiveView } from './components/pages/EventsNewsArchiveView';
-import type { WorkPillarId } from './data/sondhaniWorks';
-import type { CommitteeType } from './data/leadershipData';
 import { LogIn, Search } from 'lucide-react';
 
 const VALID_TABS = new Set([
@@ -107,9 +87,6 @@ const VALID_TABS = new Set([
   'dashboard',
   'profile',
   'admin',
-  'our_works',
-  'leadership',
-  'events_news',
   'about',
   'contact',
   'privacy',
@@ -137,20 +114,12 @@ export default function App() {
     typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
   const initialDonorParam = initialParams?.get('donor') || null;
   const initialCertParam = initialParams?.get('cert') || null;
-  const initialPostParam = initialParams?.get('post') || null;
-  const initialWorkParam = initialParams?.get('work') || null;
-  const initialCommitteeParam =
-    initialParams?.get('committee') === 'advisory' ? 'advisory' : 'executive';
   const initialRawTab = initialParams?.get('tab') || null;
   const initialPathname = typeof window !== 'undefined' ? window.location.pathname : '/';
   const isUnknownPathname =
     initialPathname !== '/' && initialPathname !== '/index.html';
   const initialTabParam = initialDonorParam
     ? 'profile'
-    : initialPostParam
-    ? 'community'
-    : initialWorkParam
-    ? 'our_works'
     : isUnknownPathname
     ? 'not_found'
     : normalizeTab(initialRawTab);
@@ -160,17 +129,12 @@ export default function App() {
     ? `?tab=${initialRawTab}`
     : '';
 
-  // Navigation & Auth state (restores saved session token + HttpOnly cookie)
-  const initialSavedToken = useMemo(() => loadSavedAuthToken(), []);
+  // Navigation & Auth state (access token in memory + HttpOnly session cookie on server)
   const [activeTab, setActiveTab] = useState<string>(initialTabParam);
-  const [selectedWorkPillar, setSelectedWorkPillar] = useState<WorkPillarId | 'all'>('all');
-  const [focusedWorkId, setFocusedWorkId] = useState<string | null>(initialWorkParam);
-  const [selectedCommittee, setSelectedCommittee] = useState<CommitteeType>(initialCommitteeParam);
-  const [focusedAboutSection, setFocusedAboutSection] = useState<AboutSectionKey | null>(null);
   const [notFoundLabel, setNotFoundLabel] = useState<string>(initialNotFoundLabel);
   const [findBloodInitialGroup, setFindBloodInitialGroup] = useState<BloodGroup | 'ALL'>('ALL');
-  const [accessToken, setAccessToken] = useState<string | null>(initialSavedToken);
-  const accessTokenRef = useRef<string | null>(initialSavedToken);
+  const [accessToken, setAccessToken] = useState<string | null>(null);
+  const accessTokenRef = useRef<string | null>(null);
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(
     initialCallback.kind === 'recovery' || initialCallback.kind === 'signup_confirmed'
@@ -200,22 +164,11 @@ export default function App() {
   const [donationRecords, setDonationRecords] = useState<DonationRecord[]>([]);
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [posts, setPosts] = useState<CommunityPost[]>([]);
-  const [focusedCommunityPostId, setFocusedCommunityPostId] = useState<string | null>(initialPostParam);
-  const [communitySocial, setCommunitySocial] = useState<CommunitySocialState>({
-    followingIds: [],
-    followerIds: [],
-    followerCounts: {},
-    followingMap: {},
-    bookmarkedPostIds: [],
-    blockedDonorIds: [],
-    reports: [],
-  });
   const [camps, setCamps] = useState<DonationCamp[]>([]);
   const [notifications, setNotifications] = useState<InternalNotification[]>([]);
   const [allNotifications, setAllNotifications] = useState<InternalNotification[]>([]);
   const [notices, setNotices] = useState<Notice[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
-  const [siteContent, setSiteContent] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
   const [statsSummary, setStatsSummary] = useState<StatsSummary | undefined>(undefined);
   const [userActivityLogs, setUserActivityLogs] = useState<UserActivityLog[]>([]);
   const [adminAuditLogs, setAdminAuditLogs] = useState<AdminAuditLog[]>([]);
@@ -239,22 +192,30 @@ export default function App() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
   const [showHomeEmergencyPopup, setShowHomeEmergencyPopup] = useState(false);
+  const [showHomeNoticePopup, setShowHomeNoticePopup] = useState(false);
   const [dismissedEmergencyId, setDismissedEmergencyId] = useState<string | null>(null);
 
   useEffect(() => {
     if (activeTab !== 'home') {
       setShowHomeEmergencyPopup(false);
+      setShowHomeNoticePopup(false);
       return;
     }
 
     setShowHomeEmergencyPopup(false);
+    setShowHomeNoticePopup(false);
 
     const firstPopupTimer = window.setTimeout(() => {
       setShowHomeEmergencyPopup(true);
     }, 10_000);
 
+    const secondPopupTimer = window.setTimeout(() => {
+      setShowHomeNoticePopup(true);
+    }, 15_000);
+
     return () => {
       window.clearTimeout(firstPopupTimer);
+      window.clearTimeout(secondPopupTimer);
     };
   }, [activeTab]);
 
@@ -325,12 +286,6 @@ export default function App() {
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);
         url.searchParams.delete('cert');
-        if (targetTab !== 'our_works') {
-          url.searchParams.delete('work');
-        }
-        if (targetTab !== 'leadership') {
-          url.searchParams.delete('committee');
-        }
         if (options?.donor) {
           url.searchParams.delete('tab');
           url.searchParams.set('donor', options.donor.id);
@@ -411,11 +366,6 @@ export default function App() {
       } else {
         setAuthUser(null);
         setCurrentDonor(null);
-        if (tok) {
-          clearSavedAuthSession();
-          accessTokenRef.current = null;
-          setAccessToken(null);
-        }
       }
 
       if (Array.isArray(data.donors)) {
@@ -439,26 +389,10 @@ export default function App() {
       if (Array.isArray(data.donationRecords)) setDonationRecords(data.donationRecords);
       if (Array.isArray(data.certificates)) setCertificates(data.certificates);
       if (Array.isArray(data.posts)) setPosts(data.posts);
-      if (data.communitySocial && typeof data.communitySocial === 'object') {
-        setCommunitySocial({
-          followingIds: Array.isArray(data.communitySocial.followingIds) ? data.communitySocial.followingIds : [],
-          followerIds: Array.isArray(data.communitySocial.followerIds) ? data.communitySocial.followerIds : [],
-          followerCounts: data.communitySocial.followerCounts ?? {},
-          followingMap: data.communitySocial.followingMap ?? {},
-          bookmarkedPostIds: Array.isArray(data.communitySocial.bookmarkedPostIds)
-            ? data.communitySocial.bookmarkedPostIds
-            : [],
-          blockedDonorIds: Array.isArray(data.communitySocial.blockedDonorIds)
-            ? data.communitySocial.blockedDonorIds
-            : [],
-          reports: Array.isArray(data.communitySocial.reports) ? data.communitySocial.reports : [],
-        });
-      }
       if (Array.isArray(data.camps)) setCamps(data.camps);
       if (Array.isArray(data.notifications)) setNotifications(data.notifications);
       if (Array.isArray(data.notices)) setNotices(data.notices);
       if (data.siteSettings) setSiteSettings(data.siteSettings);
-      if ('siteContent' in data) setSiteContent(mergeSiteContent(data.siteContent));
       if (data.statsSummary) setStatsSummary(data.statsSummary);
 
       if (pendingCertLinkRef.current) {
@@ -472,7 +406,6 @@ export default function App() {
         if (Array.isArray(cached.donors)) setDonors(cached.donors);
         if (Array.isArray(cached.requests)) setRequests(cached.requests);
         if (cached.siteSettings) setSiteSettings(cached.siteSettings);
-        if ('siteContent' in cached) setSiteContent(mergeSiteContent((cached as any).siteContent));
         if (cached.statsSummary) setStatsSummary(cached.statsSummary);
         showToast('Offline: Showing cached data.');
       }
@@ -500,7 +433,6 @@ export default function App() {
       if (Array.isArray(data.allNotifications)) setAllNotifications(data.allNotifications);
       if (Array.isArray(data.notices)) setNotices(data.notices);
       if (data.siteSettings) setSiteSettings(data.siteSettings);
-      if ('siteContent' in data) setSiteContent(mergeSiteContent(data.siteContent));
       if (Array.isArray(data.userActivityLogs)) setUserActivityLogs(data.userActivityLogs);
       if (Array.isArray(data.adminAuditLogs)) setAdminAuditLogs(data.adminAuditLogs);
       refreshStats();
@@ -536,156 +468,7 @@ export default function App() {
     }
   }, [activeTab, authUser?.role, loadSuperAdminOverview]);
 
-  // Real-time WebSocket synchronization with auto-reconnect and state reconciliation
-  const realtimeCallbacksRef = useRef({
-    loadBootstrap,
-    loadSuperAdminOverview,
-    activeTab,
-    isSuperAdmin: authUser?.role === 'super_admin',
-  });
-  useEffect(() => {
-    realtimeCallbacksRef.current = {
-      loadBootstrap,
-      loadSuperAdminOverview,
-      activeTab,
-      isSuperAdmin: authUser?.role === 'super_admin',
-    };
-  }, [loadBootstrap, loadSuperAdminOverview, activeTab, authUser?.role]);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof WebSocket === 'undefined') return;
-
-    let socket: WebSocket | null = null;
-    let disposed = false;
-    let reconnectAttempt = 0;
-    let reconnectTimer: number | null = null;
-    let syncDebounceTimer: number | null = null;
-    let hasConnectedOnce = false;
-
-    const triggerLiveSync = () => {
-      if (syncDebounceTimer !== null) {
-        window.clearTimeout(syncDebounceTimer);
-      }
-      syncDebounceTimer = window.setTimeout(() => {
-        syncDebounceTimer = null;
-        const {
-          loadBootstrap: syncBootstrap,
-          loadSuperAdminOverview: syncAdmin,
-          activeTab: currentTab,
-          isSuperAdmin,
-        } = realtimeCallbacksRef.current;
-        void syncBootstrap();
-        if (currentTab === 'admin' && isSuperAdmin) {
-          void syncAdmin();
-        }
-      }, 220);
-    };
-
-    const scheduleReconnect = () => {
-      if (disposed || reconnectTimer !== null) return;
-      const delay = Math.min(1000 * Math.pow(2, reconnectAttempt), 15000);
-      reconnectAttempt += 1;
-      reconnectTimer = window.setTimeout(() => {
-        reconnectTimer = null;
-        connect();
-      }, delay);
-    };
-
-    const connect = () => {
-      if (disposed) return;
-      if (socket && (socket.readyState === WebSocket.OPEN || socket.readyState === WebSocket.CONNECTING)) {
-        return;
-      }
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/ws`;
-      try {
-        socket = new WebSocket(wsUrl);
-      } catch {
-        scheduleReconnect();
-        return;
-      }
-
-      socket.onopen = () => {
-        reconnectAttempt = 0;
-        if (hasConnectedOnce) {
-          triggerLiveSync();
-        }
-        hasConnectedOnce = true;
-      };
-
-      socket.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(String(event.data));
-          if (msg?.type === 'sync:changed') {
-            triggerLiveSync();
-          }
-        } catch {
-          // Ignore non-JSON frames
-        }
-      };
-
-      socket.onclose = () => {
-        socket = null;
-        if (!disposed) {
-          scheduleReconnect();
-        }
-      };
-
-      socket.onerror = () => {
-        // onclose will trigger reconnect with backoff
-      };
-    };
-
-    const handleOnlineReconnect = () => {
-      if (reconnectTimer !== null) {
-        window.clearTimeout(reconnectTimer);
-        reconnectTimer = null;
-      }
-      reconnectAttempt = 0;
-      connect();
-      triggerLiveSync();
-    };
-
-    const handleVisibilityReconnect = () => {
-      if (document.visibilityState === 'visible') {
-        if (!socket || socket.readyState !== WebSocket.OPEN) {
-          handleOnlineReconnect();
-        }
-      }
-    };
-
-    connect();
-    window.addEventListener('online', handleOnlineReconnect);
-    document.addEventListener('visibilitychange', handleVisibilityReconnect);
-
-    return () => {
-      disposed = true;
-      window.removeEventListener('online', handleOnlineReconnect);
-      document.removeEventListener('visibilitychange', handleVisibilityReconnect);
-      if (reconnectTimer !== null) window.clearTimeout(reconnectTimer);
-      if (syncDebounceTimer !== null) window.clearTimeout(syncDebounceTimer);
-      if (socket) {
-        socket.onopen = null;
-        socket.onmessage = null;
-        socket.onclose = null;
-        socket.onerror = null;
-        try {
-          socket.close();
-        } catch {
-          // ignore
-        }
-      }
-    };
-  }, []);
-
-  const handleAuthSuccess = (payload: {
-    accessToken: string;
-    user: AuthUser;
-    donor: Donor;
-    rememberMe?: boolean;
-  }) => {
-    const shouldRemember = payload.rememberMe !== false;
-    saveAuthSession(payload.accessToken, shouldRemember, payload.user.email);
+  const handleAuthSuccess = (payload: { accessToken: string; user: AuthUser; donor: Donor }) => {
     accessTokenRef.current = payload.accessToken;
     setAccessToken(payload.accessToken);
     setAuthUser(payload.user);
@@ -706,7 +489,6 @@ export default function App() {
       credentials: 'same-origin',
       headers: authHeaders(),
     }).catch(() => {});
-    clearSavedAuthSession();
     accessTokenRef.current = null;
     setAccessToken(null);
     setAuthUser(null);
@@ -1149,64 +931,6 @@ export default function App() {
     showToast(isActive ? 'Notice activated.' : 'Notice paused.');
   };
 
-  // Executive (President / Secretary / Super Admin): Issue Official Certificate
-  const handleIssueCertificate = async (payload: {
-    donorId: string;
-    achievementName: string;
-    authorizedSigner?: string;
-    notes?: string;
-  }) => {
-    const res = await fetch('/api/admin/certificates/issue', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify(payload),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast(data?.error || 'Failed to issue certificate.');
-      return { ok: false, error: data?.error || 'Failed to issue certificate.' };
-    }
-    if (data.certificate) {
-      setCertificates((prev) =>
-        prev.some((c) => c.id === data.certificate.id) ? prev : [data.certificate, ...prev]
-      );
-    }
-    if (data.donor) {
-      setDonors((prev) => prev.map((d) => (d.id === data.donor.id ? data.donor : d)));
-      if (currentDonor?.id === data.donor.id) setCurrentDonor(data.donor);
-    }
-    if (data.notification && (data.notification.userId === 'all' || data.notification.userId === currentDonor?.id)) {
-      setNotifications((prev) => [data.notification, ...prev]);
-    }
-    showToast(`Official certificate ${data.certificate?.id || ''} issued.`);
-    if (authUser?.role === 'super_admin') loadSuperAdminOverview();
-    return { ok: true, certificate: data.certificate as Certificate | undefined };
-  };
-
-  // Executive (President / Secretary / Super Admin): Make / Revoke Normal Verification Admin
-  const handleManageNormalAdminRole = async (donorId: string, role: 'donor' | 'admin') => {
-    const res = await fetch(`/api/admin/team/${encodeURIComponent(donorId)}/role`, {
-      method: 'PATCH',
-      credentials: 'same-origin',
-      headers: authHeaders({ 'Content-Type': 'application/json' }),
-      body: JSON.stringify({ role }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast(data?.error || 'Failed to update admin role.');
-      return { ok: false, error: data?.error || 'Failed to update admin role.' };
-    }
-    setDonors((prev) => prev.map((d) => (d.id === donorId ? { ...d, role } : d)));
-    showToast(
-      role === 'admin'
-        ? 'Member appointed as Verification Admin.'
-        : 'Verification Admin access revoked.'
-    );
-    if (authUser?.role === 'super_admin') loadSuperAdminOverview();
-    return { ok: true };
-  };
-
   // Super Admin: Save / Reset Site Settings
   const handleSaveSiteSettings = async (settings: SiteSettings) => {
     const res = await fetch('/api/super-admin/site-settings', {
@@ -1238,46 +962,6 @@ export default function App() {
     }
     setSiteSettings(data.siteSettings);
     showToast('Site appearance reset to system defaults.');
-    loadSuperAdminOverview();
-  };
-
-  // Super Admin: Save / Reset Full-Website CMS Content
-  const handleSaveSiteContent = async (content: SiteContent): Promise<boolean> => {
-    try {
-      const res = await fetch('/api/super-admin/site-content', {
-        method: 'PUT',
-        credentials: 'same-origin',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(content),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data?.error || 'Failed to save website content changes.');
-        return false;
-      }
-      setSiteContent(mergeSiteContent(data.siteContent));
-      showToast('Website content published live across all pages.');
-      loadSuperAdminOverview();
-      return true;
-    } catch {
-      showToast('Network error while saving website content.');
-      return false;
-    }
-  };
-
-  const handleResetSiteContent = async () => {
-    const res = await fetch('/api/super-admin/site-content/reset', {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: authHeaders(),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      showToast(data?.error || 'Failed to reset website content.');
-      return;
-    }
-    setSiteContent(DEFAULT_SITE_CONTENT);
-    showToast('Website content reset to built-in defaults.');
     loadSuperAdminOverview();
   };
 
@@ -1383,102 +1067,37 @@ export default function App() {
     loadSuperAdminOverview();
   };
 
-  // Community Social Network (server-authoritative & authenticated)
-  const handleReactPost = async (postId: string, reactionType: ReactionType) => {
+  // Community Posts (server-authoritative & authenticated)
+  const handleLikePost = async (postId: string) => {
     if (!authUser) {
       setIsAuthModalOpen(true);
-      showToast('Please sign in to react to community posts.');
+      showToast('Please sign in to like community posts.');
       return;
     }
     try {
-      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/react`, {
+      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/like`, {
         method: 'POST',
         credentials: 'same-origin',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ reactionType }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        showToast(data?.error || 'Unable to update reaction right now.');
+        showToast(data?.error || 'Unable to update like right now.');
         return;
       }
       setPosts((prev) =>
         prev.map((p) =>
           p.id === postId
-            ? {
-                ...p,
-                hasLiked: Boolean(data.hasLiked),
-                userReaction: data.userReaction ?? null,
-                reactions: data.reactions ?? p.reactions,
-                likesCount: Number(data.likesCount ?? p.likesCount),
-              }
+            ? { ...p, hasLiked: Boolean(data.hasLiked), likesCount: Number(data.likesCount ?? p.likesCount) }
             : p
         )
       );
     } catch {
-      showToast('Network error while reacting to post.');
+      showToast('Network error while liking post.');
     }
   };
 
-  const handleBookmarkPost = async (postId: string) => {
-    if (!authUser) {
-      setIsAuthModalOpen(true);
-      showToast('Please sign in to save posts.');
-      return;
-    }
-    try {
-      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/bookmark`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data?.error || 'Unable to save post.');
-        return;
-      }
-      const nextSaved = Boolean(data.isBookmarked);
-      setPosts((prev) =>
-        prev.map((p) => (p.id === postId ? { ...p, isBookmarked: nextSaved } : p))
-      );
-      setCommunitySocial((prev) => ({
-        ...prev,
-        bookmarkedPostIds: nextSaved
-          ? Array.from(new Set([...prev.bookmarkedPostIds, postId]))
-          : prev.bookmarkedPostIds.filter((id) => id !== postId),
-      }));
-      showToast(nextSaved ? 'Saved to your bookmarked posts.' : 'Removed from saved posts.');
-    } catch {
-      showToast('Network error while saving post.');
-    }
-  };
-
-  const handlePinPost = async (postId: string) => {
-    if (!authUser) return;
-    try {
-      const res = await fetch(`/api/posts/${encodeURIComponent(postId)}/pin`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data?.error || 'Unable to update pinned status.');
-        return;
-      }
-      const nextPinned = Boolean(data.isPinned);
-      setPosts((prev) =>
-        prev
-          .map((p) => (p.id === postId ? { ...p, isPinned: nextPinned } : p))
-          .sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)))
-      );
-      showToast(nextPinned ? 'Post pinned to top of Community.' : 'Post unpinned.');
-    } catch {
-      showToast('Network error while pinning post.');
-    }
-  };
-
-  const handleAddComment = async (postId: string, text: string, parentId?: string) => {
+  const handleAddComment = async (postId: string, text: string) => {
     if (!authUser) {
       setIsAuthModalOpen(true);
       showToast('Please sign in to comment on posts.');
@@ -1489,7 +1108,7 @@ export default function App() {
         method: 'POST',
         credentials: 'same-origin',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ text, parentId }),
+        body: JSON.stringify({ text }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1504,63 +1123,30 @@ export default function App() {
     }
   };
 
-  const handleDeleteComment = async (postId: string, commentId: string) => {
-    if (!authUser) return;
-    try {
-      const res = await fetch(
-        `/api/posts/${encodeURIComponent(postId)}/comments/${encodeURIComponent(commentId)}`,
-        {
-          method: 'DELETE',
-          credentials: 'same-origin',
-          headers: authHeaders(),
-        }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data?.error || 'Unable to delete comment.');
-        return;
-      }
-      setPosts((prev) =>
-        prev.map((p) => (p.id === postId ? { ...p, comments: data.comments || p.comments } : p))
-      );
-      showToast('Comment removed.');
-    } catch {
-      showToast('Network error while deleting comment.');
-    }
-  };
-
-  const handleCreatePost = async (payload: {
-    postType: CommunityPostType;
-    content: string;
-    imageUrl?: string;
-    visibility: PostVisibility;
-    isPinned?: boolean;
-  }): Promise<boolean> => {
+  const handleCreatePost = async (
+    newPost: Omit<CommunityPost, 'id' | 'likesCount' | 'comments' | 'timestamp'>
+  ) => {
     if (!authUser) {
       setIsAuthModalOpen(true);
       showToast('Please sign in to share a community post.');
-      return false;
+      return;
     }
     try {
       const res = await fetch('/api/posts', {
         method: 'POST',
         credentials: 'same-origin',
         headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(payload),
+        body: JSON.stringify(newPost),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         showToast(data?.error || 'Failed to publish post.');
-        return false;
+        return;
       }
-      setPosts((prev) =>
-        [data.post, ...prev].sort((a, b) => Number(Boolean(b.isPinned)) - Number(Boolean(a.isPinned)))
-      );
-      showToast('Published to Sondhani Community!');
-      return true;
+      setPosts((prev) => [data.post, ...prev]);
+      showToast('Community story published!');
     } catch {
       showToast('Network error while publishing post.');
-      return false;
     }
   };
 
@@ -1584,184 +1170,6 @@ export default function App() {
       showToast('Community post deleted.');
     } catch {
       showToast('Network error while deleting post.');
-    }
-  };
-
-  const handleFollowToggle = async (targetDonorId: string) => {
-    if (!authUser || !currentDonor) {
-      setIsAuthModalOpen(true);
-      showToast('Please sign in to follow SZMC members.');
-      return;
-    }
-    try {
-      const res = await fetch(`/api/community/follow/${encodeURIComponent(targetDonorId)}`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data?.error || 'Unable to update follow status.');
-        return;
-      }
-      const isFollowing = Boolean(data.isFollowing);
-      setCommunitySocial((prev) => {
-        const nextFollowing = isFollowing
-          ? Array.from(new Set([...prev.followingIds, targetDonorId]))
-          : prev.followingIds.filter((id) => id !== targetDonorId);
-        const prevCount = prev.followerCounts[targetDonorId] ?? 0;
-        return {
-          ...prev,
-          followingIds: nextFollowing,
-          followerCounts: {
-            ...prev.followerCounts,
-            [targetDonorId]: Math.max(0, prevCount + (isFollowing ? 1 : -1)),
-          },
-          followingMap: {
-            ...prev.followingMap,
-            [currentDonor.id]: nextFollowing,
-          },
-        };
-      });
-      const targetName = donors.find((d) => d.id === targetDonorId)?.fullName ?? 'member';
-      showToast(isFollowing ? `Following ${targetName}.` : `Unfollowed ${targetName}.`);
-    } catch {
-      showToast('Network error while updating connection.');
-    }
-  };
-
-  const handleBlockToggle = async (targetDonorId: string, donorName: string) => {
-    if (!authUser || !currentDonor) {
-      setIsAuthModalOpen(true);
-      return;
-    }
-    try {
-      const res = await fetch(`/api/community/block/${encodeURIComponent(targetDonorId)}`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data?.error || 'Unable to update block setting.');
-        return;
-      }
-      const isBlocked = Boolean(data.isBlocked);
-      setCommunitySocial((prev) => {
-        const nextBlocked = isBlocked
-          ? Array.from(new Set([...prev.blockedDonorIds, targetDonorId]))
-          : prev.blockedDonorIds.filter((id) => id !== targetDonorId);
-        const nextFollowing = isBlocked
-          ? prev.followingIds.filter((id) => id !== targetDonorId)
-          : prev.followingIds;
-        return {
-          ...prev,
-          blockedDonorIds: nextBlocked,
-          followingIds: nextFollowing,
-          followingMap: {
-            ...prev.followingMap,
-            [currentDonor.id]: nextFollowing,
-          },
-        };
-      });
-      if (isBlocked) {
-        setPosts((prev) => prev.filter((p) => p.authorId !== targetDonorId));
-        showToast(`${donorName} blocked. Their posts are hidden from your feed.`);
-      } else {
-        showToast(`${donorName} unblocked.`);
-        loadBootstrap();
-      }
-    } catch {
-      showToast('Network error while updating block setting.');
-    }
-  };
-
-  const handleReportPost = async (payload: {
-    postId: string;
-    commentId?: string;
-    reason: ReportReason;
-    details?: string;
-  }): Promise<boolean> => {
-    if (!authUser) {
-      setIsAuthModalOpen(true);
-      return false;
-    }
-    try {
-      const res = await fetch('/api/community/report', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data?.error || 'Unable to submit report.');
-        return false;
-      }
-      showToast('Report submitted to Sondhani moderators. Thank you.');
-      return true;
-    } catch {
-      showToast('Network error while submitting report.');
-      return false;
-    }
-  };
-
-  const handleResolveReport = async (
-    reportId: string,
-    action: 'dismiss' | 'resolve' | 'remove_post'
-  ) => {
-    if (!authUser) return;
-    try {
-      const res = await fetch(`/api/community/reports/${encodeURIComponent(reportId)}/resolve`, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: authHeaders({ 'Content-Type': 'application/json' }),
-        body: JSON.stringify({ action }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        showToast(data?.error || 'Unable to moderate report.');
-        return;
-      }
-      setCommunitySocial((prev) => ({
-        ...prev,
-        reports: (prev.reports ?? []).map((r) =>
-          r.id === reportId ? { ...r, status: data.status ?? 'resolved' } : r
-        ),
-      }));
-      if (data.removedPostId) {
-        setPosts((prev) => prev.filter((p) => p.id !== data.removedPostId));
-      }
-      showToast(
-        action === 'remove_post'
-          ? 'Reported post removed and report resolved.'
-          : 'Moderation report updated.'
-      );
-    } catch {
-      showToast('Network error while moderating report.');
-    }
-  };
-
-  const handleSharePost = async (post: CommunityPost) => {
-    if (typeof window === 'undefined') return;
-    const shareUrl = `${window.location.origin}/?tab=community&post=${encodeURIComponent(post.id)}`;
-    try {
-      if (navigator.share) {
-        await navigator.share({
-          title: `${post.authorName} on Sondhani SZMC Community`,
-          text: post.content.slice(0, 140),
-          url: shareUrl,
-        });
-        return;
-      }
-    } catch {
-      // fall through to clipboard copy
-    }
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      showToast('Community post link copied to clipboard.');
-    } catch {
-      showToast('Unable to copy link in this browser.');
     }
   };
 
@@ -1982,32 +1390,9 @@ export default function App() {
       <Navbar
         currentTab={activeTab}
         setCurrentTab={(tab) => navigateTab(tab)}
-        onSelectWork={(workId, pillarId = 'all') => {
-          setSelectedWorkPillar(workId ? 'all' : pillarId);
-          setFocusedWorkId(workId || null);
-          navigateTab('our_works');
-          if (typeof window !== 'undefined') {
-            const url = new URL(window.location.href);
-            url.searchParams.set('tab', 'our_works');
-            if (workId) {
-              url.searchParams.set('work', workId);
-            } else {
-              url.searchParams.delete('work');
-            }
-            window.history.replaceState({}, '', `${url.pathname}${url.search}`);
-            if (!workId) {
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }
-          }
-        }}
-        onSelectAboutSection={(section) => {
-          setFocusedAboutSection(section);
-          navigateTab('about');
-        }}
         currentDonor={currentDonor}
         authUser={authUser}
         notifications={notifications}
-        notices={notices}
         siteSettings={siteSettings}
         variant={isFindBloodPage ? 'atmospheric' : isBloodRequestsPage ? 'requests' : 'default'}
         themeMode={siteSettings.themeMode}
@@ -2016,20 +1401,6 @@ export default function App() {
         onDonorSearchChange={setFindBloodSearchQuery}
         donorSearchInputRef={findBloodSearchInputRef}
         onOpenNotifications={() => setIsNotificationDrawerOpen(true)}
-        onOpenNoticeBoard={() => {
-          const scrollToBoard = () => {
-            const el = document.getElementById('notice-board');
-            if (el) {
-              el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }
-          };
-          if (activeTab === 'home') {
-            scrollToBoard();
-          } else {
-            navigateTab('home');
-            window.setTimeout(scrollToBoard, 120);
-          }
-        }}
         onOpenEmergencyModal={() => setIsRequestModalOpen(true)}
         onOpenVerifyCert={() => {
           setVerifyCertId('');
@@ -2040,10 +1411,10 @@ export default function App() {
         onLogout={handleLogout}
       />
 
-      {/* Critical Emergency Banner (Notice now scrolls in the top crimson bar above navbar) */}
+      {/* Official Notices & Emergency Banners */}
       {!isFindBloodPage && !isBloodRequestsPage && (
         activeTab === 'home' ? (
-          <div className="fixed top-4 inset-x-0 z-40 px-3 sm:px-6 pointer-events-none flex flex-col gap-2.5">
+          <div className="fixed top-[66px] sm:top-[76px] inset-x-0 z-40 px-3 sm:px-6 pointer-events-none flex flex-col gap-2.5">
             <AnimatePresence>
               {siteSettings.showEmergencyBanner &&
                 showHomeEmergencyPopup &&
@@ -2066,10 +1437,29 @@ export default function App() {
                     />
                   </motion.div>
                 )}
+
+              {showHomeNoticePopup && (
+                <motion.div
+                  key="home-notice-popup"
+                  initial={{ opacity: 0, y: -18, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: -12, scale: 0.97 }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                  className="pointer-events-auto"
+                >
+                  <NoticeBanner
+                    notices={notices}
+                    isPopup
+                    onOpenNotifications={() => setIsNotificationDrawerOpen(true)}
+                  />
+                </motion.div>
+              )}
             </AnimatePresence>
           </div>
         ) : (
           <div className="relative z-20">
+            <NoticeBanner notices={notices} onOpenNotifications={() => setIsNotificationDrawerOpen(true)} />
+
             {/* Critical Emergency Banner */}
             {siteSettings.showEmergencyBanner && (
               <EmergencyBanner
@@ -2083,12 +1473,11 @@ export default function App() {
       )}
 
       {/* Main View Area */}
-      <main className={`relative z-10 flex-1 flex flex-col ${isFindBloodPage || isBloodRequestsPage ? 'pb-0' : activeTab === 'home' ? 'pb-16 md:pb-0' : 'pb-20 md:pb-8'}`}>
+      <main className={`relative z-10 flex-1 flex flex-col ${isFindBloodPage || isBloodRequestsPage ? 'pb-0' : 'pb-20 md:pb-8'}`}>
         {activeTab === 'home' && (
           <div>
             <HeroSection
               siteSettings={siteSettings}
-              homepageContent={siteContent.homepage}
               statsSummary={statsSummary}
               onFindBlood={() => {
                 setFindBloodInitialGroup('ALL');
@@ -2122,7 +1511,6 @@ export default function App() {
             />
             {siteSettings.showJourneySection && (
               <JourneySection
-                homepageContent={siteContent.homepage}
                 onStartJourney={() => {
                   if (!authUser) {
                     setAuthModalInitialMode('signup');
@@ -2137,60 +1525,11 @@ export default function App() {
                 onExploreCommunity={() => navigateTab('community')}
               />
             )}
-            <OnGoingProjectsSection
-              projects={siteContent.ongoingProjects}
-              homepageContent={siteContent.homepage}
-              onSeeAllProjects={() => {
-                setSelectedWorkPillar('all');
-                setFocusedWorkId(null);
-                navigateTab('our_works');
-              }}
-              onNavigateTab={(tab) => navigateTab(tab)}
-              onSelectWork={(workId) => {
-                setSelectedWorkPillar('all');
-                setFocusedWorkId(workId);
-                navigateTab('our_works');
-              }}
-            />
             <OurCommunitySection
               campsCount={camps.length}
               postsCount={posts.length}
               verifiedDonationsCount={statsSummary?.totalVerifiedDonations ?? 0}
-              homepageContent={siteContent.homepage}
               onNavigate={(tab) => navigateTab(tab)}
-            />
-            <LeadershipSections
-              executiveMembers={siteContent.executiveCommittee}
-              advisoryMembers={siteContent.advisoryCommittee}
-              homepageContent={siteContent.homepage}
-              onSeeAllCommittee={(committee) => {
-                setSelectedCommittee(committee);
-                navigateTab('leadership');
-                if (typeof window !== 'undefined') {
-                  const url = new URL(window.location.href);
-                  url.searchParams.set('tab', 'leadership');
-                  url.searchParams.set('committee', committee);
-                  window.history.replaceState({}, '', `${url.pathname}${url.search}`);
-                }
-              }}
-            />
-            <EventsNewsSection
-              events={siteContent.eventsAndNews}
-              homepageContent={siteContent.homepage}
-              onSeeAllEvents={() => navigateTab('events_news')}
-            />
-            <NoticeBoardSection
-              notices={notices}
-              siteSettings={siteSettings}
-              homepageContent={siteContent.homepage}
-              onNotify={showToast}
-            />
-            <DonationCampaignsSection
-              campaigns={siteContent.donationCampaigns}
-              homepageContent={siteContent.homepage}
-              siteSettings={siteSettings}
-              onNavigateContact={() => navigateTab('contact')}
-              onNotify={showToast}
             />
           </div>
         )}
@@ -2310,34 +1649,18 @@ export default function App() {
         {activeTab === 'community' && (
           <CommunityView
             posts={posts}
-            donors={donors}
-            certificates={certificates}
             currentDonor={currentDonor}
-            social={communitySocial}
-            focusedPostId={focusedCommunityPostId}
-            onClearFocusedPost={() => setFocusedCommunityPostId(null)}
-            authToken={accessToken}
-            onSelectDonor={(donor) => navigateTab('profile', { donor })}
-            onGoToBloodRequests={() => {
-              navigateTab('blood_requests');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onReactPost={handleReactPost}
-            onBookmarkPost={handleBookmarkPost}
-            onPinPost={handlePinPost}
+            authUser={authUser}
+            onLikePost={handleLikePost}
             onAddComment={handleAddComment}
-            onDeleteComment={handleDeleteComment}
             onCreatePost={handleCreatePost}
             onDeletePost={handleDeletePost}
-            onFollowToggle={handleFollowToggle}
-            onBlockToggle={handleBlockToggle}
-            onReportPost={handleReportPost}
-            onResolveReport={handleResolveReport}
-            onSharePost={handleSharePost}
             onRequireAuth={() => {
               setIsAuthModalOpen(true);
-              showToast('Please sign in to connect, react, or share in Sondhani Community.');
+              showToast('Please sign in to publish, like, or comment on stories.');
             }}
+            onNotify={showToast}
+            accessToken={accessToken}
           />
         )}
 
@@ -2368,12 +1691,10 @@ export default function App() {
             donors={donors}
             certificates={certificates}
             posts={posts}
-            communityReports={communitySocial.reports || []}
             camps={camps}
             notices={notices}
             notifications={allNotifications.length > 0 ? allNotifications : notifications}
             siteSettings={siteSettings}
-            siteContent={siteContent}
             userActivityLogs={userActivityLogs}
             adminAuditLogs={adminAuditLogs}
             onOpenAuth={() => setIsAuthModalOpen(true)}
@@ -2387,17 +1708,9 @@ export default function App() {
             onVerifyDonor={handleVerifyDonor}
             onPublishNotice={handlePublishNotice}
             onToggleNotice={handleToggleNotice}
-            onIssueCertificate={handleIssueCertificate}
-            onDeletePost={handleDeletePost}
-            onPinPost={handlePinPost}
-            onResolveReport={handleResolveReport}
-            onManageNormalAdminRole={handleManageNormalAdminRole}
             onPreviewSettings={setSiteSettings}
             onSaveSiteSettings={handleSaveSiteSettings}
             onResetSiteSettings={handleResetSiteSettings}
-            onPreviewSiteContent={setSiteContent}
-            onSaveSiteContent={handleSaveSiteContent}
-            onResetSiteContent={handleResetSiteContent}
             onChangeUserRole={handleChangeUserRole}
             onChangeUserStatus={handleChangeUserStatus}
             onBroadcastNotification={handleBroadcastNotification}
@@ -2406,47 +1719,9 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'our_works' && (
-          <OurWorksView
-            initialPillar={selectedWorkPillar}
-            focusedWorkId={focusedWorkId}
-            onClearFocus={() => setFocusedWorkId(null)}
-            onNavigate={(tab) => navigateTab(tab)}
-            onOpenEmergencyModal={() => setIsRequestModalOpen(true)}
-          />
-        )}
-
-        {activeTab === 'leadership' && (
-          <CommitteeDirectoryView
-            initialCommittee={selectedCommittee}
-            executiveMembers={siteContent.executiveCommittee}
-            advisoryMembers={siteContent.advisoryCommittee}
-            onCommitteeChange={(committee) => {
-              setSelectedCommittee(committee);
-              if (typeof window !== 'undefined') {
-                const url = new URL(window.location.href);
-                url.searchParams.set('tab', 'leadership');
-                url.searchParams.set('committee', committee);
-                window.history.replaceState({}, '', `${url.pathname}${url.search}`);
-              }
-            }}
-            onNavigate={(tab) => navigateTab(tab)}
-          />
-        )}
-
-        {activeTab === 'events_news' && (
-          <EventsNewsArchiveView
-            events={siteContent.eventsAndNews}
-            onNavigate={(tab) => navigateTab(tab)}
-          />
-        )}
-
         {activeTab === 'about' && (
           <AboutView
             siteSettings={siteSettings}
-            siteContent={siteContent}
-            focusSection={focusedAboutSection}
-            onClearFocusSection={() => setFocusedAboutSection(null)}
             onNavigate={(tab) => navigateTab(tab)}
             onBecomeDonor={() => {
               if (!authUser) {
@@ -2464,7 +1739,6 @@ export default function App() {
         {activeTab === 'contact' && (
           <ContactHelpView
             siteSettings={siteSettings}
-            siteContent={siteContent}
             onPostEmergency={() => setIsRequestModalOpen(true)}
             onNavigate={(tab) => navigateTab(tab)}
             onNotify={showToast}
@@ -2555,15 +1829,6 @@ export default function App() {
             else navigateTab('profile');
           } else if (notif.type === 'achievement') {
             navigateTab('profile');
-          } else if (notif.type === 'community') {
-            if (notif.entityId && donors.some((d) => d.id === notif.entityId)) {
-              const target = donors.find((d) => d.id === notif.entityId);
-              if (target) navigateTab('profile', { donor: target });
-              else navigateTab('community');
-            } else {
-              if (notif.entityId) setFocusedCommunityPostId(notif.entityId);
-              navigateTab('community');
-            }
           }
           setIsNotificationDrawerOpen(false);
         }}
@@ -2599,7 +1864,8 @@ export default function App() {
         canInspectResponders={Boolean(
           authUser &&
             selectedEmergencyRequest &&
-            (isStaffRole(authUser.role) ||
+            (authUser.role === 'admin' ||
+              authUser.role === 'super_admin' ||
               (selectedEmergencyRequest.requesterDonorId &&
                 selectedEmergencyRequest.requesterDonorId === authUser.donorId))
         )}
@@ -2691,7 +1957,7 @@ export default function App() {
         }}
         onSelectDonor={(donor) => navigateTab('profile', { donor })}
         onSelectRequest={(req) => setSelectedEmergencyRequest(req)}
-        isStaff={isStaffRole(authUser?.role)}
+        isStaff={authUser?.role === 'admin' || authUser?.role === 'super_admin'}
         isSignedIn={Boolean(authUser)}
         camps={camps}
         donors={donors}

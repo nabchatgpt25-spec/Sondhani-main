@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import {
   ShieldCheck,
   Phone,
@@ -17,13 +17,9 @@ import {
   FileText,
   AlertTriangle,
   HelpCircle,
-  Target,
-  Compass,
-  Users,
 } from 'lucide-react';
-import { SiteContent, SiteSettings } from '../../types';
+import { SiteSettings } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
-import { DEFAULT_SITE_CONTENT } from '../../data/defaultSiteContent';
 import { Button, Card } from '../ui';
 import { SondhaniLogo } from '../common/SondhaniLogo';
 
@@ -56,94 +52,58 @@ const PublicPageShell: React.FC<PublicPageShellProps> = ({
   </article>
 );
 
-export type AboutSectionKey = 'background' | 'mission' | 'committee';
-
 interface AboutViewProps {
   siteSettings?: SiteSettings;
-  siteContent?: SiteContent;
-  focusSection?: AboutSectionKey | null;
-  onClearFocusSection?: () => void;
   onNavigate: (tab: string) => void;
   onBecomeDonor: () => void;
 }
 
 export const AboutView: React.FC<AboutViewProps> = ({
   siteSettings = DEFAULT_SITE_SETTINGS,
-  siteContent = DEFAULT_SITE_CONTENT,
-  focusSection = null,
-  onClearFocusSection,
   onNavigate,
   onBecomeDonor,
 }) => {
-  const [highlightedSection, setHighlightedSection] = useState<AboutSectionKey | null>(focusSection);
-
-  useEffect(() => {
-    if (!focusSection) return;
-    setHighlightedSection(focusSection);
-    const scrollTimer = window.setTimeout(() => {
-      const el = document.getElementById(`about-${focusSection}`);
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
-    }, 80);
-    const clearTimer = window.setTimeout(() => {
-      setHighlightedSection((prev) => (prev === focusSection ? null : prev));
-      onClearFocusSection?.();
-    }, 3000);
-    return () => {
-      window.clearTimeout(scrollTimer);
-      window.clearTimeout(clearTimer);
-    };
-  }, [focusSection, onClearFocusSection]);
-
-  const about = siteContent.about;
-  const objectives = about.objectives;
-  const pillarIcons = [Siren, Award, ShieldCheck];
-  const pillars = about.pillars.map((p, idx) => ({
-    ...p,
-    icon: pillarIcons[idx % pillarIcons.length],
-  }));
-  const executivePreview = siteContent.executiveCommittee.slice(0, 6);
+  const pillars = [
+    {
+      num: '01',
+      title: '24/7 Clinical Dispatch',
+      desc: 'Students, interns, and alumni coordinate round-the-clock compatibility matching for SZMC emergency wards, thalassemia care, and surgical theatres.',
+      icon: Siren,
+    },
+    {
+      num: '02',
+      title: 'Verified Records & QR Honour',
+      desc: 'Every logged unit undergoes executive verification before updating a donor passport, milestone tier, or QR-verifiable Certificate of Honour.',
+      icon: Award,
+    },
+    {
+      num: '03',
+      title: 'Zero Commercialization',
+      desc: 'Sondhani SZMC operates strictly on voluntary, unpaid blood donation. Personal phone numbers remain shielded behind mediated emergency dispatch.',
+      icon: ShieldCheck,
+    },
+  ];
 
   return (
     <PublicPageShell
       kicker="Institutional Charter · Shaheed Ziaur Rahman Medical College"
       title={`About ${siteSettings.brandName}`}
-      subtitle={about.pageSubtitle}
+      subtitle="A student-led voluntary blood donation collective serving Shaheed Ziaur Rahman Medical College Hospital and the wider Bogura community."
     >
-      <section
-        id="about-background"
-        className={`scroll-mt-8 rounded-2xl transition-all ${
-          highlightedSection === 'background' ? 'ring-2 ring-[var(--accent-primary)]/35 p-3 -m-3' : ''
-        }`}
-      >
-        <div className="mb-4 flex items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-[0.1em] text-[var(--accent-primary)] dark:text-[#F4A5B5]">
-          <span>01</span>
-          <span aria-hidden="true">·</span>
-          <span>{about.backgroundHeading}</span>
-        </div>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
         <div className="lg:col-span-7 space-y-5 max-w-2xl text-[15px] text-[var(--text-secondary)] leading-[1.75]">
-          {about.backgroundParagraphs.map((para, idx) => (
-            <p
-              key={idx}
-              className={
-                idx === 0
-                  ? 'first-letter:text-4xl first-letter:font-editorial first-letter:font-bold first-letter:float-left first-letter:mr-2.5 first-letter:leading-none first-letter:text-[var(--accent-primary)]'
-                  : undefined
-              }
-            >
-              {para}
-            </p>
-          ))}
-          {about.pullQuote && (
-            <blockquote className="py-4 my-2 border-y border-[var(--border-subtle)] font-editorial italic text-xl sm:text-2xl text-[var(--text-primary)] leading-snug">
-              {about.pullQuote}
-            </blockquote>
-          )}
-          {about.closingNote && (
-            <p className="text-sm text-[var(--text-muted)]">{about.closingNote}</p>
-          )}
+          <p className="first-letter:text-4xl first-letter:font-editorial first-letter:font-bold first-letter:float-left first-letter:mr-2.5 first-letter:leading-none first-letter:text-[var(--accent-primary)]">
+            Founded by medical students committed to clinical solidarity, Sondhani SZMC bridges the urgent gap between hospital patients in Bogura and verified student donors across every MBBS batch and campus hostel.
+          </p>
+          <p>
+            Instead of chaotic group messages or exposed personal phone spreadsheets, our registry keeps donor availability, 90-day rest intervals, and ward-level emergency dispatches in one auditable campus platform.
+          </p>
+          <blockquote className="py-4 my-2 border-y border-[var(--border-subtle)] font-editorial italic text-xl sm:text-2xl text-[var(--text-primary)] leading-snug">
+            &ldquo;No patient at SZMC should ever wait for a compatible unit when our medical community stands ready beside them.&rdquo;
+          </blockquote>
+          <p className="text-sm text-[var(--text-muted)]">
+            Every donation certificate issued on this platform carries a unique serial identifier verifiable by hospital coordinators and institutional officials.
+          </p>
         </div>
 
         <Card padding="lg" className="lg:col-span-5 space-y-4">
@@ -197,135 +157,11 @@ export const AboutView: React.FC<AboutViewProps> = ({
             </Button>
           </div>
         </Card>
-        </div>
-      </section>
-
-      {/* 02. Mission, Vision & Objectives */}
-      <section
-        id="about-mission"
-        className={`scroll-mt-8 space-y-5 pt-2 rounded-2xl transition-all ${
-          highlightedSection === 'mission' ? 'ring-2 ring-[var(--accent-primary)]/35 p-4 -m-4' : ''
-        }`}
-      >
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-[0.1em] text-[var(--accent-primary)] dark:text-[#F4A5B5]">
-            <span>02</span>
-            <span aria-hidden="true">·</span>
-            <span>Mission, Vision &amp; Objectives</span>
-          </div>
-          <h2 className="font-display text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
-            Guided by Voluntary Service &amp; Clinical Empathy
-          </h2>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <Card padding="lg" className="space-y-3">
-            <div className="flex items-center gap-2.5 text-[var(--accent-primary)] dark:text-[#F4A5B5]">
-              <Target className="w-5 h-5 shrink-0" />
-              <h3 className="font-display font-bold text-lg text-[var(--text-primary)]">
-                {about.missionHeading}
-              </h3>
-            </div>
-            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              {about.missionText}
-            </p>
-          </Card>
-
-          <Card padding="lg" className="space-y-3">
-            <div className="flex items-center gap-2.5 text-[var(--accent-primary)] dark:text-[#F4A5B5]">
-              <Compass className="w-5 h-5 shrink-0" />
-              <h3 className="font-display font-bold text-lg text-[var(--text-primary)]">
-                {about.visionHeading}
-              </h3>
-            </div>
-            <p className="text-sm text-[var(--text-secondary)] leading-relaxed">
-              {about.visionText}
-            </p>
-          </Card>
-        </div>
-
-        <Card padding="lg" className="space-y-3.5">
-          <h3 className="font-display font-bold text-base text-[var(--text-primary)]">
-            {about.objectivesHeading}
-          </h3>
-          <ul className="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm text-[var(--text-secondary)]">
-            {objectives.map((goal, index) => (
-              <li key={`${index}-${goal}`} className="flex items-start gap-2.5">
-                <span className="font-mono text-xs font-bold tabular-nums text-[var(--accent-primary)] dark:text-[#F4A5B5] mt-0.5 shrink-0">
-                  0{index + 1}
-                </span>
-                <span className="leading-relaxed">{goal}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </section>
-
-      {/* 03. Executive Committee */}
-      <section
-        id="about-committee"
-        className={`scroll-mt-8 space-y-5 pt-2 rounded-2xl transition-all ${
-          highlightedSection === 'committee' ? 'ring-2 ring-[var(--accent-primary)]/35 p-4 -m-4' : ''
-        }`}
-      >
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 text-[11px] font-mono font-semibold uppercase tracking-[0.1em] text-[var(--accent-primary)] dark:text-[#F4A5B5]">
-              <span>03</span>
-              <span aria-hidden="true">·</span>
-              <span>Executive Committee</span>
-            </div>
-            <h2 className="font-display text-2xl sm:text-3xl font-bold text-[var(--text-primary)]">
-              Sondhani SZMC Unit Leadership &amp; Portfolios
-            </h2>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="primary"
-              size="sm"
-              onClick={() => onNavigate('leadership')}
-              leftIcon={<Users className="w-4 h-4" />}
-            >
-              See All Committees
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => onNavigate('contact')}
-            >
-              Contact Unit Office
-            </Button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {executivePreview.map((seat, idx) => (
-            <Card key={seat.id} padding="md" className="space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-                <span className="font-mono font-semibold tabular-nums text-[var(--accent-primary)] dark:text-[#F4A5B5]">
-                  0{idx + 1}
-                </span>
-                <span className="truncate">{seat.officeDesk}</span>
-              </div>
-              <div>
-                <h3 className="font-display font-bold text-base text-[var(--text-primary)]">
-                  {seat.designation}
-                </h3>
-                <p className="text-xs font-medium text-[var(--accent-primary)] dark:text-[#F4A5B5]">
-                  {seat.name}
-                </p>
-              </div>
-              <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-                {seat.bio}
-              </p>
-            </Card>
-          ))}
-        </div>
-      </section>
+      </div>
 
       <section className="space-y-4 pt-2">
         <h2 className="text-[11px] font-mono font-semibold uppercase tracking-[0.1em] text-[var(--text-muted)]">
-          {about.pillarsHeading}
+          Operating Principles
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {pillars.map((item) => {
@@ -355,22 +191,38 @@ export const AboutView: React.FC<AboutViewProps> = ({
 
 interface ContactHelpViewProps {
   siteSettings?: SiteSettings;
-  siteContent?: SiteContent;
   onPostEmergency: () => void;
   onNavigate: (tab: string) => void;
   onNotify?: (msg: string) => void;
 }
 
+const HELP_FAQS = [
+  {
+    q: 'How soon can an attendant receive blood for an SZMC emergency?',
+    a: 'Use "Emergency Request" from any page to submit the patient ward, blood group, and units needed. Verified critical calls appear immediately in the Emergency Banner and alert matching campus donors.',
+  },
+  {
+    q: 'Why are donor and attendant phone numbers masked publicly?',
+    a: 'To prevent unsolicited calls and protect student privacy, attendant numbers are masked until a registered donor pledges to respond, and donor numbers are mediated through Sondhani Desk unless the donor chooses direct contact.',
+  },
+  {
+    q: 'Does a green "Available" badge mean I am medically cleared to donate?',
+    a: 'No. The portal tracks the standard 90-day whole blood rest interval purely as an informational estimate. Final donor clearance always depends on hemoglobin testing and clinical screening at the SZMC Blood Bank.',
+  },
+  {
+    q: 'How do I earn official Sondhani SZMC certificates and milestone badges?',
+    a: 'Log your completed donation from the Donor Portal with hospital slip or camp proof. Once an authorized executive verifies the submission, your donation count, milestone badges, and QR-verifiable certificate update automatically.',
+  },
+];
+
 export const ContactHelpView: React.FC<ContactHelpViewProps> = ({
   siteSettings = DEFAULT_SITE_SETTINGS,
-  siteContent = DEFAULT_SITE_CONTENT,
   onPostEmergency,
   onNavigate,
   onNotify,
 }) => {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
   const [copiedPhone, setCopiedPhone] = useState(false);
-  const faqs = siteContent.about.faqs;
 
   const handleCopyPhone = async () => {
     try {
@@ -387,7 +239,7 @@ export const ContactHelpView: React.FC<ContactHelpViewProps> = ({
     <PublicPageShell
       kicker="24/7 Campus Support · Sondhani Dispatch"
       title="Contact & Help Desk"
-      subtitle={siteContent.about.contactSubtitle}
+      subtitle="Reach the Sondhani SZMC duty coordinators directly for urgent hospital blood needs, donor verification queries, or certificate support."
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <Card padding="lg" className="lg:col-span-5 space-y-5">
@@ -465,15 +317,15 @@ export const ContactHelpView: React.FC<ContactHelpViewProps> = ({
           </div>
         </Card>
 
-        <div className="lg:col-span-7 space-y-3" lang="bn">
-          <h2 className="text-xs font-display font-semibold tracking-wide text-[var(--text-muted)]">
-            সচরাচর জিজ্ঞাসিত প্রশ্নাবলি
+        <div className="lg:col-span-7 space-y-3">
+          <h2 className="text-[11px] font-mono font-semibold uppercase tracking-[0.1em] text-[var(--text-muted)]">
+            Frequently Asked Questions
           </h2>
           <div className="space-y-2.5">
-            {faqs.map((item, idx) => {
+            {HELP_FAQS.map((item, idx) => {
               const isOpen = openIndex === idx;
               return (
-                <Card key={`${idx}-${item.q}`} padding="none" className="overflow-hidden">
+                <Card key={item.q} padding="none" className="overflow-hidden">
                   <button
                     type="button"
                     aria-expanded={isOpen}

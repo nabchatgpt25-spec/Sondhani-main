@@ -532,10 +532,10 @@ h1, h2, h3, .font-display {
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 1440px;
-  height: 1440px;
-  margin-left: -720px;
-  margin-top: -720px;
+  width: 1200px;
+  height: 1200px;
+  margin-left: -600px;
+  margin-top: -600px;
   background: conic-gradient(
     from 0deg,
     #4285f4 0deg,
@@ -980,6 +980,15 @@ h1, h2, h3, .font-display {
   animation: sdn-hover-ripple 1.35s cubic-bezier(0.16, 1, 0.3, 1) 0.64s infinite;
 }
 
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-in,
   .animate-scale-up,
@@ -1034,17 +1043,8 @@ h1, h2, h3, .font-display {
 
 @media print {
   @page {
-    margin: 12mm;
-  }
-
-  @page certificate-page {
     size: landscape;
     margin: 10mm;
-  }
-
-  @page circular-page {
-    size: portrait;
-    margin: 14mm;
   }
 
   html,
@@ -1052,7 +1052,7 @@ h1, h2, h3, .font-display {
     background: #ffffff !important;
     color: #1a1815 !important;
     height: auto !important;
-    overflow: visible !important;
+    overflow: hidden !important;
   }
 
   body * {
@@ -1060,22 +1060,13 @@ h1, h2, h3, .font-display {
   }
 
   #printable-certificate,
-  #printable-certificate *,
-  #printable-notice-circular,
-  #printable-notice-circular * {
+  #printable-certificate * {
     visibility: visible !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
 
-  .no-print,
-  .no-print * {
-    display: none !important;
-    visibility: hidden !important;
-  }
-
   #printable-certificate {
-    page: certificate-page;
     position: fixed !important;
     inset: 0 !important;
     margin: 0 auto !important;
@@ -1083,49 +1074,4 @@ h1, h2, h3, .font-display {
     max-width: 100% !important;
     box-shadow: none !important;
   }
-
-  #printable-notice-circular {
-    page: circular-page;
-    position: fixed !important;
-    inset: 0 !important;
-    margin: 0 auto !important;
-    width: 100% !important;
-    max-width: 100% !important;
-    max-height: none !important;
-    overflow: visible !important;
-    background: #ffffff !important;
-    color: #1a1815 !important;
-    border: none !important;
-    border-radius: 0 !important;
-    box-shadow: none !important;
-  }
 }
-
-/* Top Notice Marquee Ticker */
-@keyframes sondhani-notice-marquee {
-  0% {
-    transform: translate3d(0%, 0, 0);
-  }
-  100% {
-    transform: translate3d(-50%, 0, 0);
-  }
-}
-
-.sondhani-marquee-track {
-  display: inline-flex;
-  align-items: center;
-  width: max-content;
-  will-change: transform;
-  animation: sondhani-notice-marquee 34s linear infinite;
-}
-
-.sondhani-marquee-wrap:hover .sondhani-marquee-track {
-  animation-play-state: paused;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sondhani-marquee-track {
-    animation: none;
-  }
-}
-

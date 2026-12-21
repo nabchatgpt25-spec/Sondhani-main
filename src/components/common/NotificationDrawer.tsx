@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { InternalNotification } from '../../types';
 import { Button, EmptyState } from '../ui';
-import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 interface NotificationDrawerProps {
   isOpen: boolean;
@@ -31,8 +30,6 @@ export const NotificationDrawer: React.FC<NotificationDrawerProps> = ({
   onMarkAsRead,
   onSelectNotification,
 }) => {
-  useModalScrollLock(isOpen);
-
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {

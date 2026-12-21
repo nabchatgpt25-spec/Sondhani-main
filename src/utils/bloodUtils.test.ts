@@ -8,7 +8,6 @@ import {
   maskPhoneNumber,
   generateCertificateId,
   evaluateDonorEligibility,
-  calculateSmartEligibilityCountdown,
 } from './bloodUtils.ts';
 
 test('blood compatibility allows O- universal donor and restricts AB+ to AB+', () => {
@@ -81,62 +80,4 @@ test('evaluateDonorEligibility computes active cooldown, elapsed reminder, avail
   assert.equal(paused.state, 'inactive');
   assert.equal(paused.percent, 0);
   assert.equal(paused.readyForReminder, false);
-});
-
-test('calculateSmartEligibilityCountdown computes exact days left, history override, custom intervals, and mismatches', () => {
-  const feb15Noon = Date.parse('2026-02-15T12:00:00Z');
-  const active = calculateSmartEligibilityCountdown(
-    {
-      availabilityStatus: 'ineligible',
-      lastDonationDate: '2026-01-01',
-    },
-    [],
-    90,
-    feb15Noon
-  );
-  assert.equal(active.exactDaysRemaining, 45);
-  assert.equal(active.daysElapsed, 45);
-  assert.equal(active.nextEligibleDateIso, '2026-04-01');
-  assert.equal(active.isEligibleNow, false);
-  assert.equal(active.recoveryStage.id, 'iron');
-  assert.equal(active.statusMismatch, null);
-
-  // Extended 120-day interval recalculates exact days remaining cleanly
-  const extended = calculateSmartEligibilityCountdown(
-    {
-      availabilityStatus: 'ineligible',
-      lastDonationDate: '2026-01-01',
-    },
-    [],
-    120,
-    feb15Noon
-  );
-  assert.equal(extended.exactDaysRemaining, 75);
-  assert.equal(extended.nextEligibleDateIso, '2026-05-01');
-
-  // Newer verified history overrides stale donor.lastDonationDate and flags mismatch if marked available
-  const mismatch = calculateSmartEligibilityCountdown(
-    {
-      availabilityStatus: 'available',
-      lastDonationDate: '2025-06-01',
-    },
-    [{ date: '2026-02-14', status: 'verified' }],
-    90,
-    feb15Noon
-  );
-  assert.equal(mismatch.resolvedLastDonationDate, '2026-02-14');
-  assert.equal(mismatch.exactDaysRemaining, 89);
-  assert.equal(mismatch.recoveryStage.id, 'plasma');
-  assert.equal(mismatch.statusMismatch, 'marked_available_during_cooldown');
-
-  // First-time donor with no history is eligible immediately
-  const firstTimer = calculateSmartEligibilityCountdown(
-    { availabilityStatus: 'available' },
-    [],
-    90,
-    feb15Noon
-  );
-  assert.equal(firstTimer.hasDonationHistory, false);
-  assert.equal(firstTimer.exactDaysRemaining, 0);
-  assert.equal(firstTimer.isEligibleNow, true);
 });

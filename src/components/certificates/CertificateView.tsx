@@ -11,7 +11,6 @@ import {
 } from 'lucide-react';
 import { Certificate } from '../../types';
 import { SONDHANI_LOGO_URL, SondhaniLogo } from '../common/SondhaniLogo';
-import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 interface CertificateViewProps {
   certificate: Certificate | null;
@@ -24,8 +23,6 @@ export const CertificateView: React.FC<CertificateViewProps> = ({
   onClose,
   onOpenVerify,
 }) => {
-  useModalScrollLock(Boolean(certificate));
-
   const [copied, setCopied] = useState(false);
   const [qrDataUrl, setQrDataUrl] = useState<string>('');
 

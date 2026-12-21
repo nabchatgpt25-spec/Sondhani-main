@@ -22,8 +22,8 @@ export const Footer: React.FC<FooterProps> = ({
 }) => {
   return (
     <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] text-sm">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-7 pb-7 border-b border-[var(--border-subtle)]">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14 sm:py-16">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[var(--border-subtle)]">
           {/* Brand & Mission */}
           <div className="md:col-span-5 space-y-4">
             <div className="flex items-center gap-3">
@@ -91,24 +91,6 @@ export const Footer: React.FC<FooterProps> = ({
               <li>
                 <button
                   type="button"
-                  onClick={() => setCurrentTab('leadership')}
-                  className="hover:text-[var(--accent-primary)] dark:hover:text-[#F4A5B5] transition-colors"
-                >
-                  Leadership Committees
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
-                  onClick={() => setCurrentTab('events_news')}
-                  className="hover:text-[var(--accent-primary)] dark:hover:text-[#F4A5B5] transition-colors"
-                >
-                  Events &amp; News Archive
-                </button>
-              </li>
-              <li>
-                <button
-                  type="button"
                   onClick={() => setCurrentTab('contact')}
                   className="hover:text-[var(--accent-primary)] dark:hover:text-[#F4A5B5] transition-colors"
                 >
@@ -168,7 +150,7 @@ export const Footer: React.FC<FooterProps> = ({
           </div>
         </div>
 
-        <div className="pt-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs">
+        <div className="pt-7 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs">
           <p>
             © {new Date().getFullYear()} {siteSettings.brandName} · Shaheed Ziaur Rahman Medical College, Bogura.
           </p>

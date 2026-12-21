@@ -12,7 +12,7 @@ export type DonationStatus = 'pending' | 'verified' | 'rejected';
 
 export type RequestStatus = 'pending' | 'verified' | 'active' | 'partially_fulfilled' | 'fulfilled' | 'rejected' | 'expired';
 
-export type UserRole = 'donor' | 'admin' | 'secretary' | 'president' | 'super_admin';
+export type UserRole = 'donor' | 'admin' | 'super_admin';
 
 export type AccountStatus = 'active' | 'suspended';
 
@@ -141,7 +141,7 @@ export interface Notice {
   isActive: boolean;
   expiresAt?: string;
   createdBy: string;
-  createdByRole: UserRole;
+  createdByRole: 'admin' | 'super_admin';
   createdAt: string;
 }
 
@@ -199,7 +199,7 @@ export interface AdminAuditLog {
   id: string;
   actorId: string;
   actorEmail: string;
-  actorRole: UserRole;
+  actorRole: 'admin' | 'super_admin';
   action: string;
   targetTable: string;
   targetId: string;
@@ -216,41 +216,6 @@ export interface AuthUser {
   accountStatus: AccountStatus;
 }
 
-export type CommunityPostType =
-  | 'story'
-  | 'achievement'
-  | 'volunteer'
-  | 'discussion'
-  | 'announcement'
-  | 'certificate'
-  | 'general';
-
-export type ReactionType = 'like' | 'salute' | 'inspire' | 'support';
-
-export type PostVisibility = 'community' | 'followers';
-
-export type ReportReason =
-  | 'blood_request_misplaced'
-  | 'spam'
-  | 'harassment'
-  | 'misinformation'
-  | 'privacy'
-  | 'other';
-
-export interface CommunityComment {
-  id: string;
-  authorId?: string;
-  authorName: string;
-  authorAvatar: string;
-  authorBatch?: string;
-  authorBloodGroup?: BloodGroup;
-  authorVerified?: boolean;
-  content: string;
-  parentId?: string;
-  mentions?: string[];
-  timestamp: string;
-}
-
 export interface CommunityPost {
   id: string;
   authorId: string;
@@ -258,53 +223,21 @@ export interface CommunityPost {
   authorBatch: string;
   authorBloodGroup: BloodGroup;
   authorAvatar: string;
-  authorRole?: UserRole;
-  authorVerified?: boolean;
-  authorDonationCount?: number;
-  postType: CommunityPostType;
-  visibility?: PostVisibility;
-  isPinned?: boolean;
+  postType: 'story' | 'achievement' | 'certificate' | 'general';
   content: string;
   imageUrl?: string;
   donationNumber?: number;
   achievementTitle?: string;
-  mentions?: string[];
   likesCount: number;
   hasLiked?: boolean;
-  reactions?: Record<ReactionType, number>;
-  userReaction?: ReactionType | null;
-  isBookmarked?: boolean;
-  bookmarksCount?: number;
-  comments: CommunityComment[];
+  comments: Array<{
+    id: string;
+    authorName: string;
+    authorAvatar: string;
+    content: string;
+    timestamp: string;
+  }>;
   timestamp: string;
-  createdAt?: string;
-}
-
-export interface CommunityReport {
-  id: string;
-  postId: string;
-  commentId?: string;
-  reporterDonorId: string;
-  reporterName: string;
-  targetDonorId: string;
-  targetName: string;
-  reason: ReportReason;
-  details?: string;
-  status: 'open' | 'resolved' | 'dismissed';
-  postExcerpt?: string;
-  createdAt: string;
-  resolvedBy?: string;
-  resolvedAt?: string;
-}
-
-export interface CommunitySocialState {
-  followingIds: string[];
-  followerIds: string[];
-  followerCounts: Record<string, number>;
-  followingMap: Record<string, string[]>;
-  bookmarkedPostIds: string[];
-  blockedDonorIds: string[];
-  reports?: CommunityReport[];
 }
 
 export interface DonationCamp {
@@ -320,153 +253,3 @@ export interface DonationCamp {
   registeredDonorIds?: string[];
   isRegistered?: boolean;
 }
-
-// ============================================================
-// FULL-WEBSITE CMS (SUPER ADMIN EDITABLE CONTENT)
-// ============================================================
-
-export type CommitteeType = 'executive' | 'advisory';
-
-export interface LeadershipMember {
-  id: string;
-  committee: CommitteeType;
-  featured: boolean;
-  name: string;
-  designation: string;
-  affiliation: string;
-  tenure: string;
-  officeDesk: string;
-  photoUrl?: string;
-  initials: string;
-  speech?: string;
-  bio: string;
-  responsibilities: string[];
-}
-
-export interface OnGoingProjectItem {
-  id: string;
-  title: string;
-  category: string;
-  shortDescription: string;
-  fullOverview: string;
-  location: string;
-  cadence: string;
-  highlights: string[];
-  imageUrl: string;
-  relatedWorkId: string;
-  actionLabel: string;
-  actionTab: string;
-}
-
-export type EventNewsCategory =
-  | 'Blood Drive'
-  | 'Health Camp'
-  | 'Humanitarian Relief'
-  | 'Campus';
-
-export interface EventNewsItem {
-  id: string;
-  category: EventNewsCategory;
-  date: string;
-  displayDate: string;
-  titleBn: string;
-  titleEn: string;
-  summary: string;
-  venue: string;
-  imageUrl: string;
-  paragraphs: string[];
-}
-
-export interface DonationCampaignItem {
-  id: string;
-  title: string;
-  subtitle: string;
-  impactNote: string;
-  description: string;
-  whatSupportCovers: string[];
-  inKindAccepted: string;
-  imageUrl: string;
-  accentTone: 'crimson' | 'emerald';
-}
-
-export interface AboutPillarItem {
-  num: string;
-  title: string;
-  desc: string;
-}
-
-export interface ContactFaqItem {
-  q: string;
-  a: string;
-}
-
-export interface AboutPageContent {
-  pageSubtitle: string;
-  backgroundHeading: string;
-  backgroundParagraphs: string[];
-  pullQuote: string;
-  closingNote: string;
-  missionHeading: string;
-  missionText: string;
-  visionHeading: string;
-  visionText: string;
-  objectivesHeading: string;
-  objectives: string[];
-  pillarsHeading: string;
-  pillars: AboutPillarItem[];
-  contactSubtitle: string;
-  faqs: ContactFaqItem[];
-}
-
-export interface JourneyStepItem {
-  num: string;
-  title: string;
-  desc: string;
-}
-
-export interface HomepageCopyContent {
-  heroImageUrl: string;
-  heroTrustNote: string;
-  journeyEyebrow: string;
-  journeyTitle: string;
-  journeyQuote: string;
-  journeySteps: JourneyStepItem[];
-  communityEyebrow: string;
-  communityTitle: string;
-  executiveEyebrow: string;
-  executiveHeading: string;
-  executiveSubtitle: string;
-  advisoryEyebrow: string;
-  advisoryHeading: string;
-  advisorySubtitle: string;
-  projectsEyebrow: string;
-  projectsHeading: string;
-  projectsSubtitle: string;
-  eventsEyebrow: string;
-  eventsHeading: string;
-  eventsSubtitle: string;
-  noticeEyebrow: string;
-  noticeHeading: string;
-  noticeSubtitle: string;
-  campaignsEyebrow: string;
-  campaignsHeading: string;
-  campaignsSubtitle: string;
-}
-
-export interface SiteContent {
-  executiveCommittee: LeadershipMember[];
-  advisoryCommittee: LeadershipMember[];
-  about: AboutPageContent;
-  ongoingProjects: OnGoingProjectItem[];
-  eventsAndNews: EventNewsItem[];
-  donationCampaigns: DonationCampaignItem[];
-  homepage: HomepageCopyContent;
-  updatedAt?: string;
-  updatedBy?: string;
-}
-
-export type SiteContentOverride = Partial<Omit<SiteContent, 'about' | 'homepage'>> & {
-  about?: Partial<AboutPageContent>;
-  homepage?: Partial<HomepageCopyContent>;
-};
-

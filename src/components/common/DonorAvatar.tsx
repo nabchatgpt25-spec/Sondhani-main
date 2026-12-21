@@ -29,8 +29,6 @@ export const DonorAvatar: React.FC<DonorAvatarProps> = ({
       <img
         src={src}
         alt={name}
-        loading="lazy"
-        decoding="async"
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}
         className={`${className} ${statusRing} object-cover bg-[var(--bg-inset)] border border-[var(--border-subtle)]`}
