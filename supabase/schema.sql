@@ -157,6 +157,18 @@ alter table public.community_posts add column if not exists video_donor_batch te
 alter table public.community_posts add column if not exists is_featured_story boolean not null default false;
 alter table public.community_posts add column if not exists is_published boolean not null default true;
 alter table public.community_posts add column if not exists show_in_feed boolean not null default true;
+alter table public.community_posts add column if not exists video_duration text;
+alter table public.community_posts add column if not exists video_series_label text;
+alter table public.community_posts add column if not exists views_count integer not null default 0;
+alter table public.community_posts add column if not exists overlay_line_1 text;
+alter table public.community_posts add column if not exists overlay_line_2 text;
+alter table public.community_posts add column if not exists overlay_accent text;
+alter table public.community_posts add column if not exists show_overlay_text boolean not null default true;
+alter table public.community_posts add column if not exists featured_donor_id text;
+alter table public.community_posts add column if not exists featured_quote text;
+alter table public.community_posts add column if not exists featured_portrait_url text;
+alter table public.community_posts add column if not exists featured_donation_label text;
+alter table public.community_posts add column if not exists featured_cta_label text;
 
 create table if not exists public.donation_camps (
   id text primary key,

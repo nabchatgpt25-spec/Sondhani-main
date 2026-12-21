@@ -175,6 +175,7 @@ export function scorePostForFeed(
     }
   }
   if (post.authorVerified || author?.isVerifiedDonor) score += 15;
+  if (post.postType === 'video_story') score += post.isFeaturedStory ? 60 : 28;
   if (post.postType === 'achievement' || post.donationNumber) score += 18;
   if (post.postType === 'discussion') score += 12;
 

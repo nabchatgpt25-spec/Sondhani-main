@@ -205,16 +205,16 @@ export const Footer: React.FC<FooterProps> = ({
             {/* 5 Circular Dark Social Icons */}
             <div className="flex items-center gap-2.5 pt-0.5">
               {[
-                { label: 'Facebook', icon: <FacebookGlyph className="w-4 h-4" /> },
-                { label: 'YouTube', icon: <Youtube className="w-4 h-4" /> },
-                { label: 'Instagram', icon: <Instagram className="w-3.5 h-3.5" /> },
-                { label: 'LinkedIn', icon: <Linkedin className="w-3.5 h-3.5" /> },
-                { label: 'Community Videos', icon: <Play className="w-3.5 h-3.5 fill-current" /> },
+                { label: 'Facebook', icon: <FacebookGlyph className="w-4 h-4" />, tab: 'community' },
+                { label: 'YouTube', icon: <Youtube className="w-4 h-4" />, tab: 'donor_stories' },
+                { label: 'Instagram', icon: <Instagram className="w-3.5 h-3.5" />, tab: 'community' },
+                { label: 'LinkedIn', icon: <Linkedin className="w-3.5 h-3.5" />, tab: 'community' },
+                { label: 'Community Videos', icon: <Play className="w-3.5 h-3.5 fill-current" />, tab: 'donor_stories' },
               ].map((s) => (
                 <button
                   key={s.label}
                   type="button"
-                  onClick={() => setCurrentTab('community')}
+                  onClick={() => setCurrentTab(s.tab)}
                   aria-label={s.label}
                   className="w-8 h-8 rounded-full bg-[#3E4552] hover:bg-[#C8102E] text-white flex items-center justify-center transition-colors cursor-pointer"
                 >

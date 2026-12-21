@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { AvailabilityStatus } from '../../types';
-import { getDonorInitials } from '../../utils/designSystem';
+import { SONDHANI_LOGO_URL } from './SondhaniLogo';
 
 interface DonorAvatarProps {
   src?: string | null;
@@ -14,20 +14,24 @@ export const DonorAvatar: React.FC<DonorAvatarProps> = ({
   src,
   name,
   className = 'w-11 h-11 rounded-[var(--radius-card)]',
-  textClassName = 'text-xs',
   status,
 }) => {
+  const trimmedSrc = typeof src === 'string' ? src.trim() : '';
   const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [trimmedSrc]);
 
   const statusRing =
     status === 'available'
       ? 'ring-2 ring-[var(--accent-sage)]/70 ring-offset-1 ring-offset-[var(--bg-surface)]'
       : '';
 
-  if (src && !failed) {
+  if (trimmedSrc && !failed) {
     return (
       <img
-        src={src}
+        src={trimmedSrc}
         alt={name}
         loading="lazy"
         decoding="async"
@@ -41,9 +45,16 @@ export const DonorAvatar: React.FC<DonorAvatarProps> = ({
   return (
     <div
       aria-label={name}
-      className={`${className} ${textClassName} ${statusRing} flex items-center justify-center font-display font-bold tracking-tight select-none bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] dark:text-[#F4D9DF] border border-[var(--border-subtle)]`}
+      className={`${className} ${statusRing} inline-flex items-center justify-center overflow-hidden select-none bg-white border border-[#761D32]/15 dark:border-white/25 p-[2px]`}
     >
-      {getDonorInitials(name)}
+      <img
+        src={SONDHANI_LOGO_URL}
+        alt={`${name} — Sondhani default avatar`}
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        className="w-full h-full object-contain select-none"
+      />
     </div>
   );
 };

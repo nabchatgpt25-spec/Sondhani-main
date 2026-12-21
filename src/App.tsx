@@ -26,6 +26,7 @@ import {
   ReportReason,
   RequestStatus,
   SiteContent,
+  CertificateTemplateConfig,
   SiteSettings,
   StatsSummary,
   UserActivityLog,
@@ -37,15 +38,22 @@ import { parseAuthCallbackFromUrl, stripAuthCallbackParams } from './utils/authU
 import { cacheBootstrap, getCachedBootstrap } from './utils/offlineCache';
 import { clearSavedAuthSession, loadSavedAuthToken, saveAuthSession } from './utils/authSession';
 import { buildFontFamilyStack } from './utils/designSystem';
-import { canSwitchHeroView, isStaffRole } from './utils/rolePermissions';
+import { canSwitchHeroView, isExecutiveRole, isStaffRole } from './utils/rolePermissions';
 
 // Layout & Auth components
 import { Navbar } from './components/common/Navbar';
 import { MobileNav } from './components/common/MobileNav';
+import { MobileBackChip, SubpageBackBar } from './components/common/SmartBackNav';
 import { Footer } from './components/common/Footer';
 import { NotificationDrawer } from './components/common/NotificationDrawer';
 import { NoticeBanner } from './components/common/NoticeBanner';
 import { QuickJumpModal } from './components/common/QuickJumpModal';
+import {
+  buildHistoryEntryKey,
+  getTabDisplayLabel,
+  MAX_HISTORY_ENTRIES,
+  type NavHistoryEntry,
+} from './utils/navigationHistory';
 import { ToastBanner } from './components/ui';
 import { AuthModal, RecoveryCredentials } from './components/auth/AuthModal';
 
@@ -55,7 +63,6 @@ import { HeroSection } from './components/home/HeroSection';
 import { LiveStatsSection } from './components/home/LiveStatsSection';
 import { WaveHeroCounterSection } from './components/home/WaveHeroCounterSection';
 import { BloodGroupAvailabilitySection } from './components/home/BloodGroupAvailabilitySection';
-import { JourneySection } from './components/home/JourneySection';
 import { OurCommunitySection } from './components/home/OurCommunitySection';
 import { LeadershipSections } from './components/home/LeadershipSections';
 import { OnGoingProjectsSection } from './components/home/OnGoingProjectsSection';
@@ -84,9 +91,12 @@ import { VerifyCertificateModal } from './components/certificates/VerifyCertific
 
 // Community, Leaderboard, Camps, Public Info & Admin components
 import { CommunityView } from './components/community/CommunityView';
+import { DonorStoriesPage } from './components/stories/DonorStoriesPage';
+import { VideoStoryModal } from './components/community/SondhaniOriginalsSection';
 import { LeaderboardView } from './components/leaderboard/LeaderboardView';
 import { CampsView } from './components/camps/CampsView';
 import { AdminDashboardView } from './components/admin/AdminDashboardView';
+import type { VideoStoryPayload } from './components/admin/DonorStoriesPanel';
 import { InlineLiveEditor } from './components/studio/InlineLiveEditor';
 import { resolveNormalizedHomepageOrder } from './components/studio/HomepageLayoutPanel';
 import {
@@ -118,7 +128,34 @@ import { OurFoundersView } from './components/pages/OurFoundersView';
 import { EventsNewsArchiveView } from './components/pages/EventsNewsArchiveView';
 import type { WorkPillarId } from './data/sondhaniWorks';
 import type { CommitteeType } from './data/leadershipData';
+import { buildStoryShareUrl, isValidYouTubeId } from './utils/youtubeUtils';
 import { LogIn, Search } from 'lucide-react';
+
+function createTransientWatchStory(videoId: string, rawTitle: string): CommunityPost {
+  const safeTitle = rawTitle.trim().slice(0, 140) || 'Shared Video Story';
+  return {
+    id: `shared-watch-${videoId}`,
+    authorId: 'shared-watch',
+    authorName: 'Shared Video',
+    authorBatch: 'Sondhani Network',
+    authorBloodGroup: 'O+',
+    authorAvatar: '',
+    postType: 'video_story',
+    content: 'Watch this shared video directly on Sondhani.',
+    likesCount: 0,
+    comments: [],
+    timestamp: 'Just now',
+    videoUrl: `https://www.youtube.com/watch?v=${videoId}`,
+    videoId,
+    videoTitle: safeTitle,
+    videoCategory: 'Impact Stories',
+    videoDonorName: 'Shared Video',
+    videoDonorBatch: 'Sondhani Network',
+    videoSeriesLabel: 'Shared Video',
+    isPublished: true,
+    showInFeed: false,
+  };
+}
 
 const VALID_TABS = new Set([
   'home',
@@ -126,6 +163,7 @@ const VALID_TABS = new Set([
   'blood_requests',
   'camps',
   'leaderboard',
+  'donor_stories',
   'community',
   'dashboard',
   'profile',
@@ -164,6 +202,11 @@ export default function App() {
   const initialDonorParam = initialParams?.get('donor') || null;
   const initialCertParam = initialParams?.get('cert') || null;
   const initialPostParam = initialParams?.get('post') || null;
+  const initialStoryParam = initialParams?.get('story') || null;
+  const initialWatchParam = initialParams?.get('watch') || null;
+  const initialWatchTitleParam = initialParams?.get('wt') || '';
+  const initialValidWatchId =
+    initialWatchParam && isValidYouTubeId(initialWatchParam) ? initialWatchParam : null;
   const initialWorkParam = initialParams?.get('work') || null;
   const initialCommitteeParam =
     initialParams?.get('committee') === 'advisory' ? 'advisory' : 'executive';
@@ -173,6 +216,8 @@ export default function App() {
     initialPathname !== '/' && initialPathname !== '/index.html';
   const initialTabParam = initialDonorParam
     ? 'profile'
+    : initialStoryParam || initialValidWatchId
+    ? 'donor_stories'
     : initialPostParam
     ? 'community'
     : initialWorkParam
@@ -218,6 +263,7 @@ export default function App() {
   // Deep-link tracking refs
   const pendingDonorLinkRef = useRef<string | null>(initialDonorParam);
   const pendingCertLinkRef = useRef<string | null>(initialCertParam);
+  const pendingStoryLinkRef = useRef<string | null>(initialStoryParam);
 
   // Core Data state (never spoof a signed-in donor profile or flash mock records before bootstrap)
   const [donors, setDonors] = useState<Donor[]>([]);
@@ -227,6 +273,14 @@ export default function App() {
   const [certificates, setCertificates] = useState<Certificate[]>([]);
   const [posts, setPosts] = useState<CommunityPost[]>([]);
   const [focusedCommunityPostId, setFocusedCommunityPostId] = useState<string | null>(initialPostParam);
+  const [activeStoryModalId, setActiveStoryModalId] = useState<string | null>(null);
+  const [transientWatchStory, setTransientWatchStory] = useState<CommunityPost | null>(() =>
+    initialValidWatchId
+      ? createTransientWatchStory(initialValidWatchId, initialWatchTitleParam)
+      : null
+  );
+  const [adminInitialTab, setAdminInitialTab] = useState<'overview' | 'donor_stories' | undefined>(undefined);
+  const [adminInitialTabNonce, setAdminInitialTabNonce] = useState(0);
   const [communitySocial, setCommunitySocial] = useState<CommunitySocialState>({
     followingIds: [],
     followerIds: [],
@@ -356,16 +410,73 @@ export default function App() {
     []
   );
 
+  const historyStackRef = useRef<NavHistoryEntry[]>([]);
+  const historyIndexRef = useRef<number>(0);
+  const historyCounterRef = useRef<number>(1);
+  const modalGuardActiveRef = useRef<boolean>(false);
+  const ignoreNextPopRef = useRef<boolean>(false);
+  const donorsRef = useRef<Donor[]>(donors);
+  const focusedWorkIdRef = useRef<string | null>(focusedWorkId);
+  const selectedCommitteeRef = useRef<CommitteeType>(selectedCommittee);
+  const activeOverlayRef = useRef<{ label: string; close: () => void } | null>(null);
+  const [, setHistoryVersion] = useState(0);
+
+  useEffect(() => {
+    donorsRef.current = donors;
+  }, [donors]);
+
+  useEffect(() => {
+    focusedWorkIdRef.current = focusedWorkId;
+  }, [focusedWorkId]);
+
+  useEffect(() => {
+    selectedCommitteeRef.current = selectedCommittee;
+  }, [selectedCommittee]);
+
+  // Seed the initial browser history entry on first mount so Back never leaves Sondhani unexpectedly
+  useEffect(() => {
+    if (typeof window === 'undefined' || historyStackRef.current.length > 0) return;
+    const initialUrl = `${window.location.pathname}${window.location.search}`;
+    const entry: NavHistoryEntry = {
+      id: `nav-0`,
+      tab: initialTabParam,
+      label: getTabDisplayLabel(initialTabParam),
+      donorId: initialDonorParam,
+      workId: initialWorkParam,
+      committee: initialTabParam === 'leadership' ? initialCommitteeParam : null,
+      scrollY: 0,
+      url: initialUrl,
+    };
+    historyStackRef.current = [entry];
+    historyIndexRef.current = 0;
+    if (!window.history.state?.sondhaniNav) {
+      window.history.replaceState(
+        {
+          sondhaniNav: true,
+          entryId: entry.id,
+          tab: entry.tab,
+          donorId: entry.donorId || null,
+          workId: entry.workId || null,
+          committee: entry.committee || null,
+        },
+        '',
+        initialUrl
+      );
+    }
+    setHistoryVersion((v) => v + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const navigateTab = useCallback(
     (rawTab: string, options?: { donor?: Donor | null }) => {
       const targetTab = normalizeTab(rawTab);
+      const nextDonor = options && 'donor' in options ? (options.donor ?? null) : null;
+      const nextWorkId = targetTab === 'our_works' ? focusedWorkIdRef.current : null;
+      const nextCommittee = targetTab === 'leadership' ? selectedCommitteeRef.current : null;
+
       setActiveTab(targetTab);
       setNotFoundLabel(targetTab === 'not_found' ? `?tab=${rawTab}` : '');
-      if (options && 'donor' in options) {
-        setInspectedDonor(options.donor ?? null);
-      } else {
-        setInspectedDonor(null);
-      }
+      setInspectedDonor(nextDonor);
 
       if (typeof window !== 'undefined') {
         const url = new URL(window.location.href);
@@ -376,9 +487,9 @@ export default function App() {
         if (targetTab !== 'leadership') {
           url.searchParams.delete('committee');
         }
-        if (options?.donor) {
+        if (nextDonor) {
           url.searchParams.delete('tab');
-          url.searchParams.set('donor', options.donor.id);
+          url.searchParams.set('donor', nextDonor.id);
         } else {
           url.searchParams.delete('donor');
           if (targetTab === 'home') {
@@ -388,12 +499,145 @@ export default function App() {
           }
         }
         const nextPathname = url.pathname === '/' || url.pathname === '/index.html' ? url.pathname : '/';
-        window.history.replaceState({}, '', `${nextPathname}${url.search}`);
+        const nextUrl = `${nextPathname}${url.search}`;
+
+        const stack = historyStackRef.current;
+        const curIdx = historyIndexRef.current;
+        const curEntry = stack[curIdx];
+        if (curEntry) {
+          curEntry.scrollY = window.scrollY;
+        }
+
+        const nextKey = buildHistoryEntryKey(targetTab, nextDonor?.id, nextWorkId, nextCommittee);
+        const curKey = curEntry
+          ? buildHistoryEntryKey(curEntry.tab, curEntry.donorId, curEntry.workId, curEntry.committee)
+          : '';
+
+        const replacingModalGuard =
+          modalGuardActiveRef.current || window.history.state?.sondhaniModalGuard === true;
+
+        if (nextKey === curKey && curEntry) {
+          curEntry.url = nextUrl;
+          window.history.replaceState(
+            {
+              sondhaniNav: true,
+              entryId: curEntry.id,
+              tab: curEntry.tab,
+              donorId: curEntry.donorId || null,
+              workId: curEntry.workId || null,
+              committee: curEntry.committee || null,
+            },
+            '',
+            nextUrl
+          );
+          modalGuardActiveRef.current = false;
+        } else {
+          const nextEntry: NavHistoryEntry = {
+            id: `nav-${historyCounterRef.current++}`,
+            tab: targetTab,
+            label: getTabDisplayLabel(targetTab, { donorName: nextDonor?.fullName || null }),
+            donorId: nextDonor?.id || null,
+            workId: nextWorkId,
+            committee: nextCommittee,
+            scrollY: 0,
+            url: nextUrl,
+          };
+          const trimmed = stack.slice(0, curIdx + 1);
+          trimmed.push(nextEntry);
+          if (trimmed.length > MAX_HISTORY_ENTRIES) {
+            trimmed.splice(0, trimmed.length - MAX_HISTORY_ENTRIES);
+          }
+          historyStackRef.current = trimmed;
+          historyIndexRef.current = trimmed.length - 1;
+          const historyState = {
+            sondhaniNav: true,
+            entryId: nextEntry.id,
+            tab: nextEntry.tab,
+            donorId: nextEntry.donorId || null,
+            workId: nextEntry.workId || null,
+            committee: nextEntry.committee || null,
+          };
+          if (replacingModalGuard) {
+            window.history.replaceState(historyState, '', nextUrl);
+            modalGuardActiveRef.current = false;
+          } else {
+            window.history.pushState(historyState, '', nextUrl);
+          }
+          setHistoryVersion((v) => v + 1);
+        }
+
         window.scrollTo(0, 0);
       }
     },
     []
   );
+
+  // Sync browser/phone Back & Forward buttons with in-app history and topmost open overlay
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handlePopState = (event: PopStateEvent) => {
+      if (ignoreNextPopRef.current) {
+        ignoreNextPopRef.current = false;
+        return;
+      }
+
+      if (activeOverlayRef.current) {
+        modalGuardActiveRef.current = false;
+        activeOverlayRef.current.close();
+        return;
+      }
+
+      const stack = historyStackRef.current;
+      const state = event.state;
+      let targetIdx = -1;
+      if (state?.entryId) {
+        targetIdx = stack.findIndex((e) => e.id === state.entryId);
+      }
+      if (targetIdx === -1) {
+        const params = new URLSearchParams(window.location.search);
+        const urlDonor = params.get('donor');
+        const urlTab = urlDonor ? 'profile' : normalizeTab(params.get('tab'));
+        const urlWork = params.get('work');
+        const urlCommittee =
+          params.get('committee') === 'advisory' ? 'advisory' : 'executive';
+        if (historyIndexRef.current > 0) {
+          historyIndexRef.current -= 1;
+        }
+        setActiveTab(urlTab);
+        setNotFoundLabel(urlTab === 'not_found' ? `?tab=${params.get('tab') || ''}` : '');
+        setFocusedWorkId(urlWork);
+        if (urlTab === 'leadership') {
+          setSelectedCommittee(urlCommittee);
+        }
+        setInspectedDonor(
+          urlDonor ? donorsRef.current.find((d) => d.id === urlDonor) ?? null : null
+        );
+        setHistoryVersion((v) => v + 1);
+        return;
+      }
+
+      historyIndexRef.current = targetIdx;
+      const entry = stack[targetIdx];
+      setActiveTab(entry.tab);
+      setNotFoundLabel(entry.tab === 'not_found' ? `?tab=${entry.tab}` : '');
+      setFocusedWorkId(entry.workId || null);
+      if (entry.committee) {
+        setSelectedCommittee(entry.committee);
+      }
+      setInspectedDonor(
+        entry.donorId ? donorsRef.current.find((d) => d.id === entry.donorId) ?? null : null
+      );
+      setHistoryVersion((v) => v + 1);
+
+      const restoreY = typeof entry.scrollY === 'number' ? entry.scrollY : 0;
+      window.requestAnimationFrame(() => {
+        window.scrollTo({ top: restoreY, behavior: 'auto' });
+      });
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   // Apply live siteSettings CSS custom properties + light/dark mode
   useEffect(() => {
@@ -483,7 +727,22 @@ export default function App() {
       if (Array.isArray(data.requests)) setRequests(data.requests);
       if (Array.isArray(data.donationRecords)) setDonationRecords(data.donationRecords);
       if (Array.isArray(data.certificates)) setCertificates(data.certificates);
-      if (Array.isArray(data.posts)) setPosts(data.posts);
+      if (Array.isArray(data.posts)) {
+        setPosts(data.posts);
+        if (pendingStoryLinkRef.current) {
+          const requestedStoryId = pendingStoryLinkRef.current;
+          const story = data.posts.find(
+            (p: CommunityPost) =>
+              p.id === requestedStoryId && p.postType === 'video_story' && p.isPublished !== false
+          );
+          pendingStoryLinkRef.current = null;
+          if (story) {
+            setActiveStoryModalId(story.id);
+          } else {
+            showToast('Video story not found or unpublished.');
+          }
+        }
+      }
       if (data.communitySocial && typeof data.communitySocial === 'object') {
         setCommunitySocial({
           followingIds: Array.isArray(data.communitySocial.followingIds) ? data.communitySocial.followingIds : [],
@@ -1326,6 +1585,59 @@ export default function App() {
     loadSuperAdminOverview();
   };
 
+  // Executive & Super Admin: Save / Reset Custom Certificate Template
+  const handleSaveCertificateTemplate = async (
+    template: CertificateTemplateConfig
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      const res = await fetch('/api/admin/certificate-template', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ certificateTemplate: template }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg = data?.error || 'Failed to save certificate template.';
+        showToast(errMsg);
+        return { ok: false, error: errMsg };
+      }
+      setSiteContent(mergeSiteContent(data.siteContent));
+      showToast('Certificate template published live across Sondhani.');
+      return { ok: true };
+    } catch {
+      const errMsg = 'Network error while saving certificate template.';
+      showToast(errMsg);
+      return { ok: false, error: errMsg };
+    }
+  };
+
+  const handleResetCertificateTemplate = async (): Promise<{
+    ok: boolean;
+    error?: string;
+  }> => {
+    try {
+      const res = await fetch('/api/admin/certificate-template/reset', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const errMsg = data?.error || 'Failed to reset certificate template.';
+        showToast(errMsg);
+        return { ok: false, error: errMsg };
+      }
+      setSiteContent(mergeSiteContent(data.siteContent));
+      showToast('Certificate design reset to Sondhani default.');
+      return { ok: true };
+    } catch {
+      const errMsg = 'Network error while resetting certificate template.';
+      showToast(errMsg);
+      return { ok: false, error: errMsg };
+    }
+  };
+
   // Super Admin & General Secretary: Toggle Hero Section between Present and Previous views
   const handleSwitchHeroView = async (variant: HeroViewVariant) => {
     setIsSwitchingHeroView(true);
@@ -1943,18 +2255,53 @@ export default function App() {
     }
   };
 
-  const handleCreateVideoStory = async (payload: {
-    videoUrl: string;
-    videoTitle: string;
-    videoDonorName: string;
-    videoDonorBatch: string;
-    videoCategory: string;
-    content: string;
-    imageUrl?: string;
-    isFeaturedStory: boolean;
-    isPublished: boolean;
-    showInFeed: boolean;
-  }): Promise<{ ok: boolean; error?: string }> => {
+  const handleRecordVideoView = useCallback(async (storyId: string) => {
+    if (!storyId || storyId.startsWith('shared-watch-')) return;
+    const storageKey = `sondhani_vview_${storyId}`;
+    try {
+      if (typeof window !== 'undefined' && window.sessionStorage.getItem(storageKey)) {
+        return;
+      }
+      if (typeof window !== 'undefined') {
+        window.sessionStorage.setItem(storageKey, '1');
+      }
+    } catch {
+      // sessionStorage unavailable
+    }
+    try {
+      const res = await fetch(`/api/video-stories/${encodeURIComponent(storyId)}/view`, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      if (typeof data?.viewsCount === 'number') {
+        setPosts((prev) =>
+          prev.map((p) => (p.id === storyId ? { ...p, viewsCount: data.viewsCount } : p))
+        );
+      }
+    } catch {
+      // non-fatal view counter failure
+    }
+  }, []);
+
+  const handleShareVideoStory = useCallback((story: CommunityPost) => {
+    if (typeof window === 'undefined') return;
+    const shareUrl = buildStoryShareUrl(window.location.origin, story.id);
+    if (navigator.clipboard) {
+      navigator.clipboard
+        .writeText(shareUrl)
+        .then(() => showToast('Facebook share link copied!'))
+        .catch(() => showToast('Could not copy link.'));
+    } else {
+      showToast('Copy link from your browser address bar.');
+    }
+  }, []);
+
+  const handleCreateVideoStory = async (
+    payload: VideoStoryPayload
+  ): Promise<{ ok: boolean; error?: string }> => {
     if (!authUser) {
       setIsAuthModalOpen(true);
       return { ok: false, error: 'Please sign in first.' };
@@ -1992,18 +2339,7 @@ export default function App() {
 
   const handleUpdateVideoStory = async (
     storyId: string,
-    payload: Partial<{
-      videoUrl: string;
-      videoTitle: string;
-      videoDonorName: string;
-      videoDonorBatch: string;
-      videoCategory: string;
-      content: string;
-      imageUrl?: string;
-      isFeaturedStory: boolean;
-      isPublished: boolean;
-      showInFeed: boolean;
-    }>
+    payload: Partial<VideoStoryPayload>
   ): Promise<{ ok: boolean; error?: string }> => {
     if (!authUser) {
       setIsAuthModalOpen(true);
@@ -2358,6 +2694,156 @@ export default function App() {
   const targetProfileDonor = inspectedDonor || currentDonor;
   const isFindBloodPage = activeTab === 'find-blood' || activeTab === 'find_blood';
   const isBloodRequestsPage = activeTab === 'blood_requests' || activeTab === 'emergency_requests';
+  const isDonorStoriesPage = activeTab === 'donor_stories';
+  const activeModalStory = useMemo(
+    () =>
+      transientWatchStory ??
+      (activeStoryModalId ? posts.find((p) => p.id === activeStoryModalId) ?? null : null),
+    [transientWatchStory, activeStoryModalId, posts]
+  );
+  const openAdminDonorStories = useCallback(() => {
+    setAdminInitialTab('donor_stories');
+    setAdminInitialTabNonce((n) => n + 1);
+    navigateTab('admin');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [navigateTab]);
+
+  const activeOverlay = useMemo<{ label: string; close: () => void } | null>(() => {
+    if (activeModalStory) {
+      return {
+        label: 'Close Video',
+        close: () => {
+          setActiveStoryModalId(null);
+          setTransientWatchStory(null);
+        },
+      };
+    }
+    if (selectedCertificate) {
+      return {
+        label: 'Close Certificate',
+        close: () => setSelectedCertificate(null),
+      };
+    }
+    if (isVerifyModalOpen) {
+      return {
+        label: 'Close Verification',
+        close: () => setIsVerifyModalOpen(false),
+      };
+    }
+    if (selectedDonorForContact) {
+      return {
+        label: 'Close Contact',
+        close: () => setSelectedDonorForContact(null),
+      };
+    }
+    if (selectedEmergencyRequest) {
+      return {
+        label: 'Close Request',
+        close: () => setSelectedEmergencyRequest(null),
+      };
+    }
+    if (isRecordModalOpen) {
+      return {
+        label: 'Close Form',
+        close: () => setIsRecordModalOpen(false),
+      };
+    }
+    if (isOnboardingModalOpen) {
+      return {
+        label: 'Close Setup',
+        close: () => setIsOnboardingModalOpen(false),
+      };
+    }
+    if (isRequestModalOpen) {
+      return {
+        label: 'Close Request',
+        close: () => setIsRequestModalOpen(false),
+      };
+    }
+    if (isAuthModalOpen) {
+      return {
+        label: 'Close Sign In',
+        close: () => {
+          setIsAuthModalOpen(false);
+          setRecoveryCredentials(null);
+          setAuthModalInitialMode('login');
+        },
+      };
+    }
+    if (isQuickJumpOpen) {
+      return {
+        label: 'Close Search',
+        close: () => setIsQuickJumpOpen(false),
+      };
+    }
+    if (isNotificationDrawerOpen) {
+      return {
+        label: 'Close Notifications',
+        close: () => setIsNotificationDrawerOpen(false),
+      };
+    }
+    return null;
+  }, [
+    activeModalStory,
+    selectedCertificate,
+    isVerifyModalOpen,
+    selectedDonorForContact,
+    selectedEmergencyRequest,
+    isRecordModalOpen,
+    isOnboardingModalOpen,
+    isRequestModalOpen,
+    isAuthModalOpen,
+    isQuickJumpOpen,
+    isNotificationDrawerOpen,
+  ]);
+
+  useEffect(() => {
+    activeOverlayRef.current = activeOverlay;
+  }, [activeOverlay]);
+
+  // Keep a single reversible browser history guard entry while any overlay is open
+  // so phone/browser Back dismisses the modal before leaving the page.
+  const hasActiveOverlay = Boolean(activeOverlay);
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (hasActiveOverlay) {
+      if (!modalGuardActiveRef.current && window.history.state?.sondhaniModalGuard !== true) {
+        window.history.pushState(
+          { ...(window.history.state || {}), sondhaniModalGuard: true },
+          '',
+          window.location.href
+        );
+        modalGuardActiveRef.current = true;
+      }
+    } else if (modalGuardActiveRef.current) {
+      modalGuardActiveRef.current = false;
+      if (window.history.state?.sondhaniModalGuard === true) {
+        ignoreNextPopRef.current = true;
+        window.history.back();
+      }
+    }
+  }, [hasActiveOverlay]);
+
+  const previousHistoryEntry =
+    historyIndexRef.current > 0 ? historyStackRef.current[historyIndexRef.current - 1] ?? null : null;
+  const pageBackLabel = previousHistoryEntry?.label || 'Home';
+  const showSubpageBack = activeTab !== 'home';
+  const showMobileBack = Boolean(activeOverlay) || showSubpageBack;
+  const mobileBackLabel = activeOverlay ? activeOverlay.label : pageBackLabel;
+
+  const handleGoBack = useCallback(() => {
+    if (activeOverlayRef.current) {
+      activeOverlayRef.current.close();
+      return;
+    }
+    if (historyIndexRef.current > 0 && typeof window !== 'undefined') {
+      window.history.back();
+      return;
+    }
+    if (activeTab !== 'home') {
+      navigateTab('home');
+    }
+  }, [activeTab, navigateTab]);
 
   const handleToggleTheme = useCallback(() => {
     setSiteSettings((prev) => ({
@@ -2461,10 +2947,11 @@ export default function App() {
         </div>
       )}
 
-      {/* Top Navbar */}
-      <Navbar
-        currentTab={activeTab}
-        setCurrentTab={(tab) => navigateTab(tab)}
+      {/* Top Navbar (hidden on Donor Stories page which renders its overlaid dark header inside the hero) */}
+      {!isDonorStoriesPage && (
+        <Navbar
+          currentTab={activeTab}
+          setCurrentTab={(tab) => navigateTab(tab)}
         onSelectWork={(workId, pillarId = 'all') => {
           setSelectedWorkPillar(workId ? 'all' : pillarId);
           setFocusedWorkId(workId || null);
@@ -2519,12 +3006,13 @@ export default function App() {
           setIsVerifyModalOpen(true);
         }}
         onOpenQuickJump={() => setIsQuickJumpOpen(true)}
-        onOpenAuth={() => setIsAuthModalOpen(true)}
-        onLogout={handleLogout}
-      />
+          onOpenAuth={() => setIsAuthModalOpen(true)}
+          onLogout={handleLogout}
+        />
+      )}
 
       {/* Critical Emergency Banner (Notice now scrolls in the top crimson bar above navbar) */}
-      {!isFindBloodPage && !isBloodRequestsPage && (
+      {!isFindBloodPage && !isBloodRequestsPage && !isDonorStoriesPage && (
         activeTab === 'home' ? (
           <div className="fixed top-4 inset-x-0 z-40 px-3 sm:px-6 pointer-events-none flex flex-col gap-2.5">
             <AnimatePresence>
@@ -2577,6 +3065,15 @@ export default function App() {
 
       {/* Main View Area */}
       <main className={`relative z-10 flex-1 flex flex-col ${isFindBloodPage || isBloodRequestsPage ? 'pb-0' : activeTab === 'home' ? 'pb-16 md:pb-0' : 'pb-20 md:pb-8'}`}>
+        {showSubpageBack && !isDonorStoriesPage && (
+          <SubpageBackBar
+            visible={showSubpageBack}
+            label={pageBackLabel}
+            variant={isFindBloodPage || isBloodRequestsPage ? 'atmospheric' : 'default'}
+            onBack={handleGoBack}
+          />
+        )}
+
         {isBlockedByFeatureFlag && activeFeatureFlag && (
           <ModuleMaintenanceNotice
             title={activeFeatureFlag.label}
@@ -2839,25 +3336,6 @@ export default function App() {
                     }}
                   />
                 );
-              case 'journey':
-                return siteSettings.showJourneySection ? (
-                  <JourneySection
-                    key="journey"
-                    homepageContent={siteContent.homepage}
-                    onStartJourney={() => {
-                      if (!authUser) {
-                        setAuthModalInitialMode('signup');
-                        setIsAuthModalOpen(true);
-                      } else if (currentDonor) {
-                        navigateTab('dashboard');
-                        showToast('Showing your Sondhani Donor Portal.');
-                      } else {
-                        setIsOnboardingModalOpen(true);
-                      }
-                    }}
-                    onExploreCommunity={() => navigateTab('community')}
-                  />
-                ) : null;
               case 'ongoing_projects':
                 return (
                   <OnGoingProjectsSection
@@ -3049,6 +3527,29 @@ export default function App() {
               donor={targetProfileDonor}
               donationHistory={donationRecords.filter((d) => d.donorId === targetProfileDonor.id)}
               certificates={certificates.filter((c) => c.donorId === targetProfileDonor.id)}
+              posts={posts.filter((p) => p.authorId === targetProfileDonor.id)}
+              featuredVideos={posts.filter(
+                (p) =>
+                  p.postType === 'video_story' &&
+                  p.isPublished !== false &&
+                  (p.featuredDonorId === targetProfileDonor.id ||
+                    p.authorId === targetProfileDonor.id)
+              )}
+              followerCount={communitySocial.followerCounts[targetProfileDonor.id] ?? 0}
+              isFollowing={communitySocial.followingIds.includes(targetProfileDonor.id)}
+              onToggleFollow={() => {
+                void handleFollowToggle(targetProfileDonor.id);
+              }}
+              onContactDonor={() => setSelectedDonorForContact(targetProfileDonor)}
+              onOpenPost={(postId) => {
+                setFocusedCommunityPostId(postId);
+                navigateTab('community');
+              }}
+              onPlayVideoStory={(story) => {
+                setTransientWatchStory(null);
+                setActiveStoryModalId(story.id);
+              }}
+              onNavigateTab={(tab) => navigateTab(tab)}
               onOpenCertificate={(cert) => setSelectedCertificate(cert)}
               onOpenRecordDonation={() => {
                 if (!authUser || !currentDonor) {
@@ -3090,6 +3591,36 @@ export default function App() {
             </div>
           ))}
 
+        {!isBlockedByFeatureFlag && activeTab === 'donor_stories' && (
+          <DonorStoriesPage
+            posts={posts}
+            donors={donors}
+            currentDonor={currentDonor}
+            isExecutive={isExecutiveRole(authUser?.role)}
+            darkMode={siteSettings.themeMode === 'dark'}
+            onToggleDarkMode={handleToggleTheme}
+            onNavigateTab={(tab) => {
+              navigateTab(tab);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenRequestModal={() => setIsRequestModalOpen(true)}
+            onOpenAuthModal={() => setIsAuthModalOpen(true)}
+            onPlayStory={(story) => {
+              setTransientWatchStory(null);
+              setActiveStoryModalId(story.id);
+            }}
+            onToggleLike={(storyId) => handleReactPost(storyId, 'like')}
+            onOpenAdminStories={openAdminDonorStories}
+            onPreviewCustomVideo={(videoId, title) => {
+              setActiveStoryModalId(null);
+              setTransientWatchStory(createTransientWatchStory(videoId, title));
+            }}
+            onNotify={showToast}
+            backLabel={pageBackLabel}
+            onBack={handleGoBack}
+          />
+        )}
+
         {!isBlockedByFeatureFlag && activeTab === 'community' && (
           <CommunityView
             posts={posts}
@@ -3117,10 +3648,13 @@ export default function App() {
             onReportPost={handleReportPost}
             onResolveReport={handleResolveReport}
             onSharePost={handleSharePost}
-            onOpenAdminStories={() => {
-              navigateTab('admin');
+            onOpenAdminStories={openAdminDonorStories}
+            onOpenFullGallery={() => {
+              navigateTab('donor_stories');
               window.scrollTo({ top: 0, behavior: 'smooth' });
             }}
+            onRecordVideoView={handleRecordVideoView}
+            onShareVideoStory={handleShareVideoStory}
             onRequireAuth={() => {
               setIsAuthModalOpen(true);
               showToast('Please sign in to connect, react, or share in Sondhani Community.');
@@ -3149,6 +3683,8 @@ export default function App() {
           <AdminDashboardView
             authUser={authUser}
             accessToken={accessToken}
+            initialTab={adminInitialTab}
+            initialTabNonce={adminInitialTabNonce}
             pendingDonations={donationRecords.filter((d) => d.status === 'pending')}
             allDonations={donationRecords}
             requests={requests}
@@ -3175,6 +3711,8 @@ export default function App() {
             onPublishNotice={handlePublishNotice}
             onToggleNotice={handleToggleNotice}
             onIssueCertificate={handleIssueCertificate}
+            onSaveCertificateTemplate={handleSaveCertificateTemplate}
+            onResetCertificateTemplate={handleResetCertificateTemplate}
             onDeletePost={handleDeletePost}
             onPinPost={handlePinPost}
             onCreateVideoStory={handleCreateVideoStory}
@@ -3363,6 +3901,42 @@ export default function App() {
         onOpenEmergencyModal={() => setIsRequestModalOpen(true)}
       />
 
+      <MobileBackChip
+        visible={showMobileBack}
+        label={mobileBackLabel}
+        isOverlayAction={Boolean(activeOverlay)}
+        onBack={handleGoBack}
+      />
+
+      {/* Shared Donor Video Story Modal (handles Donor Stories page + ?story=<id> / ?watch=<id> deep links) */}
+      <VideoStoryModal
+        story={activeModalStory}
+        onClose={() => {
+          setActiveStoryModalId(null);
+          setTransientWatchStory(null);
+        }}
+        currentDonor={currentDonor}
+        onRequireAuth={() => {
+          setIsAuthModalOpen(true);
+          showToast('Please sign in to like Sondhani donor stories.');
+        }}
+        onRecordView={handleRecordVideoView}
+        onToggleLike={(storyId) => handleReactPost(storyId, 'like')}
+        onShareStory={handleShareVideoStory}
+        onJumpToFeedPost={
+          activeModalStory &&
+          !activeModalStory.id.startsWith('shared-watch-') &&
+          activeModalStory.showInFeed !== false
+            ? (postId) => {
+                setActiveStoryModalId(null);
+                setTransientWatchStory(null);
+                setFocusedCommunityPostId(postId);
+                navigateTab('community');
+              }
+            : undefined
+        }
+      />
+
       <NotificationDrawer
         isOpen={isNotificationDrawerOpen}
         onClose={() => setIsNotificationDrawerOpen(false)}
@@ -3491,6 +4065,7 @@ export default function App() {
 
       <CertificateView
         certificate={selectedCertificate}
+        template={siteContent.certificateTemplate}
         onClose={() => setSelectedCertificate(null)}
         onOpenVerify={(certId) => {
           setVerifyCertId(certId);

@@ -286,6 +286,18 @@ export interface CommunityPost {
   videoCategory?: string;
   videoDonorName?: string;
   videoDonorBatch?: string;
+  videoDuration?: string;
+  videoSeriesLabel?: string;
+  viewsCount?: number;
+  overlayLine1?: string;
+  overlayLine2?: string;
+  overlayAccent?: 'red' | 'yellow' | 'pink' | 'white';
+  showOverlayText?: boolean;
+  featuredDonorId?: string;
+  featuredQuote?: string;
+  featuredPortraitUrl?: string;
+  featuredDonationLabel?: string;
+  featuredCtaLabel?: string;
   isFeaturedStory?: boolean;
   isPublished?: boolean;
   showInFeed?: boolean;
@@ -504,6 +516,58 @@ export interface PastPresidentRecord {
   officeDesk: string;
 }
 
+export type CertificateTemplateMode = 'styled' | 'uploaded';
+export type CertificateThemePreset = 'parchment' | 'ivory' | 'crimson' | 'emerald' | 'slate';
+export type CertificateBorderStyle = 'double' | 'solid' | 'ornate' | 'none';
+export type CertificateFontStyle = 'serif' | 'modern';
+export type CertificateBgFit = 'cover' | 'contain';
+export type CertificateOverlayScrim = 'none' | 'light' | 'dark';
+
+export interface CertificateTemplateConfig {
+  mode: CertificateTemplateMode;
+  themePreset: CertificateThemePreset;
+  borderStyle: CertificateBorderStyle;
+  fontStyle: CertificateFontStyle;
+  accentColor: string;
+  textColor: string;
+  orgTitle: string;
+  orgSubtitle: string;
+  certificateTitle: string;
+  presentedText: string;
+  bodyPrefix: string;
+  bodySuffix: string;
+  footerNote: string;
+  primarySignerName: string;
+  primarySignerTitle: string;
+  secondarySignerName: string;
+  secondarySignerTitle: string;
+  customBackgroundUrl: string;
+  backgroundFit: CertificateBgFit;
+  backgroundOpacity: number;
+  overlayScrim: CertificateOverlayScrim;
+  overlayScrimOpacity: number;
+  customLogoUrl: string;
+  signatureImageUrl: string;
+  secondarySignatureImageUrl: string;
+  sealImageUrl: string;
+  showLogo: boolean;
+  showOrgHeader: boolean;
+  showCertificateTitle: boolean;
+  showBodyText: boolean;
+  showAchievementBadge: boolean;
+  showWatermark: boolean;
+  watermarkOpacity: number;
+  showCornerOrnaments: boolean;
+  showQr: boolean;
+  showIssueMeta: boolean;
+  showSignatures: boolean;
+  showSeal: boolean;
+  nameYPercent: number;
+  detailsYPercent: number;
+  footerYPercent: number;
+  updatedAt?: string;
+}
+
 export interface SiteContent {
   executiveCommittee: LeadershipMember[];
   advisoryCommittee: LeadershipMember[];
@@ -514,12 +578,15 @@ export interface SiteContent {
   donationCampaigns: DonationCampaignItem[];
   achievements?: AchievementItem[];
   homepage: HomepageCopyContent;
+  certificateTemplate?: CertificateTemplateConfig;
   updatedAt?: string;
   updatedBy?: string;
 }
 
-export type SiteContentOverride = Partial<Omit<SiteContent, 'about' | 'homepage'>> & {
+export type SiteContentOverride = Partial<
+  Omit<SiteContent, 'about' | 'homepage' | 'certificateTemplate'>
+> & {
   about?: Partial<AboutPageContent>;
   homepage?: Partial<HomepageCopyContent>;
+  certificateTemplate?: Partial<CertificateTemplateConfig>;
 };
-

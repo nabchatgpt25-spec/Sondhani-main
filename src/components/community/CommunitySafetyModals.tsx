@@ -3,6 +3,7 @@ import { ArrowRight, Ban, Flag, Loader2, ShieldCheck, X } from 'lucide-react';
 import type { CommunityPost, Donor, ReportReason } from '../../types';
 import { REPORT_REASON_OPTIONS } from './communityUtils';
 import { useModalScrollLock } from '../../hooks/useModalScrollLock';
+import { DonorAvatar } from '../common/DonorAvatar';
 
 interface ReportPostModalProps {
   target: { post: CommunityPost; commentId?: string } | null;
@@ -228,17 +229,11 @@ export const BlockedMembersModal: React.FC<BlockedMembersModalProps> = ({
               {blockedMembers.map((m) => (
                 <div key={m.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    {m.avatarUrl ? (
-                      <img
-                        src={m.avatarUrl}
-                        alt={m.fullName}
-                        className="w-8 h-8 rounded-full object-cover border border-[var(--border-subtle)]"
-                      />
-                    ) : (
-                      <div className="w-8 h-8 rounded-full bg-[var(--bg-inset)] flex items-center justify-center text-xs font-bold text-[var(--text-muted)]">
-                        {m.fullName.charAt(0)}
-                      </div>
-                    )}
+                    <DonorAvatar
+                      src={m.avatarUrl}
+                      name={m.fullName}
+                      className="w-8 h-8 rounded-full shrink-0"
+                    />
                     <div className="min-w-0">
                       <p className="text-xs font-bold text-[var(--text-primary)] truncate">{m.fullName}</p>
                       {m.batch && <p className="text-[11px] text-[var(--text-muted)]">{m.batch}</p>}

@@ -13,7 +13,71 @@ import {
   EVENTS_AND_NEWS,
   ONGOING_PROJECTS,
 } from './homepageProgramsData';
-import type { AchievementItem, BrandNameLanguage, SiteContent, SiteContentOverride } from '../types';
+import type {
+  AchievementItem,
+  BrandNameLanguage,
+  CertificateTemplateConfig,
+  SiteContent,
+  SiteContentOverride,
+} from '../types';
+
+export const DEFAULT_CERTIFICATE_TEMPLATE: CertificateTemplateConfig = {
+  mode: 'styled',
+  themePreset: 'parchment',
+  borderStyle: 'double',
+  fontStyle: 'serif',
+  accentColor: '#761D32',
+  textColor: '#1A1815',
+  orgTitle: 'SONDHANI',
+  orgSubtitle: 'Shaheed Ziaur Rahman Medical College (SZMC) Unit, Bogura',
+  certificateTitle: 'CERTIFICATE OF HONOUR',
+  presentedText: 'This prestigious recognition is presented to',
+  bodyPrefix: 'In profound appreciation of exemplary humanitarian dedication in completing',
+  bodySuffix: 'awarding the prestigious distinction of',
+  footerNote:
+    'This verifiable certificate is permanently indexed in the Sondhani SZMC records archive.',
+  primarySignerName: '',
+  primarySignerTitle: 'President & General Secretary, Sondhani SZMC',
+  secondarySignerName: '',
+  secondarySignerTitle: '',
+  customBackgroundUrl: '',
+  backgroundFit: 'cover',
+  backgroundOpacity: 100,
+  overlayScrim: 'none',
+  overlayScrimOpacity: 25,
+  customLogoUrl: '',
+  signatureImageUrl: '',
+  secondarySignatureImageUrl: '',
+  sealImageUrl: '',
+  showLogo: true,
+  showOrgHeader: true,
+  showCertificateTitle: true,
+  showBodyText: true,
+  showAchievementBadge: true,
+  showWatermark: true,
+  watermarkOpacity: 6,
+  showCornerOrnaments: true,
+  showQr: true,
+  showIssueMeta: true,
+  showSignatures: true,
+  showSeal: false,
+  nameYPercent: 44,
+  detailsYPercent: 60,
+  footerYPercent: 84,
+};
+
+export function mergeCertificateTemplate(
+  override?: Partial<CertificateTemplateConfig> | null
+): CertificateTemplateConfig {
+  if (!override || typeof override !== 'object') {
+    return { ...DEFAULT_CERTIFICATE_TEMPLATE };
+  }
+  const merged: CertificateTemplateConfig = {
+    ...DEFAULT_CERTIFICATE_TEMPLATE,
+    ...override,
+  };
+  return merged;
+}
 
 export const DEFAULT_ACHIEVEMENTS: AchievementItem[] = [
   {
@@ -233,6 +297,7 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
     campaignsSubtitle:
       'While all blood donation services are 100% voluntary and free, you can stand beside underprivileged patients and winter relief efforts through our campus unit office.',
   },
+  certificateTemplate: DEFAULT_CERTIFICATE_TEMPLATE,
 };
 
 export function mergeSiteContent(override?: SiteContentOverride | null): SiteContent {
@@ -322,6 +387,7 @@ export function mergeSiteContent(override?: SiteContentOverride | null): SiteCon
           ? override.homepage.journeySteps
           : DEFAULT_SITE_CONTENT.homepage.journeySteps,
     },
+    certificateTemplate: mergeCertificateTemplate(override.certificateTemplate),
     updatedAt: override.updatedAt,
     updatedBy: override.updatedBy,
   };

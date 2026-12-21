@@ -34,6 +34,7 @@ import {
   Target,
   History,
   Newspaper,
+  Clapperboard,
 } from 'lucide-react';
 import { AuthUser, Donor, InternalNotification, Notice, SiteSettings } from '../../types';
 import { getRoleDeskTitle, getRoleShortBadge, isStaffRole } from '../../utils/rolePermissions';
@@ -800,6 +801,17 @@ export const Navbar: React.FC<NavbarProps> = ({
               {renderActiveUnderline(currentTab === 'community')}
             </button>
 
+            {/* 4B. Donor Stories */}
+            <button
+              type="button"
+              onClick={() => handleNavigate('donor_stories')}
+              aria-current={currentTab === 'donor_stories' ? 'page' : undefined}
+              className={crystalNavLinkClass(currentTab === 'donor_stories')}
+            >
+              <span>Donor Stories</span>
+              {renderActiveUnderline(currentTab === 'donor_stories')}
+            </button>
+
             {/* 5. Who We Are Dropdown */}
             <div
               className="relative"
@@ -1156,6 +1168,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               { id: 'blood_requests', label: 'Blood Requests', icon: ListChecks, color: 'text-[#B92F45]' },
               { id: 'our_works', label: 'Our Works (20)', icon: BookOpen, color: 'text-[#761D32] dark:text-[#F4A5B5]' },
               { id: 'camps', label: 'Donation Camps', icon: Tent, color: 'text-[var(--text-muted)]' },
+              { id: 'donor_stories', label: 'Donor Stories', icon: Clapperboard, color: 'text-[#B91026] dark:text-[#FF8DA6]' },
               { id: 'community', label: 'Community', icon: Users, color: 'text-[var(--text-muted)]' },
               { id: 'leadership', label: 'Committees', icon: Users, color: 'text-[#761D32] dark:text-[#F4A5B5]' },
               { id: 'events_news', label: 'Events & News', icon: Newspaper, color: 'text-[#234036] dark:text-[#A3D1BD]' },

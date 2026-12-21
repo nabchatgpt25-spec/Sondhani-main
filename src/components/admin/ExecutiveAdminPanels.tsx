@@ -19,11 +19,13 @@ import {
 import type {
   AuthUser,
   Certificate,
+  CertificateTemplateConfig,
   CommunityPost,
   CommunityReport,
   Donor,
 } from '../../types';
 import { getRoleLabel, getRoleShortBadge } from '../../utils/rolePermissions';
+import { CertificateTemplateCustomizer } from './CertificateTemplateCustomizer';
 
 export type ExecutiveSection = 'certificates_issue' | 'community_mod' | 'manage_admins';
 
@@ -50,6 +52,13 @@ interface ExecutiveAdminPanelsProps {
     donorId: string,
     role: 'donor' | 'admin'
   ) => Promise<{ ok: boolean; error?: string }>;
+  certificateTemplate?: Partial<CertificateTemplateConfig> | null;
+  accessToken?: string | null;
+  onSaveCertificateTemplate?: (
+    template: CertificateTemplateConfig
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onResetCertificateTemplate?: () => Promise<{ ok: boolean; error?: string }>;
+  onNotify?: (msg: string) => void;
 }
 
 const CERTIFICATE_PRESETS = [
@@ -73,8 +82,14 @@ export const ExecutiveAdminPanels: React.FC<ExecutiveAdminPanelsProps> = ({
   onPinPost,
   onResolveReport,
   onManageNormalAdminRole,
+  certificateTemplate,
+  accessToken,
+  onSaveCertificateTemplate,
+  onResetCertificateTemplate,
+  onNotify,
 }) => {
   // Certificate Issuance state
+  const [certSubTab, setCertSubTab] = useState<'issue' | 'customize'>('issue');
   const [certDonorSearch, setCertDonorSearch] = useState('');
   const [selectedDonorId, setSelectedDonorId] = useState('');
   const [achievementTitle, setAchievementTitle] = useState(CERTIFICATE_PRESETS[0]);
@@ -200,7 +215,46 @@ export const ExecutiveAdminPanels: React.FC<ExecutiveAdminPanelsProps> = ({
     };
 
     return (
-      <div className="space-y-6">
+      <div className="space-y-5">
+        <div className="inline-flex rounded-xl border border-white/[0.08] bg-[#111218] p-1 text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setCertSubTab('issue')}
+            className={`rounded-lg px-4 py-2 transition-colors whitespace-nowrap ${
+              certSubTab === 'issue'
+                ? 'bg-violet-600 text-white'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Issue &amp; Registry
+          </button>
+          <button
+            type="button"
+            onClick={() => setCertSubTab('customize')}
+            className={`rounded-lg px-4 py-2 transition-colors whitespace-nowrap ${
+              certSubTab === 'customize'
+                ? 'bg-violet-600 text-white'
+                : 'text-slate-400 hover:text-white'
+            }`}
+          >
+            Customize Template
+          </button>
+        </div>
+
+        {certSubTab === 'customize' &&
+        onSaveCertificateTemplate &&
+        onResetCertificateTemplate ? (
+          <CertificateTemplateCustomizer
+            template={certificateTemplate}
+            certificates={certificates}
+            donors={donors}
+            accessToken={accessToken}
+            onSaveTemplate={onSaveCertificateTemplate}
+            onResetTemplate={onResetCertificateTemplate}
+            onNotify={onNotify}
+          />
+        ) : (
+          <div className="space-y-6">
         <div className="rounded-2xl border border-white/[0.08] bg-[#181923] p-6">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.07] pb-4">
             <div className="flex items-center gap-3">
@@ -430,6 +484,8 @@ export const ExecutiveAdminPanels: React.FC<ExecutiveAdminPanelsProps> = ({
             </table>
           </div>
         </div>
+          </div>
+        )}
       </div>
     );
   }

@@ -1,4 +1,4 @@
-export type UploadPurpose = 'avatar' | 'cover' | 'community' | 'donation_proof' | 'cms';
+export type UploadPurpose = 'avatar' | 'cover' | 'community' | 'donation_proof' | 'cms' | 'certificate';
 
 const ALLOWED_IMAGE_TYPES = new Set([
   'image/jpeg',
@@ -29,12 +29,19 @@ async function compressImageIfNeeded(file: File, purpose: UploadPurpose): Promis
     return rawDataUrl;
   }
 
-  const maxDimension = purpose === 'avatar' ? 640 : purpose === 'cover' ? 1600 : 1400;
+  const maxDimension =
+    purpose === 'avatar'
+      ? 640
+      : purpose === 'certificate'
+      ? 2200
+      : purpose === 'cover'
+      ? 1600
+      : 1400;
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
       const scale = Math.min(1, maxDimension / Math.max(img.width || 1, img.height || 1));
-      if (scale === 1 && file.size <= 1_200_000) {
+      if (scale === 1 && file.size <= (purpose === 'certificate' ? 2_400_000 : 1_200_000)) {
         resolve(rawDataUrl);
         return;
       }
@@ -49,8 +56,13 @@ async function compressImageIfNeeded(file: File, purpose: UploadPurpose): Promis
         return;
       }
       ctx.drawImage(img, 0, 0, targetW, targetH);
-      const outputMime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-      resolve(canvas.toDataURL(outputMime, 0.86));
+      const outputMime =
+        file.type === 'image/png'
+          ? 'image/png'
+          : file.type === 'image/webp'
+          ? 'image/webp'
+          : 'image/jpeg';
+      resolve(canvas.toDataURL(outputMime, purpose === 'certificate' ? 0.92 : 0.86));
     };
     img.onerror = () => resolve(rawDataUrl);
     img.src = rawDataUrl;

@@ -10,7 +10,12 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { WebSocketServer, WebSocket } from 'ws';
 import {
   parseYouTubeUrl,
+  isValidYouTubeId,
   VIDEO_STORY_CATEGORIES,
+  VIDEO_OVERLAY_ACCENTS,
+  isValidVideoDuration,
+  normalizeVideoCategory,
+  type VideoOverlayAccent,
 } from './src/utils/youtubeUtils.ts';
 import type {
   AboutPageContent,
@@ -56,6 +61,7 @@ import type {
   UrgencyLevel,
   UserActivityLog,
   UserRole,
+  CertificateTemplateConfig,
 } from './src/types.ts';
 import {
   DEFAULT_SITE_SETTINGS,
@@ -226,6 +232,9 @@ const VALID_POST_TYPES = new Set<CommunityPostType>([
   'general',
 ]);
 const VALID_VIDEO_CATEGORIES = new Set<string>(VIDEO_STORY_CATEGORIES);
+const VALID_VIDEO_OVERLAY_ACCENTS = new Set<string>(VIDEO_OVERLAY_ACCENTS);
+const videoStoryViewCooldowns = new Map<string, number>();
+const VIDEO_VIEW_COOLDOWN_MS = 10 * 60 * 1000;
 const VALID_REACTION_TYPES = new Set<ReactionType>(['like', 'salute', 'inspire', 'support']);
 const VALID_POST_VISIBILITIES = new Set<PostVisibility>(['community', 'followers']);
 const VALID_REPORT_REASONS = new Set<ReportReason>([
@@ -865,6 +874,134 @@ function sanitizeHomepageContent(rawHome: unknown): Partial<HomepageCopyContent>
   return hp;
 }
 
+const VALID_CERT_MODES = new Set(['styled', 'uploaded']);
+const VALID_CERT_THEMES = new Set(['parchment', 'ivory', 'crimson', 'emerald', 'slate']);
+const VALID_CERT_BORDERS = new Set(['double', 'solid', 'ornate', 'none']);
+const VALID_CERT_FONTS = new Set(['serif', 'modern']);
+const VALID_CERT_BG_FITS = new Set(['cover', 'contain']);
+const VALID_CERT_SCRIMS = new Set(['none', 'light', 'dark']);
+
+function clampNum(value: unknown, min: number, max: number, fallback: number): number {
+  const num = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(num)) return fallback;
+  return Math.min(max, Math.max(min, Math.round(num)));
+}
+
+function sanitizeCertificateTemplateInput(
+  raw: unknown,
+  existing?: Partial<CertificateTemplateConfig>
+): Partial<CertificateTemplateConfig> | undefined {
+  if (!raw || typeof raw !== 'object') return existing;
+  const r = raw as Record<string, unknown>;
+  const out: Partial<CertificateTemplateConfig> = { ...(existing ?? {}) };
+
+  if (typeof r.mode === 'string' && VALID_CERT_MODES.has(r.mode)) {
+    out.mode = r.mode as CertificateTemplateConfig['mode'];
+  }
+  if (typeof r.themePreset === 'string' && VALID_CERT_THEMES.has(r.themePreset)) {
+    out.themePreset = r.themePreset as CertificateTemplateConfig['themePreset'];
+  }
+  if (typeof r.borderStyle === 'string' && VALID_CERT_BORDERS.has(r.borderStyle)) {
+    out.borderStyle = r.borderStyle as CertificateTemplateConfig['borderStyle'];
+  }
+  if (typeof r.fontStyle === 'string' && VALID_CERT_FONTS.has(r.fontStyle)) {
+    out.fontStyle = r.fontStyle as CertificateTemplateConfig['fontStyle'];
+  }
+  if (typeof r.backgroundFit === 'string' && VALID_CERT_BG_FITS.has(r.backgroundFit)) {
+    out.backgroundFit = r.backgroundFit as CertificateTemplateConfig['backgroundFit'];
+  }
+  if (typeof r.overlayScrim === 'string' && VALID_CERT_SCRIMS.has(r.overlayScrim)) {
+    out.overlayScrim = r.overlayScrim as CertificateTemplateConfig['overlayScrim'];
+  }
+  if (typeof r.accentColor === 'string' && HEX_COLOR_RE.test(r.accentColor.trim())) {
+    out.accentColor = r.accentColor.trim().toUpperCase();
+  }
+  if (typeof r.textColor === 'string' && HEX_COLOR_RE.test(r.textColor.trim())) {
+    out.textColor = r.textColor.trim().toUpperCase();
+  }
+
+  const stringFields: Array<[keyof CertificateTemplateConfig, number]> = [
+    ['orgTitle', 100],
+    ['orgSubtitle', 180],
+    ['certificateTitle', 120],
+    ['presentedText', 160],
+    ['bodyPrefix', 260],
+    ['bodySuffix', 200],
+    ['footerNote', 240],
+    ['primarySignerName', 120],
+    ['primarySignerTitle', 160],
+    ['secondarySignerName', 120],
+    ['secondarySignerTitle', 160],
+  ];
+  for (const [key, maxLen] of stringFields) {
+    if (key in r && typeof r[key] === 'string') {
+      (out as Record<string, unknown>)[key] = cleanString(r[key], maxLen);
+    }
+  }
+
+  const urlFields: Array<keyof CertificateTemplateConfig> = [
+    'customBackgroundUrl',
+    'customLogoUrl',
+    'signatureImageUrl',
+    'secondarySignatureImageUrl',
+    'sealImageUrl',
+  ];
+  for (const key of urlFields) {
+    if (key in r) {
+      const val = r[key];
+      if (val === '' || val === null) {
+        (out as Record<string, unknown>)[key] = '';
+      } else if (typeof val === 'string') {
+        const cleanUrl = sanitizeCmsImageUrl(val);
+        if (cleanUrl) {
+          (out as Record<string, unknown>)[key] = cleanUrl;
+        }
+      }
+    }
+  }
+
+  const boolFields: Array<keyof CertificateTemplateConfig> = [
+    'showLogo',
+    'showOrgHeader',
+    'showCertificateTitle',
+    'showBodyText',
+    'showAchievementBadge',
+    'showWatermark',
+    'showCornerOrnaments',
+    'showQr',
+    'showIssueMeta',
+    'showSignatures',
+    'showSeal',
+  ];
+  for (const key of boolFields) {
+    if (key in r && typeof r[key] === 'boolean') {
+      (out as Record<string, unknown>)[key] = r[key];
+    }
+  }
+
+  if ('watermarkOpacity' in r) {
+    out.watermarkOpacity = clampNum(r.watermarkOpacity, 0, 40, existing?.watermarkOpacity ?? 6);
+  }
+  if ('backgroundOpacity' in r) {
+    out.backgroundOpacity = clampNum(r.backgroundOpacity, 20, 100, existing?.backgroundOpacity ?? 100);
+  }
+  if ('overlayScrimOpacity' in r) {
+    out.overlayScrimOpacity = clampNum(r.overlayScrimOpacity, 0, 80, existing?.overlayScrimOpacity ?? 25);
+  }
+  if ('nameYPercent' in r) {
+    out.nameYPercent = clampNum(r.nameYPercent, 15, 78, existing?.nameYPercent ?? 44);
+  }
+  if ('detailsYPercent' in r) {
+    out.detailsYPercent = clampNum(r.detailsYPercent, 25, 86, existing?.detailsYPercent ?? 60);
+  }
+  if ('footerYPercent' in r) {
+    out.footerYPercent = clampNum(r.footerYPercent, 60, 94, existing?.footerYPercent ?? 84);
+  }
+
+  out.updatedAt = new Date().toISOString();
+  return out;
+}
+
 function sanitizeSiteContentInput(body: unknown, actorEmail: string): SiteContentOverride {
   const rec = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
   const existing = memoryStore.siteContent ?? {};
@@ -903,6 +1040,10 @@ function sanitizeSiteContentInput(body: unknown, actorEmail: string): SiteConten
           .filter((item): item is NonNullable<typeof item> => Boolean(item))
       : existing.achievements,
     homepage: sanitizeHomepageContent(rec.homepage) ?? existing.homepage,
+    certificateTemplate: sanitizeCertificateTemplateInput(
+      rec.certificateTemplate,
+      existing.certificateTemplate
+    ),
     updatedAt: new Date().toISOString(),
     updatedBy: actorEmail,
   };
@@ -1413,6 +1554,21 @@ function mapPostRow(row: Record<string, any>): CommunityPost {
     videoCategory: row.video_category ? String(row.video_category) : undefined,
     videoDonorName: row.video_donor_name ? String(row.video_donor_name) : undefined,
     videoDonorBatch: row.video_donor_batch ? String(row.video_donor_batch) : undefined,
+    videoDuration: row.video_duration ? String(row.video_duration) : undefined,
+    videoSeriesLabel: row.video_series_label ? String(row.video_series_label) : undefined,
+    viewsCount: Number.isFinite(Number(row.views_count)) ? Math.max(0, Number(row.views_count)) : 0,
+    overlayLine1: row.overlay_line_1 ? String(row.overlay_line_1) : undefined,
+    overlayLine2: row.overlay_line_2 ? String(row.overlay_line_2) : undefined,
+    overlayAccent:
+      row.overlay_accent && VALID_VIDEO_OVERLAY_ACCENTS.has(String(row.overlay_accent))
+        ? (String(row.overlay_accent) as VideoOverlayAccent)
+        : undefined,
+    showOverlayText: row.show_overlay_text === false ? false : true,
+    featuredDonorId: row.featured_donor_id ? String(row.featured_donor_id) : undefined,
+    featuredQuote: row.featured_quote ? String(row.featured_quote) : undefined,
+    featuredPortraitUrl: row.featured_portrait_url ? String(row.featured_portrait_url) : undefined,
+    featuredDonationLabel: row.featured_donation_label ? String(row.featured_donation_label) : undefined,
+    featuredCtaLabel: row.featured_cta_label ? String(row.featured_cta_label) : undefined,
     isFeaturedStory: Boolean(row.is_featured_story),
     isPublished: row.is_published !== false,
     showInFeed: row.show_in_feed !== false,
@@ -1446,6 +1602,18 @@ function toPostRow(post: CommunityPost) {
     video_category: post.videoCategory ?? null,
     video_donor_name: post.videoDonorName ?? null,
     video_donor_batch: post.videoDonorBatch ?? null,
+    video_duration: post.videoDuration ?? null,
+    video_series_label: post.videoSeriesLabel ?? null,
+    views_count: Math.max(0, Math.round(Number(post.viewsCount ?? 0))),
+    overlay_line_1: post.overlayLine1 ?? null,
+    overlay_line_2: post.overlayLine2 ?? null,
+    overlay_accent: post.overlayAccent ?? null,
+    show_overlay_text: post.showOverlayText !== false,
+    featured_donor_id: post.featuredDonorId ?? null,
+    featured_quote: post.featuredQuote ?? null,
+    featured_portrait_url: post.featuredPortraitUrl ?? null,
+    featured_donation_label: post.featuredDonationLabel ?? null,
+    featured_cta_label: post.featuredCtaLabel ?? null,
     is_featured_story: Boolean(post.isFeaturedStory),
     is_published: post.isPublished !== false,
     show_in_feed: post.showInFeed !== false,
@@ -2711,6 +2879,7 @@ async function createServer() {
         cover: { bucket: 'donor-covers', maxBytes: 8 * 1024 * 1024, isPrivate: false, allowPdf: false },
         community: { bucket: 'community-media', maxBytes: 8 * 1024 * 1024, isPrivate: false, allowPdf: false },
         cms: { bucket: 'community-media', maxBytes: 8 * 1024 * 1024, isPrivate: false, allowPdf: false },
+        certificate: { bucket: 'community-media', maxBytes: 8 * 1024 * 1024, isPrivate: false, allowPdf: false },
         donation_proof: { bucket: 'donation-proofs', maxBytes: 8 * 1024 * 1024, isPrivate: true, allowPdf: true },
       };
 
@@ -2720,6 +2889,9 @@ async function createServer() {
       }
       if (purpose === 'cms' && req.authUser?.role !== 'super_admin') {
         return res.status(403).json({ error: 'Only the Super Admin can upload website CMS media.' });
+      }
+      if (purpose === 'certificate' && !isExecutiveRole(req.authUser?.role)) {
+        return res.status(403).json({ error: 'Only executive officers or Super Admin can upload certificate assets.' });
       }
 
       const match = /^data:([a-zA-Z0-9.+/-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
@@ -2788,7 +2960,7 @@ async function createServer() {
         ownerDonorId: donorId,
         isPrivate: target.isPrivate,
       });
-      if (!target.isPrivate && purpose === 'cms') {
+      if (!target.isPrivate && (purpose === 'cms' || purpose === 'certificate')) {
         persistCmsUploadToDisk(fileId, buffer);
       }
 
@@ -5322,8 +5494,15 @@ async function createServer() {
     const canModeratePosts = isExecutiveRole(req.authUser!.role);
 
     if (supabase) {
-      const { data: postRow } = await supabase.from('community_posts').select('author_id').eq('id', id).single();
+      const { data: postRow } = await supabase
+        .from('community_posts')
+        .select('author_id, post_type')
+        .eq('id', id)
+        .single();
       if (!postRow) return res.status(404).json({ error: 'Post not found.' });
+      if (postRow.post_type === 'video_story' && !canModeratePosts) {
+        return res.status(403).json({ error: 'Only Executive Admins or Super Admin can delete Donor Video Stories.' });
+      }
       if (postRow.author_id !== req.authUser!.donorId && !canModeratePosts) {
         return res.status(403).json({ error: 'Only the author or President/Secretary/Super Admin can delete this post.' });
       }
@@ -5332,6 +5511,9 @@ async function createServer() {
     } else {
       const existing = memoryStore.posts.find((p) => p.id === id);
       if (!existing) return res.status(404).json({ error: 'Post not found.' });
+      if (existing.postType === 'video_story' && !canModeratePosts) {
+        return res.status(403).json({ error: 'Only Executive Admins or Super Admin can delete Donor Video Stories.' });
+      }
       if (existing.authorId !== req.authUser!.donorId && !canModeratePosts) {
         return res.status(403).json({ error: 'Only the author or President/Secretary/Super Admin can delete this post.' });
       }
@@ -5347,6 +5529,136 @@ async function createServer() {
     for (const bSet of memoryStore.postBookmarks.values()) bSet.delete(id);
 
     return res.json({ ok: true });
+  });
+
+  // Public Sondhani Originals video stories list (executives also receive drafts)
+  app.get('/api/video-stories', async (req: AuthedRequest, res: Response) => {
+    const session = await resolveSession(req);
+    const authUser = session?.authUser ?? null;
+    const isExecutive = Boolean(authUser && isExecutiveRole(authUser.role));
+    const viewerDonorId = authUser?.donorId;
+    const supabase = await getOperationalSupabase();
+
+    let stories: CommunityPost[] = [];
+    if (supabase) {
+      let query = supabase
+        .from('community_posts')
+        .select('*')
+        .eq('post_type', 'video_story')
+        .order('is_featured_story', { ascending: false })
+        .order('created_at', { ascending: false });
+      if (!isExecutive) {
+        query = query.eq('is_published', true);
+      }
+      const { data, error } = await query;
+      if (error) {
+        return res.status(500).json({ error: 'Failed to load video stories.' });
+      }
+      stories = (data ?? []).map(mapPostRow);
+      if (viewerDonorId && stories.length > 0) {
+        const ids = stories.map((s) => s.id);
+        const { data: rxRows } = await supabase
+          .from('post_reactions')
+          .select('post_id, donor_id, reaction_type')
+          .in('post_id', ids);
+        const byPost = new Map<string, { counts: Record<ReactionType, number>; viewer: ReactionType | null }>();
+        for (const r of rxRows ?? []) {
+          const pid = String(r.post_id);
+          const rt = VALID_REACTION_TYPES.has(r.reaction_type) ? (r.reaction_type as ReactionType) : 'like';
+          let entry = byPost.get(pid);
+          if (!entry) {
+            entry = { counts: emptyReactionCounts(), viewer: null };
+            byPost.set(pid, entry);
+          }
+          entry.counts[rt] = (entry.counts[rt] ?? 0) + 1;
+          if (String(r.donor_id) === viewerDonorId) entry.viewer = rt;
+        }
+        stories = stories.map((s) => {
+          const entry = byPost.get(s.id);
+          if (!entry) return s;
+          const total = Object.values(entry.counts).reduce((a, b) => a + b, 0);
+          return {
+            ...s,
+            reactions: entry.counts,
+            likesCount: total || s.likesCount,
+            userReaction: entry.viewer,
+            hasLiked: Boolean(entry.viewer),
+          };
+        });
+      }
+    } else {
+      stories = memoryStore.posts
+        .filter((p) => p.postType === 'video_story' && (isExecutive || p.isPublished !== false))
+        .map((p) => {
+          const rxMap = memoryStore.postReactions.get(p.id);
+          const viewerReaction = viewerDonorId && rxMap ? rxMap.get(viewerDonorId) ?? null : null;
+          return {
+            ...p,
+            userReaction: viewerReaction,
+            hasLiked: Boolean(viewerReaction),
+          };
+        });
+    }
+
+    return res.json({ stories });
+  });
+
+  // Rate-limited, cooldown-deduped view counter for Donor Video Stories
+  app.post('/api/video-stories/:id/view', publicActionLimiter, async (req: Request, res: Response) => {
+    const id = cleanString(req.params.id, 80);
+    if (!id) return res.status(400).json({ error: 'Missing story ID.' });
+
+    const clientKey = `${id}:${req.ip || 'unknown'}:${cleanString(String(req.headers['x-session-id'] ?? ''), 64) || 'anon'}`;
+    const now = Date.now();
+    // Prune expired entries occasionally to keep memory bounded
+    if (videoStoryViewCooldowns.size > 5000) {
+      for (const [k, ts] of videoStoryViewCooldowns.entries()) {
+        if (now - ts > VIDEO_VIEW_COOLDOWN_MS) videoStoryViewCooldowns.delete(k);
+      }
+    }
+    const lastViewedAt = videoStoryViewCooldowns.get(clientKey) ?? 0;
+    const isCooldown = now - lastViewedAt < VIDEO_VIEW_COOLDOWN_MS;
+
+    const supabase = await getOperationalSupabase();
+    if (supabase) {
+      const { data: row, error } = await supabase
+        .from('community_posts')
+        .select('id, post_type, is_published, views_count')
+        .eq('id', id)
+        .single();
+      if (error || !row || row.post_type !== 'video_story' || row.is_published === false) {
+        return res.status(404).json({ error: 'Video story not found.' });
+      }
+      const currentViews = Math.max(0, Number(row.views_count ?? 0));
+      if (isCooldown) {
+        return res.json({ id, viewsCount: currentViews, incremented: false });
+      }
+      const nextViews = currentViews + 1;
+      const { error: updErr } = await supabase
+        .from('community_posts')
+        .update({ views_count: nextViews })
+        .eq('id', id);
+      if (updErr) {
+        return res.json({ id, viewsCount: currentViews, incremented: false });
+      }
+      videoStoryViewCooldowns.set(clientKey, now);
+      return res.json({ id, viewsCount: nextViews, incremented: true });
+    }
+
+    const idx = memoryStore.posts.findIndex(
+      (p) => p.id === id && p.postType === 'video_story' && p.isPublished !== false
+    );
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Video story not found.' });
+    }
+    const currentViews = Math.max(0, Number(memoryStore.posts[idx].viewsCount ?? 0));
+    if (isCooldown) {
+      return res.json({ id, viewsCount: currentViews, incremented: false });
+    }
+    const nextViews = currentViews + 1;
+    memoryStore.posts[idx] = { ...memoryStore.posts[idx], viewsCount: nextViews };
+    videoStoryViewCooldowns.set(clientKey, now);
+    return res.json({ id, viewsCount: nextViews, incremented: true });
   });
 
   // Admin-only Sondhani Originals YouTube Video Stories (link-only storage, zero video binaries)
@@ -5371,11 +5683,42 @@ async function createServer() {
       return res.status(400).json({ error: 'Featured donor name is required.' });
     }
 
+    const rawDuration = cleanString(body.videoDuration, 12);
+    if (rawDuration && !isValidVideoDuration(rawDuration)) {
+      return res.status(400).json({ error: 'Duration must use MM:SS or H:MM:SS format (e.g., 12:34).' });
+    }
+
+    if (body.imageUrl && !sanitizeCmsImageUrl(body.imageUrl)) {
+      return res.status(400).json({ error: 'Custom thumbnail must be an HTTPS URL or uploaded image.' });
+    }
+    if (body.featuredPortraitUrl && !sanitizeCmsImageUrl(body.featuredPortraitUrl)) {
+      return res.status(400).json({ error: 'Featured portrait must be an HTTPS URL or uploaded image.' });
+    }
+
     const videoDonorBatch = cleanString(body.videoDonorBatch, 40) || 'SZMC Donor';
     const rawCategory = cleanString(body.videoCategory, 60);
-    const videoCategory = VALID_VIDEO_CATEGORIES.has(rawCategory) ? rawCategory : VIDEO_STORY_CATEGORIES[0];
-    const description = cleanString(body.content, 1200) || `Watch ${videoDonorName} (${videoDonorBatch}) share their story on Sondhani Originals.`;
+    const videoCategory = VALID_VIDEO_CATEGORIES.has(rawCategory)
+      ? rawCategory
+      : rawCategory
+      ? normalizeVideoCategory(rawCategory)
+      : VIDEO_STORY_CATEGORIES[0];
+    const videoSeriesLabel = cleanString(body.videoSeriesLabel, 60) || undefined;
+    const description =
+      cleanString(body.content, 1200) ||
+      `Watch ${videoDonorName} (${videoDonorBatch}) share their story on Sondhani Originals.`;
     const customThumbnail = body.imageUrl ? sanitizeCmsImageUrl(body.imageUrl) : undefined;
+    const overlayLine1 = cleanString(body.overlayLine1, 48) || undefined;
+    const overlayLine2 = cleanString(body.overlayLine2, 48) || undefined;
+    const rawAccent = cleanString(body.overlayAccent, 16).toLowerCase();
+    const overlayAccent: VideoOverlayAccent = VALID_VIDEO_OVERLAY_ACCENTS.has(rawAccent)
+      ? (rawAccent as VideoOverlayAccent)
+      : 'red';
+    const showOverlayText = body.showOverlayText !== false;
+    const featuredDonorId = cleanString(body.featuredDonorId, 80) || undefined;
+    const featuredQuote = cleanString(body.featuredQuote, 260) || undefined;
+    const featuredPortraitUrl = body.featuredPortraitUrl ? sanitizeCmsImageUrl(body.featuredPortraitUrl) : undefined;
+    const featuredDonationLabel = cleanString(body.featuredDonationLabel, 24) || undefined;
+    const featuredCtaLabel = cleanString(body.featuredCtaLabel, 40) || undefined;
     const isFeaturedStory = Boolean(body.isFeaturedStory);
     const isPublished = body.isPublished !== false;
     const showInFeed = body.showInFeed !== false;
@@ -5414,20 +5757,47 @@ async function createServer() {
       videoCategory,
       videoDonorName,
       videoDonorBatch,
+      videoDuration: rawDuration || undefined,
+      videoSeriesLabel,
+      viewsCount: 0,
+      overlayLine1,
+      overlayLine2,
+      overlayAccent,
+      showOverlayText,
+      featuredDonorId,
+      featuredQuote,
+      featuredPortraitUrl,
+      featuredDonationLabel,
+      featuredCtaLabel,
       isFeaturedStory,
       isPublished,
       showInFeed,
     };
 
     if (supabase) {
+      let previousFeaturedIds: string[] = [];
       if (isFeaturedStory) {
-        await supabase
+        const { data: prevRows } = await supabase
           .from('community_posts')
-          .update({ is_featured_story: false })
-          .eq('post_type', 'video_story');
+          .select('id')
+          .eq('post_type', 'video_story')
+          .eq('is_featured_story', true);
+        previousFeaturedIds = (prevRows ?? []).map((r) => String(r.id));
+        if (previousFeaturedIds.length > 0) {
+          await supabase
+            .from('community_posts')
+            .update({ is_featured_story: false })
+            .in('id', previousFeaturedIds);
+        }
       }
       const { error } = await supabase.from('community_posts').insert(toPostRow(post));
       if (error) {
+        if (previousFeaturedIds.length > 0) {
+          await supabase
+            .from('community_posts')
+            .update({ is_featured_story: true })
+            .in('id', previousFeaturedIds);
+        }
         return res.status(500).json({ error: 'Failed to save video story. Ensure latest schema.sql columns exist.' });
       }
     } else {
@@ -5483,6 +5853,39 @@ async function createServer() {
       videoId = parsedVideo.videoId;
     }
 
+    if (body.videoDuration !== undefined && body.videoDuration !== null && body.videoDuration !== '') {
+      const candidateDuration = cleanString(body.videoDuration, 12);
+      if (!isValidVideoDuration(candidateDuration)) {
+        return res.status(400).json({ error: 'Duration must use MM:SS or H:MM:SS format (e.g., 12:34).' });
+      }
+    }
+
+    if (body.imageUrl !== undefined && body.imageUrl !== null && body.imageUrl !== '') {
+      if (!sanitizeCmsImageUrl(body.imageUrl)) {
+        return res.status(400).json({ error: 'Custom thumbnail must be an HTTPS URL or uploaded image.' });
+      }
+    }
+
+    if (
+      body.featuredPortraitUrl !== undefined &&
+      body.featuredPortraitUrl !== null &&
+      body.featuredPortraitUrl !== ''
+    ) {
+      if (!sanitizeCmsImageUrl(body.featuredPortraitUrl)) {
+        return res.status(400).json({ error: 'Featured portrait must be an HTTPS URL or uploaded image.' });
+      }
+    }
+
+    const resolveOptionalString = (
+      incoming: unknown,
+      current: string | undefined,
+      maxLen: number
+    ): string | undefined => {
+      if (incoming === undefined) return current;
+      if (incoming === null || incoming === '') return undefined;
+      return cleanString(String(incoming), maxLen) || undefined;
+    };
+
     const nextTitle =
       body.videoTitle !== undefined ? cleanString(body.videoTitle, 140) || existing.videoTitle : existing.videoTitle;
     const nextDonorName =
@@ -5494,15 +5897,52 @@ async function createServer() {
         ? cleanString(body.videoDonorBatch, 40) || existing.videoDonorBatch
         : existing.videoDonorBatch;
     const rawCat = body.videoCategory !== undefined ? cleanString(body.videoCategory, 60) : existing.videoCategory;
-    const nextCategory = rawCat && VALID_VIDEO_CATEGORIES.has(rawCat) ? rawCat : existing.videoCategory || VIDEO_STORY_CATEGORIES[0];
+    const nextCategory =
+      rawCat && VALID_VIDEO_CATEGORIES.has(rawCat)
+        ? rawCat
+        : rawCat
+        ? normalizeVideoCategory(rawCat)
+        : existing.videoCategory || VIDEO_STORY_CATEGORIES[0];
     const nextContent =
-      body.content !== undefined ? cleanString(body.content, 1200) || existing.content : existing.content;
+      body.content === null || body.content === ''
+        ? ''
+        : body.content !== undefined
+        ? cleanString(body.content, 1200)
+        : existing.content;
     const nextImageUrl =
       body.imageUrl === null || body.imageUrl === ''
         ? undefined
         : body.imageUrl !== undefined
         ? sanitizeCmsImageUrl(body.imageUrl)
         : existing.imageUrl;
+    const nextDuration = resolveOptionalString(body.videoDuration, existing.videoDuration, 12);
+    const nextSeriesLabel = resolveOptionalString(body.videoSeriesLabel, existing.videoSeriesLabel, 60);
+    const nextOverlayLine1 = resolveOptionalString(body.overlayLine1, existing.overlayLine1, 48);
+    const nextOverlayLine2 = resolveOptionalString(body.overlayLine2, existing.overlayLine2, 48);
+    const nextOverlayAccent: VideoOverlayAccent | undefined =
+      body.overlayAccent === null || body.overlayAccent === ''
+        ? undefined
+        : body.overlayAccent !== undefined
+        ? VALID_VIDEO_OVERLAY_ACCENTS.has(String(body.overlayAccent).toLowerCase())
+          ? (String(body.overlayAccent).toLowerCase() as VideoOverlayAccent)
+          : existing.overlayAccent
+        : existing.overlayAccent;
+    const nextShowOverlayText =
+      body.showOverlayText !== undefined ? Boolean(body.showOverlayText) : existing.showOverlayText !== false;
+    const nextFeaturedDonorId = resolveOptionalString(body.featuredDonorId, existing.featuredDonorId, 80);
+    const nextFeaturedQuote = resolveOptionalString(body.featuredQuote, existing.featuredQuote, 260);
+    const nextFeaturedPortraitUrl =
+      body.featuredPortraitUrl === null || body.featuredPortraitUrl === ''
+        ? undefined
+        : body.featuredPortraitUrl !== undefined
+        ? sanitizeCmsImageUrl(body.featuredPortraitUrl)
+        : existing.featuredPortraitUrl;
+    const nextFeaturedDonationLabel = resolveOptionalString(
+      body.featuredDonationLabel,
+      existing.featuredDonationLabel,
+      24
+    );
+    const nextFeaturedCtaLabel = resolveOptionalString(body.featuredCtaLabel, existing.featuredCtaLabel, 40);
     const nextFeatured =
       body.isFeaturedStory !== undefined ? Boolean(body.isFeaturedStory) : Boolean(existing.isFeaturedStory);
     const nextPublished =
@@ -5518,20 +5958,40 @@ async function createServer() {
       videoDonorName: nextDonorName,
       videoDonorBatch: nextDonorBatch,
       videoCategory: nextCategory,
+      videoDuration: nextDuration,
+      videoSeriesLabel: nextSeriesLabel,
       content: nextContent,
       imageUrl: nextImageUrl,
+      overlayLine1: nextOverlayLine1,
+      overlayLine2: nextOverlayLine2,
+      overlayAccent: nextOverlayAccent,
+      showOverlayText: nextShowOverlayText,
+      featuredDonorId: nextFeaturedDonorId,
+      featuredQuote: nextFeaturedQuote,
+      featuredPortraitUrl: nextFeaturedPortraitUrl,
+      featuredDonationLabel: nextFeaturedDonationLabel,
+      featuredCtaLabel: nextFeaturedCtaLabel,
       isFeaturedStory: nextFeatured,
       isPublished: nextPublished,
       showInFeed: nextShowInFeed,
     };
 
     if (supabase) {
+      let previousFeaturedIds: string[] = [];
       if (nextFeatured) {
-        await supabase
+        const { data: prevRows } = await supabase
           .from('community_posts')
-          .update({ is_featured_story: false })
+          .select('id')
           .eq('post_type', 'video_story')
+          .eq('is_featured_story', true)
           .neq('id', id);
+        previousFeaturedIds = (prevRows ?? []).map((r) => String(r.id));
+        if (previousFeaturedIds.length > 0) {
+          await supabase
+            .from('community_posts')
+            .update({ is_featured_story: false })
+            .in('id', previousFeaturedIds);
+        }
       }
       const { error } = await supabase
         .from('community_posts')
@@ -5542,14 +6002,33 @@ async function createServer() {
           video_category: updated.videoCategory ?? null,
           video_donor_name: updated.videoDonorName ?? null,
           video_donor_batch: updated.videoDonorBatch ?? null,
+          video_duration: updated.videoDuration ?? null,
+          video_series_label: updated.videoSeriesLabel ?? null,
           content: updated.content,
           image_url: updated.imageUrl ?? null,
+          overlay_line_1: updated.overlayLine1 ?? null,
+          overlay_line_2: updated.overlayLine2 ?? null,
+          overlay_accent: updated.overlayAccent ?? null,
+          show_overlay_text: updated.showOverlayText !== false,
+          featured_donor_id: updated.featuredDonorId ?? null,
+          featured_quote: updated.featuredQuote ?? null,
+          featured_portrait_url: updated.featuredPortraitUrl ?? null,
+          featured_donation_label: updated.featuredDonationLabel ?? null,
+          featured_cta_label: updated.featuredCtaLabel ?? null,
           is_featured_story: Boolean(updated.isFeaturedStory),
           is_published: updated.isPublished !== false,
           show_in_feed: updated.showInFeed !== false,
         })
         .eq('id', id);
-      if (error) return res.status(500).json({ error: 'Failed to update video story.' });
+      if (error) {
+        if (previousFeaturedIds.length > 0) {
+          await supabase
+            .from('community_posts')
+            .update({ is_featured_story: true })
+            .in('id', previousFeaturedIds);
+        }
+        return res.status(500).json({ error: 'Failed to update video story.' });
+      }
     } else {
       memoryStore.posts = memoryStore.posts.map((p) => {
         if (p.id === id) return updated;
@@ -7872,6 +8351,68 @@ async function createServer() {
     });
   });
 
+  app.patch(
+    '/api/admin/certificate-template',
+    express.json({ limit: '1mb' }),
+    requireAuth,
+    requireExecutive,
+    async (req: AuthedRequest, res: Response) => {
+      const actor = req.authUser!;
+      const existing = memoryStore.siteContent ?? {};
+      const nextTemplate = sanitizeCertificateTemplateInput(
+        req.body?.certificateTemplate ?? req.body ?? {},
+        existing.certificateTemplate
+      );
+      const updated: SiteContentOverride = {
+        ...existing,
+        certificateTemplate: nextTemplate,
+        updatedAt: new Date().toISOString(),
+        updatedBy: actor.email,
+      };
+      memoryStore.siteContent = updated;
+      persistSiteContentToDisk(updated);
+
+      const supabase = await getOperationalSupabase();
+      await recordAdminAudit(supabase, actor, 'update_certificate_template', 'site_content', 'certificate_template', {
+        mode: nextTemplate?.mode ?? 'styled',
+        themePreset: nextTemplate?.themePreset ?? 'parchment',
+        hasCustomBackground: Boolean(nextTemplate?.customBackgroundUrl),
+        hasSignatureImage: Boolean(nextTemplate?.signatureImageUrl),
+      });
+
+      return res.json({
+        certificateTemplate: nextTemplate,
+        siteContent: updated,
+      });
+    }
+  );
+
+  app.post(
+    '/api/admin/certificate-template/reset',
+    requireAuth,
+    requireExecutive,
+    async (req: AuthedRequest, res: Response) => {
+      const actor = req.authUser!;
+      const existing = memoryStore.siteContent ?? {};
+      const updated: SiteContentOverride = {
+        ...existing,
+        certificateTemplate: undefined,
+        updatedAt: new Date().toISOString(),
+        updatedBy: actor.email,
+      };
+      memoryStore.siteContent = updated;
+      persistSiteContentToDisk(updated);
+
+      const supabase = await getOperationalSupabase();
+      await recordAdminAudit(supabase, actor, 'reset_certificate_template', 'site_content', 'certificate_template', {});
+
+      return res.json({
+        certificateTemplate: null,
+        siteContent: updated,
+      });
+    }
+  );
+
   app.put('/api/super-admin/site-settings', requireAuth, requireSuperAdmin, async (req: AuthedRequest, res: Response) => {
     const actor = req.authUser!;
     const sanitized = sanitizeSiteSettingsInput(req.body ?? {}, actor.email);
@@ -8325,6 +8866,234 @@ async function createServer() {
     }
     console.error('Unhandled server error:', err);
     return res.status(500).json({ error: 'Internal server error.' });
+  });
+
+  // Server-rendered Facebook/Social OpenGraph share redirect pages
+  const escapeHtmlAttr = (value: string): string =>
+    value
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+
+  const isSocialBotUa = (userAgent: string): boolean =>
+    /facebookexternalhit|facebot|meta-externalagent|twitterbot|whatsapp|linkedinbot|telegrambot|slackbot|discordbot|pinterest|googlebot|bingbot/i.test(
+      userAgent
+    );
+
+  const resolveShareImageUrl = (origin: string, imageUrl?: string, videoId?: string): string => {
+    const trimmed = (imageUrl ?? '').trim();
+    if (trimmed) {
+      if (trimmed.startsWith('/api/uploads/preview/') || trimmed.startsWith('/assets/')) {
+        return `${origin}${trimmed}`;
+      }
+      try {
+        const parsed = new URL(trimmed);
+        if (parsed.protocol === 'https:') return parsed.toString();
+      } catch {
+        // fallback below
+      }
+    }
+    if (videoId && isValidYouTubeId(videoId)) {
+      return `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+    }
+    return `${origin}/og-image.jpg`;
+  };
+
+  const renderShareRedirectHtml = (opts: {
+    origin: string;
+    shareUrl: string;
+    redirectUrl: string;
+    title: string;
+    description: string;
+    imageUrl: string;
+    isCrawler: boolean;
+    badge?: string;
+  }): string => {
+    const t = escapeHtmlAttr(opts.title);
+    const d = escapeHtmlAttr(opts.description);
+    const img = escapeHtmlAttr(opts.imageUrl);
+    const share = escapeHtmlAttr(opts.shareUrl);
+    const dest = escapeHtmlAttr(opts.redirectUrl);
+    const badge = escapeHtmlAttr(opts.badge || 'Sondhani Donor Stories');
+    const metaRefresh = opts.isCrawler ? '' : `<meta http-equiv="refresh" content="0; url=${dest}" />`;
+    const autoScript = opts.isCrawler
+      ? ''
+      : `<script>window.location.replace(${JSON.stringify(opts.redirectUrl)});</script>`;
+
+    return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>${t}</title>
+    <meta name="description" content="${d}" />
+    <link rel="canonical" href="${dest}" />
+    <meta property="og:type" content="video.other" />
+    <meta property="og:site_name" content="Sondhani — SZMC Blood Donation Network" />
+    <meta property="og:title" content="${t}" />
+    <meta property="og:description" content="${d}" />
+    <meta property="og:image" content="${img}" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:url" content="${share}" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="${t}" />
+    <meta name="twitter:description" content="${d}" />
+    <meta name="twitter:image" content="${img}" />
+    ${metaRefresh}
+    <style>
+      body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #1B0409; color: #fff; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+      .card { max-width: 440px; width: 100%; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.18); border-radius: 20px; overflow: hidden; text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.45); }
+      .thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #2A0A12; }
+      .body { padding: 24px; }
+      .badge { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; background: #B91026; padding: 5px 12px; border-radius: 999px; margin-bottom: 12px; }
+      h1 { font-size: 20px; line-height: 1.3; margin: 0 0 8px; }
+      p { font-size: 13.5px; line-height: 1.5; color: rgba(255,255,255,0.8); margin: 0 0 20px; }
+      a.btn { display: inline-block; background: #fff; color: #1E0A0F; font-weight: 700; font-size: 14px; text-decoration: none; padding: 12px 24px; border-radius: 999px; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <img class="thumb" src="${img}" alt="${t}" />
+      <div class="body">
+        <span class="badge">${badge}</span>
+        <h1>${t}</h1>
+        <p>${d}</p>
+        <a class="btn" href="${dest}">Watch on Sondhani →</a>
+      </div>
+    </div>
+    ${autoScript}
+  </body>
+</html>`;
+  };
+
+  app.get('/share/story/:id', async (req: Request, res: Response) => {
+    const id = cleanString(req.params.id, 80);
+    const origin = resolvePublicAppOrigin(req) || `http://127.0.0.1:${PORT}`;
+    const isCrawler = isSocialBotUa(String(req.headers['user-agent'] ?? ''));
+
+    const supabase = await getOperationalSupabase();
+    let story: CommunityPost | undefined;
+    if (id) {
+      if (supabase) {
+        const { data } = await supabase
+          .from('community_posts')
+          .select('*')
+          .eq('id', id)
+          .eq('post_type', 'video_story')
+          .eq('is_published', true)
+          .single();
+        if (data) story = mapPostRow(data);
+      } else {
+        story = memoryStore.posts.find(
+          (p) => p.id === id && p.postType === 'video_story' && p.isPublished !== false
+        );
+      }
+    }
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+
+    if (!story) {
+      const fallbackUrl = `${origin}/?tab=donor_stories`;
+      return res.status(404).send(
+        renderShareRedirectHtml({
+          origin,
+          shareUrl: fallbackUrl,
+          redirectUrl: fallbackUrl,
+          title: 'Sondhani Donor Stories — Blood. Life. Together.',
+          description: 'Watch real donor stories from the Sondhani SZMC medical community.',
+          imageUrl: `${origin}/og-image.jpg`,
+          isCrawler,
+        })
+      );
+    }
+
+    const storyTitle = story.videoTitle || 'Donor Story';
+    const speaker = story.videoDonorName || story.authorName;
+    const shareUrl = `${origin}/share/story/${encodeURIComponent(story.id)}`;
+    const redirectUrl = `${origin}/?tab=donor_stories&story=${encodeURIComponent(story.id)}`;
+    const description =
+      (story.content || `Watch ${speaker} share their blood donation story on Sondhani Originals.`).slice(0, 160);
+    const imageUrl = resolveShareImageUrl(origin, story.imageUrl, story.videoId);
+
+    return res.status(200).send(
+      renderShareRedirectHtml({
+        origin,
+        shareUrl,
+        redirectUrl,
+        title: `${storyTitle} | ${speaker} — Sondhani`,
+        description,
+        imageUrl,
+        isCrawler,
+        badge: story.videoSeriesLabel || 'Sondhani Originals',
+      })
+    );
+  });
+
+  app.get('/share/watch', (req: Request, res: Response) => {
+    const origin = resolvePublicAppOrigin(req) || `http://127.0.0.1:${PORT}`;
+    const isCrawler = isSocialBotUa(String(req.headers['user-agent'] ?? ''));
+
+    let videoId = '';
+    const rawV = cleanString(String(req.query.v ?? ''), 20);
+    const rawUrl = cleanString(String(req.query.url ?? ''), 500);
+    if (isValidYouTubeId(rawV)) {
+      videoId = rawV;
+    } else if (rawUrl) {
+      const parsed = parseYouTubeUrl(rawUrl);
+      if (parsed) videoId = parsed.videoId;
+    }
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=300');
+
+    if (!videoId) {
+      const fallbackUrl = `${origin}/?tab=donor_stories`;
+      return res.status(400).send(
+        renderShareRedirectHtml({
+          origin,
+          shareUrl: fallbackUrl,
+          redirectUrl: fallbackUrl,
+          title: 'Sondhani Donor Stories — Blood. Life. Together.',
+          description: 'Watch and share inspiring blood donation videos on Sondhani.',
+          imageUrl: `${origin}/og-image.jpg`,
+          isCrawler,
+        })
+      );
+    }
+
+    const customTitle = cleanString(String(req.query.t ?? ''), 100);
+    const title = customTitle ? `${customTitle} — Sondhani Video` : 'Shared Video — Sondhani Donor Stories';
+    const description =
+      'Watch this shared video directly on Sondhani — SZMC Voluntary Blood Donation Network.';
+    const params = new URLSearchParams();
+    params.set('v', videoId);
+    if (customTitle) params.set('t', customTitle);
+    const shareUrl = `${origin}/share/watch?${params.toString()}`;
+
+    const redirParams = new URLSearchParams();
+    redirParams.set('tab', 'donor_stories');
+    redirParams.set('watch', videoId);
+    if (customTitle) redirParams.set('wt', customTitle);
+    const redirectUrl = `${origin}/?${redirParams.toString()}`;
+
+    const imageUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+
+    return res.status(200).send(
+      renderShareRedirectHtml({
+        origin,
+        shareUrl,
+        redirectUrl,
+        title,
+        description,
+        imageUrl,
+        isCrawler,
+        badge: 'Shared on Sondhani',
+      })
+    );
   });
 
   if (process.env.NODE_ENV !== 'production') {

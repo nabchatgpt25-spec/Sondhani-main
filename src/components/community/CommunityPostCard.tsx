@@ -39,6 +39,8 @@ import {
 } from './communityUtils';
 
 import { VideoThumbnail } from './SondhaniOriginalsSection';
+import { resolveStoryThumbnailMeta } from '../../data/donorStoriesDefaults';
+import { normalizeVideoCategory } from '../../utils/youtubeUtils';
 
 interface CommunityPostCardProps {
   post: CommunityPost;
@@ -456,42 +458,52 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
         </p>
 
         {/* Media Attachment / Video Story Card */}
-        {post.postType === 'video_story' && post.videoId ? (
-          <button
-            type="button"
-            onClick={() => onPlayVideoStory?.(post)}
-            className="group relative block w-full text-left rounded-xl overflow-hidden border border-[#EBC9D5] dark:border-white/10 bg-[#240B13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A31434] cursor-pointer"
-          >
-            <div className="relative aspect-video w-full">
-              <VideoThumbnail
-                customThumbnailUrl={post.imageUrl}
-                videoId={post.videoId}
-                title={post.videoTitle || 'Sondhani Donor Story'}
-                className="w-full h-full"
-                imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-              />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/10" />
-              <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
-                <span className="w-14 h-14 rounded-full bg-[#B92F45]/95 group-hover:bg-[#A31434] text-white flex items-center justify-center shadow-[0_10px_28px_rgba(185,47,69,0.5)] ring-4 ring-white/25 transition-transform duration-200 group-hover:scale-110">
-                  <Play className="w-6 h-6 fill-white ml-1" />
+        {post.postType === 'video_story' && post.videoId ? (() => {
+          const thumbMeta = resolveStoryThumbnailMeta(post);
+          return (
+            <button
+              type="button"
+              onClick={() => onPlayVideoStory?.(post)}
+              className="group relative block w-full text-left rounded-xl overflow-hidden border border-[#EBC9D5] dark:border-white/10 bg-[#240B13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A31434] cursor-pointer"
+            >
+              <div className="relative aspect-video w-full">
+                <VideoThumbnail
+                  customThumbnailUrl={thumbMeta.src}
+                  videoId={post.videoId}
+                  title={post.videoTitle || 'Sondhani Donor Story'}
+                  objectPosition={thumbMeta.objectPosition}
+                  mirrorX={thumbMeta.mirrorX}
+                  overlayLine1={post.overlayLine1}
+                  overlayLine2={post.overlayLine2}
+                  overlayAccent={post.overlayAccent}
+                  showOverlayText={post.showOverlayText}
+                  duration={post.videoDuration}
+                  className="w-full h-full"
+                  imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
+                <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center z-10">
+                  <span className="w-13 h-13 rounded-full bg-black/55 backdrop-blur-[2px] border border-white/25 group-hover:bg-[#B91026] text-white flex items-center justify-center shadow-[0_10px_28px_rgba(0,0,0,0.45)] transition-all duration-200 group-hover:scale-110">
+                    <Play className="w-5.5 h-5.5 fill-white ml-0.5" />
+                  </span>
                 </span>
-              </span>
-              <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 text-white space-y-0.5">
-                <p className="text-[11px] font-medium text-rose-100/95">
-                  Sondhani Originals · {post.videoCategory || 'Donor Journey'}
-                </p>
-                <h4 className="font-jakarta text-sm sm:text-base font-extrabold leading-snug text-white line-clamp-2">
-                  {post.videoTitle || 'Donor Story'}
-                </h4>
-                <p className="text-[11px] text-white/85">
-                  {post.videoDonorName || post.authorName}
-                  <span aria-hidden="true" className="mx-1.5 opacity-60">·</span>
-                  <span className="tabular-nums">{post.videoDonorBatch || post.authorBatch}</span>
-                </p>
+                <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 text-white space-y-0.5 pr-16">
+                  <p className="text-[11px] font-medium text-rose-100/95">
+                    Sondhani Originals · {normalizeVideoCategory(post.videoCategory)}
+                  </p>
+                  <h4 className="font-jakarta text-sm sm:text-base font-extrabold leading-snug text-white line-clamp-1">
+                    {post.videoTitle || 'Donor Story'}
+                  </h4>
+                  <p className="text-[11px] text-white/85">
+                    {post.videoDonorName || post.authorName}
+                    <span aria-hidden="true" className="mx-1.5 opacity-60">·</span>
+                    <span className="tabular-nums">{post.videoDonorBatch || post.authorBatch}</span>
+                  </p>
+                </div>
               </div>
-            </div>
-          </button>
-        ) : post.imageUrl ? (
+            </button>
+          );
+        })() : post.imageUrl ? (
           <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-inset)]">
             <img
               src={post.imageUrl}

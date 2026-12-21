@@ -20,6 +20,7 @@ import {
   BookOpen,
   Users,
   Newspaper,
+  Clapperboard,
 } from 'lucide-react';
 import { BloodGroup, BloodRequest, DonationCamp, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
@@ -125,6 +126,15 @@ export const QuickJumpModal: React.FC<QuickJumpModalProps> = ({
         keywords: 'leaderboard rank top heroes',
         icon: <Trophy className="w-4 h-4 text-[#92621A] dark:text-amber-300" />,
         run: () => onNavigateTab('leaderboard'),
+      },
+      {
+        id: 'nav-donor-stories',
+        label: 'Donor Stories — Video Originals',
+        subtitle: 'Watch inspiring Sondhani Originals donor interviews & stories',
+        group: 'Navigation',
+        keywords: 'donor stories videos originals youtube watch interviews',
+        icon: <Clapperboard className="w-4 h-4 text-[#B91026] dark:text-[#FF8DA6]" />,
+        run: () => onNavigateTab('donor_stories'),
       },
       {
         id: 'nav-community',

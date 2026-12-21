@@ -29,6 +29,7 @@ import {
   Clapperboard,
 } from 'lucide-react';
 import { SondhaniLogo } from '../common/SondhaniLogo';
+import { DonorAvatar } from '../common/DonorAvatar';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 import {
   AccountStatus,
@@ -37,6 +38,7 @@ import {
   BloodRequest,
   BrandNameLanguage,
   Certificate,
+  CertificateTemplateConfig,
   CommunityPost,
   CommunityReport,
   DonationCamp,
@@ -93,6 +95,8 @@ type AdminTab =
 interface AdminDashboardViewProps {
   authUser: AuthUser | null;
   accessToken?: string | null;
+  initialTab?: AdminTab;
+  initialTabNonce?: number;
   pendingDonations: DonationRecord[];
   allDonations: DonationRecord[];
   requests: BloodRequest[];
@@ -143,6 +147,10 @@ interface AdminDashboardViewProps {
     authorizedSigner?: string;
     notes?: string;
   }) => Promise<{ ok: boolean; certificate?: Certificate; error?: string }>;
+  onSaveCertificateTemplate?: (
+    template: CertificateTemplateConfig
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onResetCertificateTemplate?: () => Promise<{ ok: boolean; error?: string }>;
   onDeletePost: (postId: string) => Promise<void>;
   onPinPost: (postId: string) => Promise<void>;
   onCreateVideoStory?: (payload: VideoStoryPayload) => Promise<{ ok: boolean; error?: string }>;
@@ -242,6 +250,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onPublishNotice,
   onToggleNotice,
   onIssueCertificate,
+  onSaveCertificateTemplate,
+  onResetCertificateTemplate,
   onDeletePost,
   onPinPost,
   onCreateVideoStory,
@@ -273,8 +283,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onOpenInlineEditor,
   onStudioReplaced,
   onNotify,
+  initialTab,
+  initialTabNonce,
 }) => {
-  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [activeTab, setActiveTab] = useState<AdminTab>(initialTab || 'overview');
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab, initialTabNonce]);
   const [verificationNotes, setVerificationNotes] = useState<Record<string, string>>({});
   const [donorSearch, setDonorSearch] = useState('');
   const [donorVerificationFilter, setDonorVerificationFilter] = useState<'all' | 'unverified' | 'verified'>('all');
@@ -732,17 +750,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           {/* Pinned Bottom User Profile Card matching reference image */}
           <div className="p-4 border-t border-white/[0.07] bg-[#12131C]">
             <div className="flex items-center gap-3">
-              {loggedInDonor?.avatarUrl ? (
-                <img
-                  src={loggedInDonor.avatarUrl}
-                  alt={authUser.fullName}
-                  className="w-9 h-9 rounded-full object-cover border border-violet-400/40 shrink-0"
-                />
-              ) : (
-                <div className="w-9 h-9 rounded-full bg-violet-600/25 border border-violet-400/40 flex items-center justify-center text-violet-200 shrink-0">
-                  {isSuperAdmin ? <Crown className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
-                </div>
-              )}
+              <DonorAvatar
+                src={loggedInDonor?.avatarUrl}
+                name={authUser.fullName}
+                className="w-9 h-9 rounded-full shrink-0"
+              />
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-semibold text-white truncate">{authUser.fullName}</div>
                 <div className="text-[11px] text-violet-300 font-medium truncate">{roleLabel}</div>
@@ -1831,6 +1843,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           {isExecutive && activeTab === 'donor_stories' && onCreateVideoStory && onUpdateVideoStory && onDeleteVideoStory && (
             <DonorStoriesPanel
               posts={posts}
+              donors={donors}
               accessToken={accessToken}
               onCreateVideoStory={onCreateVideoStory}
               onUpdateVideoStory={onUpdateVideoStory}
@@ -1852,6 +1865,11 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               onPinPost={onPinPost}
               onResolveReport={onResolveReport}
               onManageNormalAdminRole={onManageNormalAdminRole}
+              certificateTemplate={siteContent.certificateTemplate}
+              accessToken={accessToken}
+              onSaveCertificateTemplate={onSaveCertificateTemplate}
+              onResetCertificateTemplate={onResetCertificateTemplate}
+              onNotify={onNotify}
             />
           )}
 

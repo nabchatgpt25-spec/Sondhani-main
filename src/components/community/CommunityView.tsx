@@ -76,6 +76,9 @@ interface CommunityViewProps {
   onResolveReport: (reportId: string, action: 'dismiss' | 'resolve' | 'remove_post') => void;
   onSharePost: (post: CommunityPost) => void;
   onOpenAdminStories?: () => void;
+  onOpenFullGallery?: () => void;
+  onRecordVideoView?: (storyId: string) => void;
+  onShareVideoStory?: (story: CommunityPost) => void;
   onRequireAuth: () => void;
 }
 
@@ -103,6 +106,9 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   onResolveReport,
   onSharePost,
   onOpenAdminStories,
+  onOpenFullGallery,
+  onRecordVideoView,
+  onShareVideoStory,
   onRequireAuth,
 }) => {
   const [feedTab, setFeedTab] = useState<FeedTab>('for_you');
@@ -275,6 +281,44 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
 
   return (
     <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-5 sm:pt-7 pb-20 space-y-5">
+      {/* Top Section Switcher: Sondhani Donor Stories | Community Feed */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <div
+          role="tablist"
+          aria-label="Community section switcher"
+          className="inline-flex flex-wrap items-center gap-1.5 p-1.5 rounded-2xl bg-[var(--bg-inset)] border border-[var(--border-subtle)] shadow-xs"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={false}
+            onClick={() => onOpenFullGallery?.()}
+            className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-[var(--text-primary)] hover:text-[#B91026] dark:hover:text-[#FF8DA6] hover:bg-[var(--bg-surface)] transition-all cursor-pointer whitespace-nowrap min-h-[42px]"
+          >
+            <Clapperboard className="w-4 h-4 text-[#B91026] dark:text-[#FF8DA6]" />
+            <span>Sondhani Donor Stories</span>
+            {publishedVideoStories.length > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FCECEF] dark:bg-[#B91026]/20 text-[#B91026] dark:text-[#FF95A8] tabular-nums">
+                {publishedVideoStories.length}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={true}
+            className="inline-flex items-center gap-2 px-4 sm:px-5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-[#B91026] text-white shadow-[0_6px_16px_rgba(185,16,38,0.28)] cursor-default whitespace-nowrap min-h-[42px]"
+          >
+            <Users className="w-4 h-4" />
+            <span>Community Feed</span>
+            <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white/20 text-white tabular-nums">
+              {publishedPostCount}
+            </span>
+          </button>
+        </div>
+      </div>
+
       {/* Editorial Community Header */}
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-[var(--border-subtle)]">
         <div className="space-y-1.5">
@@ -472,6 +516,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             isAdmin={isStaff}
             onPlayStory={setActiveVideoStory}
             onOpenAdminStories={onOpenAdminStories}
+            onOpenFullGallery={onOpenFullGallery}
           />
 
           {/* Feed Navigation Tabs + Cohort & Search Controls */}
@@ -703,6 +748,11 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       <VideoStoryModal
         story={activeVideoStory}
         onClose={() => setActiveVideoStory(null)}
+        currentDonor={currentDonor}
+        onRequireAuth={onRequireAuth}
+        onRecordView={onRecordVideoView}
+        onToggleLike={(storyId) => onReactPost(storyId, 'like')}
+        onShareStory={onShareVideoStory}
         onJumpToFeedPost={
           activeVideoStory && activeVideoStory.showInFeed !== false
             ? (postId) => {
