@@ -22,6 +22,7 @@ import {
   PostVisibility,
   ReactionType,
   HeroViewVariant,
+  ImpactHubVariant,
   ReportReason,
   RequestStatus,
   SiteContent,
@@ -52,6 +53,7 @@ import { AuthModal, RecoveryCredentials } from './components/auth/AuthModal';
 import { EmergencyBanner } from './components/home/EmergencyBanner';
 import { HeroSection } from './components/home/HeroSection';
 import { LiveStatsSection } from './components/home/LiveStatsSection';
+import { WaveHeroCounterSection } from './components/home/WaveHeroCounterSection';
 import { BloodGroupAvailabilitySection } from './components/home/BloodGroupAvailabilitySection';
 import { JourneySection } from './components/home/JourneySection';
 import { OurCommunitySection } from './components/home/OurCommunitySection';
@@ -60,6 +62,7 @@ import { OnGoingProjectsSection } from './components/home/OnGoingProjectsSection
 import { EventsNewsSection } from './components/home/EventsNewsSection';
 import { NoticeBoardSection } from './components/home/NoticeBoardSection';
 import { DonationCampaignsSection } from './components/home/DonationCampaignsSection';
+import { CompactImpactHubSection } from './components/home/CompactImpactHubSection';
 
 // Blood / Directory components
 import { FindBloodView } from './components/blood/FindBloodView';
@@ -85,12 +88,14 @@ import { LeaderboardView } from './components/leaderboard/LeaderboardView';
 import { CampsView } from './components/camps/CampsView';
 import { AdminDashboardView } from './components/admin/AdminDashboardView';
 import { InlineLiveEditor } from './components/studio/InlineLiveEditor';
+import { resolveNormalizedHomepageOrder } from './components/studio/HomepageLayoutPanel';
 import {
   ModuleMaintenanceNotice,
   PageBlockRenderer,
   ScheduledCampaignOverlays,
 } from './components/studio/StudioPublicRenderers';
 import type {
+  CollectionItem,
   CrudTableName,
   PermissionActions,
   PermissionModuleKey,
@@ -234,6 +239,7 @@ export default function App() {
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [siteContent, setSiteContent] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
   const [isSwitchingHeroView, setIsSwitchingHeroView] = useState(false);
+  const [isSwitchingImpactHubView, setIsSwitchingImpactHubView] = useState(false);
   const [isUpdatingUnitName, setIsUpdatingUnitName] = useState(false);
   const [statsSummary, setStatsSummary] = useState<StatsSummary | undefined>(undefined);
   const [userActivityLogs, setUserActivityLogs] = useState<UserActivityLog[]>([]);
@@ -247,6 +253,13 @@ export default function App() {
   const [studioRedoStack, setStudioRedoStack] = useState<StudioContentBundle[]>([]);
   const [inlineEditorOpen, setInlineEditorOpen] = useState(false);
   const [inlineEditorSlug, setInlineEditorSlug] = useState<string | undefined>(undefined);
+  const [studioPreviewOverride, setStudioPreviewOverride] = useState<{
+    published: StudioContentBundle;
+    collectionItems: CollectionItem[];
+  } | null>(null);
+  const isStudioPreviewFrame =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).get('studio_preview') === '1';
 
   // Modals state
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
@@ -1347,6 +1360,44 @@ export default function App() {
     }
   };
 
+  // Super Admin & General Secretary: Toggle Compact Impact Hub vs Classic 4-Section Stack
+  const handleSwitchImpactHubView = async (variant: ImpactHubVariant) => {
+    setIsSwitchingImpactHubView(true);
+    try {
+      const res = await fetch('/api/admin/impact-hub-view', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ variant }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Unable to switch impact hub view.');
+        return;
+      }
+      setSiteContent((prev) =>
+        mergeSiteContent(
+          data.siteContent ?? {
+            ...prev,
+            homepage: {
+              ...prev.homepage,
+              impactHubVariant: variant,
+            },
+          }
+        )
+      );
+      showToast(
+        variant === 'compact_hub'
+          ? 'Switched to Compact Impact Hub (consolidated 4-tab view).'
+          : 'Switched to Classic 4-section homepage layout.'
+      );
+    } catch {
+      showToast('Network error while switching impact hub view.');
+    } finally {
+      setIsSwitchingImpactHubView(false);
+    }
+  };
+
   // Super Admin & General Secretary: Update Official Unit Name (Bangla/English) & Active Language
   const handleUpdateUnitName = async (payload: {
     language?: BrandNameLanguage;
@@ -1645,15 +1696,43 @@ export default function App() {
     }
   };
 
-  const activeFeatureFlag = studioPublic?.published.featureFlags.find((f) => f.key === activeTab);
+  useEffect(() => {
+    if (!isStudioPreviewFrame) return;
+    const handlePreviewMessage = (event: MessageEvent) => {
+      if (event.origin !== window.location.origin) return;
+      if (event.data?.type === 'sondhani:studio-preview' && event.data?.draft) {
+        setStudioPreviewOverride({
+          published: event.data.draft as StudioContentBundle,
+          collectionItems: Array.isArray(event.data.collectionItems)
+            ? (event.data.collectionItems as CollectionItem[])
+            : [],
+        });
+        if (typeof event.data.target === 'string' && event.data.target.length > 0) {
+          setActiveTab(event.data.target);
+        }
+      }
+    };
+    window.addEventListener('message', handlePreviewMessage);
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'sondhani:studio-preview-ready' }, window.location.origin);
+    }
+    return () => window.removeEventListener('message', handlePreviewMessage);
+  }, [isStudioPreviewFrame]);
+
+  const effectiveStudioPublished = studioPreviewOverride?.published ?? studioPublic?.published;
+  const effectiveStudioCollectionItems =
+    studioPreviewOverride?.collectionItems ?? studioPublic?.collectionItems ?? [];
+
+  const activeFeatureFlag = effectiveStudioPublished?.featureFlags.find((f) => f.key === activeTab);
   const isBlockedByFeatureFlag =
+    !isStudioPreviewFrame &&
     Boolean(activeFeatureFlag) &&
     authUser?.role !== 'super_admin' &&
     (activeFeatureFlag!.mode === 'maintenance' ||
       activeFeatureFlag!.mode === 'hidden' ||
       (activeFeatureFlag!.mode === 'staff_only' && !isStaffRole(authUser?.role)));
   const activeCustomPage = activeTab.startsWith('page:')
-    ? studioPublic?.published.customPages.find((p) => p.slug === activeTab.slice(5)) || null
+    ? effectiveStudioPublished?.customPages.find((p) => p.slug === activeTab.slice(5)) || null
     : null;
 
   // Community Social Network (server-authoritative & authenticated)
@@ -2356,9 +2435,9 @@ export default function App() {
       )}
 
       {/* Scheduled Studio Banners / Slide-Ins / Modals */}
-      {studioPublic?.published.scheduledCampaigns && activeTab !== 'admin' && (
+      {!isStudioPreviewFrame && effectiveStudioPublished?.scheduledCampaigns && activeTab !== 'admin' && (
         <ScheduledCampaignOverlays
-          campaigns={studioPublic.published.scheduledCampaigns}
+          campaigns={effectiveStudioPublished.scheduledCampaigns}
           currentTab={activeTab}
           isSignedIn={Boolean(authUser)}
           onNavigate={(tab) => navigateTab(tab)}
@@ -2386,9 +2465,9 @@ export default function App() {
           activeCustomPage ? (
             <PageBlockRenderer
               page={activeCustomPage}
-              forms={studioPublic?.published.customForms || []}
-              collections={studioPublic?.published.customCollections || []}
-              collectionItems={studioPublic?.collectionItems || []}
+              forms={effectiveStudioPublished?.customForms || []}
+              collections={effectiveStudioPublished?.customCollections || []}
+              collectionItems={effectiveStudioCollectionItems}
               accessToken={accessToken}
               isSignedIn={Boolean(authUser)}
               onNavigate={(tab) => navigateTab(tab)}
@@ -2402,25 +2481,32 @@ export default function App() {
           )
         )}
 
-        {!isBlockedByFeatureFlag && activeTab === 'home' && (
-          <div className="overflow-x-clip">
-            <HeroSection
-              siteSettings={siteSettings}
-              homepageContent={siteContent.homepage}
-              statsSummary={statsSummary}
-              canSwitchView={canSwitchHeroView(authUser?.role)}
-              isSwitchingView={isSwitchingHeroView}
-              onSwitchView={(variant) => {
-                void handleSwitchHeroView(variant);
-              }}
-              onSwitchLanguage={(lang) => {
-                void handleUpdateUnitName({ language: lang });
-              }}
-              onFindBlood={() => {
-                setFindBloodInitialGroup('ALL');
-                navigateTab('find_blood');
-              }}
-              onBecomeDonor={() => {
+        {!isBlockedByFeatureFlag && activeTab === 'home' && (() => {
+          const orderedHomeSections = resolveNormalizedHomepageOrder(
+            effectiveStudioPublished?.homepageSectionOrder
+          );
+          const hiddenHomeSections = new Set(
+            effectiveStudioPublished?.hiddenHomepageSections || []
+          );
+          const isCompactImpactHub = siteContent.homepage?.impactHubVariant !== 'classic';
+          const consolidatedImpactKeys = new Set([
+            'ongoing_projects',
+            'community',
+            'events_news',
+            'donation_campaigns',
+          ]);
+          let compactImpactHubRendered = false;
+          const canToggleImpactHub = canSwitchHeroView(authUser?.role);
+
+          const renderCompactImpactHub = () => (
+            <CompactImpactHubSection
+              key="compact_impact_hub"
+              events={siteContent.eventsAndNews}
+              projects={siteContent.ongoingProjects}
+              campaigns={siteContent.donationCampaigns}
+              achievements={siteContent.achievements}
+              camps={camps}
+              onDonateBlood={() => {
                 if (!authUser) {
                   setAuthModalInitialMode('signup');
                   setIsAuthModalOpen(true);
@@ -2431,95 +2517,333 @@ export default function App() {
                   setIsOnboardingModalOpen(true);
                 }
               }}
-            />
-            {siteSettings.showLiveStats && (
-              <LiveStatsSection
-                statsSummary={statsSummary}
-                isLoading={isBootstrapping}
-              />
-            )}
-            <BloodGroupAvailabilitySection
-              statsSummary={statsSummary}
-              isLoading={isBootstrapping}
-              onSelectBloodGroup={(bg) => {
-                setFindBloodInitialGroup(bg);
-                navigateTab('find_blood');
-              }}
-            />
-            {siteSettings.showJourneySection && (
-              <JourneySection
-                homepageContent={siteContent.homepage}
-                onStartJourney={() => {
-                  if (!authUser) {
-                    setAuthModalInitialMode('signup');
-                    setIsAuthModalOpen(true);
-                  } else if (currentDonor) {
-                    navigateTab('dashboard');
-                    showToast('Showing your Sondhani Donor Portal.');
-                  } else {
-                    setIsOnboardingModalOpen(true);
-                  }
-                }}
-                onExploreCommunity={() => navigateTab('community')}
-              />
-            )}
-            <OnGoingProjectsSection
-              projects={siteContent.ongoingProjects}
-              homepageContent={siteContent.homepage}
-              onSeeAllProjects={() => {
-                setSelectedWorkPillar('all');
-                setFocusedWorkId(null);
-                navigateTab('our_works');
-              }}
               onNavigateTab={(tab) => navigateTab(tab)}
-              onSelectWork={(workId) => {
-                setSelectedWorkPillar('all');
-                setFocusedWorkId(workId);
-                navigateTab('our_works');
-              }}
+              switcherControl={
+                canToggleImpactHub ? (
+                  <div
+                    role="group"
+                    aria-label="Switch impact sections layout"
+                    className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 inline-flex items-center gap-1 p-1 rounded-full border border-[#E7CFD3] bg-white/90 dark:bg-[#1E1218]/90 backdrop-blur-md shadow-[0_6px_18px_-6px_rgba(11,21,38,0.18)]"
+                  >
+                    <button
+                      type="button"
+                      disabled={isSwitchingImpactHubView}
+                      onClick={() => void handleSwitchImpactHubView('compact_hub')}
+                      aria-pressed={true}
+                      className="px-2.5 py-1 rounded-full font-inter text-[11px] font-semibold bg-[#BE123C] text-white shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-60"
+                    >
+                      Compact Hub
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSwitchingImpactHubView}
+                      onClick={() => void handleSwitchImpactHubView('classic')}
+                      aria-pressed={false}
+                      className="px-2.5 py-1 rounded-full font-inter text-[11px] font-semibold text-[#4B5563] dark:text-rose-100/80 hover:bg-[#FFF1F2] dark:hover:bg-white/10 cursor-pointer whitespace-nowrap disabled:opacity-60"
+                    >
+                      Classic 4
+                    </button>
+                  </div>
+                ) : undefined
+              }
             />
-            <OurCommunitySection
-              campsCount={camps.length}
-              postsCount={posts.length}
-              verifiedDonationsCount={statsSummary?.totalVerifiedDonations ?? 0}
-              homepageContent={siteContent.homepage}
-              onNavigate={(tab) => navigateTab(tab)}
-            />
-            <LeadershipSections
-              executiveMembers={siteContent.executiveCommittee}
-              advisoryMembers={siteContent.advisoryCommittee}
-              homepageContent={siteContent.homepage}
-              onSeeAllCommittee={(committee) => {
-                setSelectedCommittee(committee);
-                navigateTab('leadership');
-                if (typeof window !== 'undefined') {
-                  const url = new URL(window.location.href);
-                  url.searchParams.set('tab', 'leadership');
-                  url.searchParams.set('committee', committee);
-                  window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+          );
+
+          const renderHomeSection = (sectionKey: string): React.ReactNode => {
+            if (hiddenHomeSections.has(sectionKey)) return null;
+            if (isCompactImpactHub && consolidatedImpactKeys.has(sectionKey)) {
+              if (compactImpactHubRendered) return null;
+              compactImpactHubRendered = true;
+              return renderCompactImpactHub();
+            }
+            switch (sectionKey) {
+              case 'hero':
+                if (siteContent.homepage?.heroViewVariant === 'alternate_wave') {
+                  const canSwitch = canSwitchHeroView(authUser?.role);
+                  const activeLang = siteContent.homepage?.unitNameLanguage === 'en' ? 'en' : 'bn';
+                  return (
+                    <WaveHeroCounterSection
+                      key="hero"
+                      statsSummary={statsSummary}
+                      isLoading={isBootstrapping}
+                      showStats={siteSettings.showLiveStats && !hiddenHomeSections.has('live_stats')}
+                      showBloodGroups={!hiddenHomeSections.has('blood_groups')}
+                      onSelectBloodGroup={(bg) => {
+                        setFindBloodInitialGroup(bg);
+                        navigateTab('find_blood');
+                      }}
+                      switcherControl={
+                        canSwitch ? (
+                          <div
+                            role="group"
+                            aria-label="Switch homepage hero view"
+                            className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 inline-flex items-center gap-1 p-1 rounded-full border border-[#E7CFD3] bg-white/90 backdrop-blur-md shadow-[0_6px_18px_-6px_rgba(11,21,38,0.18)]"
+                          >
+                            <button
+                              type="button"
+                              disabled={isSwitchingHeroView}
+                              onClick={() => void handleSwitchHeroView('centered')}
+                              aria-pressed={false}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-inter text-[11px] font-semibold text-[#4B5563] hover:bg-[#FFF1F2] cursor-pointer whitespace-nowrap disabled:opacity-60"
+                            >
+                              Present
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSwitchingHeroView}
+                              onClick={() => void handleSwitchHeroView('editorial_split')}
+                              aria-pressed={false}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-inter text-[11px] font-semibold text-[#4B5563] hover:bg-[#FFF1F2] cursor-pointer whitespace-nowrap disabled:opacity-60"
+                            >
+                              Previous
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSwitchingHeroView}
+                              aria-pressed={true}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-inter text-[11px] font-semibold bg-[#BE123C] text-white shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-60"
+                            >
+                              Alternate
+                            </button>
+                            <span aria-hidden="true" className="w-px h-4 bg-[#E7CFD3] mx-0.5" />
+                            <button
+                              type="button"
+                              disabled={isSwitchingHeroView}
+                              onClick={() => {
+                                if (activeLang !== 'bn') void handleUpdateUnitName({ language: 'bn' });
+                              }}
+                              className={`px-2 py-1 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+                                activeLang === 'bn' ? 'bg-[#BE123C] text-white' : 'text-[#4B5563] hover:bg-[#FFF1F2]'
+                              }`}
+                            >
+                              বাংলা
+                            </button>
+                            <button
+                              type="button"
+                              disabled={isSwitchingHeroView}
+                              onClick={() => {
+                                if (activeLang !== 'en') void handleUpdateUnitName({ language: 'en' });
+                              }}
+                              className={`px-2 py-1 rounded-full text-[11px] font-semibold cursor-pointer whitespace-nowrap ${
+                                activeLang === 'en' ? 'bg-[#0F172A] text-white' : 'text-[#4B5563] hover:bg-[#FFF1F2]'
+                              }`}
+                            >
+                              EN
+                            </button>
+                          </div>
+                        ) : undefined
+                      }
+                      onFindBlood={() => {
+                        setFindBloodInitialGroup('ALL');
+                        navigateTab('find_blood');
+                      }}
+                      onBecomeDonor={() => {
+                        if (!authUser) {
+                          setAuthModalInitialMode('signup');
+                          setIsAuthModalOpen(true);
+                        } else if (currentDonor) {
+                          navigateTab('dashboard');
+                          showToast('Showing your Sondhani Donor Portal.');
+                        } else {
+                          setIsOnboardingModalOpen(true);
+                        }
+                      }}
+                    />
+                  );
                 }
-              }}
-            />
-            <EventsNewsSection
-              events={siteContent.eventsAndNews}
-              homepageContent={siteContent.homepage}
-              onSeeAllEvents={() => navigateTab('events_news')}
-            />
-            <NoticeBoardSection
-              notices={notices}
-              siteSettings={siteSettings}
-              homepageContent={siteContent.homepage}
-              onNotify={showToast}
-            />
-            <DonationCampaignsSection
-              campaigns={siteContent.donationCampaigns}
-              homepageContent={siteContent.homepage}
-              siteSettings={siteSettings}
-              onNavigateContact={() => navigateTab('contact')}
-              onNotify={showToast}
-            />
-          </div>
-        )}
+                return (
+                  <HeroSection
+                    key="hero"
+                    siteSettings={siteSettings}
+                    homepageContent={siteContent.homepage}
+                    statsSummary={statsSummary}
+                    canSwitchView={canSwitchHeroView(authUser?.role)}
+                    isSwitchingView={isSwitchingHeroView}
+                    onSwitchView={(variant) => {
+                      void handleSwitchHeroView(variant);
+                    }}
+                    onSwitchLanguage={(lang) => {
+                      void handleUpdateUnitName({ language: lang });
+                    }}
+                    onFindBlood={() => {
+                      setFindBloodInitialGroup('ALL');
+                      navigateTab('find_blood');
+                    }}
+                    onBecomeDonor={() => {
+                      if (!authUser) {
+                        setAuthModalInitialMode('signup');
+                        setIsAuthModalOpen(true);
+                      } else if (currentDonor) {
+                        navigateTab('dashboard');
+                        showToast('Showing your Sondhani Donor Portal.');
+                      } else {
+                        setIsOnboardingModalOpen(true);
+                      }
+                    }}
+                  />
+                );
+              case 'live_stats':
+                if (siteContent.homepage?.heroViewVariant === 'alternate_wave') {
+                  return null;
+                }
+                return siteSettings.showLiveStats ? (
+                  <LiveStatsSection
+                    key="live_stats"
+                    statsSummary={statsSummary}
+                    isLoading={isBootstrapping}
+                  />
+                ) : null;
+              case 'blood_groups':
+                if (siteContent.homepage?.heroViewVariant === 'alternate_wave') {
+                  return null;
+                }
+                return (
+                  <BloodGroupAvailabilitySection
+                    key="blood_groups"
+                    statsSummary={statsSummary}
+                    isLoading={isBootstrapping}
+                    onSelectBloodGroup={(bg) => {
+                      setFindBloodInitialGroup(bg);
+                      navigateTab('find_blood');
+                    }}
+                  />
+                );
+              case 'journey':
+                return siteSettings.showJourneySection ? (
+                  <JourneySection
+                    key="journey"
+                    homepageContent={siteContent.homepage}
+                    onStartJourney={() => {
+                      if (!authUser) {
+                        setAuthModalInitialMode('signup');
+                        setIsAuthModalOpen(true);
+                      } else if (currentDonor) {
+                        navigateTab('dashboard');
+                        showToast('Showing your Sondhani Donor Portal.');
+                      } else {
+                        setIsOnboardingModalOpen(true);
+                      }
+                    }}
+                    onExploreCommunity={() => navigateTab('community')}
+                  />
+                ) : null;
+              case 'ongoing_projects':
+                return (
+                  <OnGoingProjectsSection
+                    key="ongoing_projects"
+                    projects={siteContent.ongoingProjects}
+                    homepageContent={siteContent.homepage}
+                    onSeeAllProjects={() => {
+                      setSelectedWorkPillar('all');
+                      setFocusedWorkId(null);
+                      navigateTab('our_works');
+                    }}
+                    onNavigateTab={(tab) => navigateTab(tab)}
+                    onSelectWork={(workId) => {
+                      setSelectedWorkPillar('all');
+                      setFocusedWorkId(workId);
+                      navigateTab('our_works');
+                    }}
+                  />
+                );
+              case 'community':
+                return (
+                  <OurCommunitySection
+                    key="community"
+                    campsCount={camps.length}
+                    postsCount={posts.length}
+                    verifiedDonationsCount={statsSummary?.totalVerifiedDonations ?? 0}
+                    homepageContent={siteContent.homepage}
+                    onNavigate={(tab) => navigateTab(tab)}
+                  />
+                );
+              case 'leadership':
+                return (
+                  <LeadershipSections
+                    key="leadership"
+                    executiveMembers={siteContent.executiveCommittee}
+                    advisoryMembers={siteContent.advisoryCommittee}
+                    homepageContent={siteContent.homepage}
+                    onSeeAllCommittee={(committee) => {
+                      setSelectedCommittee(committee);
+                      navigateTab('leadership');
+                      if (typeof window !== 'undefined') {
+                        const url = new URL(window.location.href);
+                        url.searchParams.set('tab', 'leadership');
+                        url.searchParams.set('committee', committee);
+                        window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+                      }
+                    }}
+                  />
+                );
+              case 'events_news':
+                return (
+                  <div key="events_news" className="relative">
+                    {canToggleImpactHub && (
+                      <div
+                        role="group"
+                        aria-label="Switch impact sections layout"
+                        className="absolute top-3 right-3 sm:top-4 sm:right-4 z-20 inline-flex items-center gap-1 p-1 rounded-full border border-[#E7CFD3] bg-white/95 dark:bg-[#1E1218]/95 backdrop-blur-md shadow-[0_6px_18px_-6px_rgba(11,21,38,0.18)]"
+                      >
+                        <button
+                          type="button"
+                          disabled={isSwitchingImpactHubView}
+                          onClick={() => void handleSwitchImpactHubView('compact_hub')}
+                          aria-pressed={false}
+                          className="px-2.5 py-1 rounded-full font-inter text-[11px] font-semibold text-[#4B5563] dark:text-rose-100/80 hover:bg-[#FFF1F2] dark:hover:bg-white/10 cursor-pointer whitespace-nowrap disabled:opacity-60"
+                        >
+                          Compact Hub
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isSwitchingImpactHubView}
+                          onClick={() => void handleSwitchImpactHubView('classic')}
+                          aria-pressed={true}
+                          className="px-2.5 py-1 rounded-full font-inter text-[11px] font-semibold bg-[#BE123C] text-white shadow-sm cursor-pointer whitespace-nowrap disabled:opacity-60"
+                        >
+                          Classic 4
+                        </button>
+                      </div>
+                    )}
+                    <EventsNewsSection
+                      events={siteContent.eventsAndNews}
+                      homepageContent={siteContent.homepage}
+                      onSeeAllEvents={() => navigateTab('events_news')}
+                    />
+                  </div>
+                );
+              case 'notice_board':
+                return (
+                  <NoticeBoardSection
+                    key="notice_board"
+                    notices={notices}
+                    siteSettings={siteSettings}
+                    homepageContent={siteContent.homepage}
+                    onNotify={showToast}
+                  />
+                );
+              case 'donation_campaigns':
+                return (
+                  <DonationCampaignsSection
+                    key="donation_campaigns"
+                    campaigns={siteContent.donationCampaigns}
+                    homepageContent={siteContent.homepage}
+                    siteSettings={siteSettings}
+                    onNavigateContact={() => navigateTab('contact')}
+                    onNotify={showToast}
+                  />
+                );
+              default:
+                return null;
+            }
+          };
+
+          return (
+            <div className="overflow-x-clip">
+              {orderedHomeSections.map((key) => renderHomeSection(key))}
+            </div>
+          );
+        })()}
 
         {!isBlockedByFeatureFlag && (activeTab === 'find-blood' || activeTab === 'find_blood') && (
           <FindBloodView
@@ -2855,7 +3179,7 @@ export default function App() {
         <Footer
           siteSettings={siteSettings}
           unitName={getActiveUnitName(siteContent.homepage)}
-          customFooterColumns={studioPublic?.published.navigation.footerColumns}
+          customFooterColumns={effectiveStudioPublished?.navigation.footerColumns}
           setCurrentTab={(tab) => {
             navigateTab(tab);
             window.scrollTo({ top: 0, behavior: 'smooth' });

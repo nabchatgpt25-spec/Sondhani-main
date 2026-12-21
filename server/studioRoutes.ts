@@ -141,6 +141,14 @@ function summarizeBundleDiff(prev: StudioContentBundle, next: StudioContentBundl
   ) {
     parts.push('Alerts/Templates updated');
   }
+  if (
+    JSON.stringify(prev.homepageSectionOrder || []) !==
+      JSON.stringify(next.homepageSectionOrder || []) ||
+    JSON.stringify(prev.hiddenHomepageSections || []) !==
+      JSON.stringify(next.hiddenHomepageSections || [])
+  ) {
+    parts.push('Homepage layout updated');
+  }
   if (JSON.stringify(prev.inlineOverrides) !== JSON.stringify(next.inlineOverrides)) {
     parts.push('Inline copy updated');
   }
@@ -380,8 +388,19 @@ function sanitizeBundle(input: unknown, fallback: StudioContentBundle): StudioCo
     notificationTemplates,
     automationRules,
     homepageSectionOrder: Array.isArray(rec.homepageSectionOrder)
-      ? rec.homepageSectionOrder.slice(0, 20).map((s: any) => cleanStr(s, 48)).filter(Boolean)
+      ? Array.from(
+          new Set(
+            rec.homepageSectionOrder.slice(0, 24).map((s: any) => cleanStr(s, 48)).filter(Boolean)
+          )
+        )
       : fallback.homepageSectionOrder,
+    hiddenHomepageSections: Array.isArray(rec.hiddenHomepageSections)
+      ? Array.from(
+          new Set(
+            rec.hiddenHomepageSections.slice(0, 24).map((s: any) => cleanStr(s, 48)).filter(Boolean)
+          )
+        )
+      : fallback.hiddenHomepageSections || [],
     inlineOverrides,
   } as StudioContentBundle;
 }
@@ -806,7 +825,7 @@ export function registerStudioRoutes(deps: StudioRouteDeps) {
 
       const prevVersion = studioState.publishedVersionNumber;
       const nextVersionNum = prevVersion + 1;
-      const restoredBundle = structuredClone(target.bundle);
+      const restoredBundle = sanitizeBundle(target.bundle, createDefaultStudioFullState().draft);
 
       const snapshot: StudioVersionSnapshot = {
         id: makeStudioId('ver'),
@@ -822,6 +841,8 @@ export function registerStudioRoutes(deps: StudioRouteDeps) {
       studioState.published = structuredClone(restoredBundle);
       studioState.publishedVersionNumber = nextVersionNum;
       studioState.hasUnpublishedChanges = false;
+      studioState.draftUpdatedAt = snapshot.createdAt;
+      studioState.draftUpdatedBy = actor.email;
       studioState.versions = [snapshot, ...studioState.versions].slice(0, 50);
 
       recordDiff(

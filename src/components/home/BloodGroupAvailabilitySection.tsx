@@ -304,8 +304,7 @@ export const BloodGroupAvailabilitySection: React.FC<BloodGroupAvailabilitySecti
   }, []);
 
   const dataReady = Boolean(statsSummary) || !isLoading;
-  const countsMap = statsSummary?.bloodGroupCounts ?? {};
-  const availableMap = statsSummary?.availableByBloodGroup ?? {};
+  const distribution = statsSummary?.bloodGroupDistribution ?? [];
 
   return (
     <section
@@ -344,19 +343,22 @@ export const BloodGroupAvailabilitySection: React.FC<BloodGroupAvailabilitySecti
         </div>
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-          {ORDERED_BLOOD_GROUPS.map((bg, idx) => (
-            <VibrantBloodCard
-              key={bg}
-              bloodGroup={bg}
-              availableCount={availableMap[bg] ?? countsMap[bg] ?? 0}
-              totalCount={countsMap[bg] ?? availableMap[bg] ?? 0}
-              index={idx}
-              inView={inView}
-              dataReady={dataReady}
-              uid={uid}
-              onSelect={onSelectBloodGroup}
-            />
-          ))}
+          {ORDERED_BLOOD_GROUPS.map((bg, idx) => {
+            const entry = distribution.find((item) => item.group === bg);
+            return (
+              <VibrantBloodCard
+                key={bg}
+                bloodGroup={bg}
+                availableCount={entry?.availableCount ?? 0}
+                totalCount={entry?.count ?? 0}
+                index={idx}
+                inView={inView}
+                dataReady={dataReady}
+                uid={uid}
+                onSelect={onSelectBloodGroup}
+              />
+            );
+          })}
         </div>
       </div>
     </section>

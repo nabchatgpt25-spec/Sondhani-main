@@ -753,8 +753,15 @@ function sanitizeHomepageContent(rawHome: unknown): Partial<HomepageCopyContent>
       (hp as any)[key] = cleanString(rec[key], maxLen);
     }
   };
-  if (rec.heroViewVariant === 'editorial_split' || rec.heroViewVariant === 'centered') {
+  if (
+    rec.heroViewVariant === 'editorial_split' ||
+    rec.heroViewVariant === 'centered' ||
+    rec.heroViewVariant === 'alternate_wave'
+  ) {
     hp.heroViewVariant = rec.heroViewVariant;
+  }
+  if (rec.impactHubVariant === 'compact_hub' || rec.impactHubVariant === 'classic') {
+    hp.impactHubVariant = rec.impactHubVariant;
   }
   if (rec.unitNameLanguage === 'bn' || rec.unitNameLanguage === 'en') {
     hp.unitNameLanguage = rec.unitNameLanguage;
@@ -817,6 +824,32 @@ function sanitizeSiteContentInput(body: unknown, actorEmail: string): SiteConten
     ongoingProjects: sanitizeProjectsList(rec.ongoingProjects) ?? existing.ongoingProjects,
     eventsAndNews: sanitizeEventsList(rec.eventsAndNews) ?? existing.eventsAndNews,
     donationCampaigns: sanitizeCampaignsList(rec.donationCampaigns) ?? existing.donationCampaigns,
+    achievements: Array.isArray(rec.achievements)
+      ? rec.achievements
+          .slice(0, 24)
+          .map((item, idx) => {
+            const r = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
+            const title = cleanString(r.title, 180);
+            if (!title) return null;
+            return {
+              id: cleanString(r.id, 80) || `ach-${idx + 1}`,
+              badgeLabel: cleanString(r.badgeLabel, 40) || 'Achievement',
+              title,
+              summary: cleanString(r.summary, 420),
+              displayDate: cleanString(r.displayDate, 40),
+              venue: cleanString(r.venue, 160),
+              impactLabel: cleanString(r.impactLabel, 60) || undefined,
+              imageUrl:
+                typeof r.imageUrl === 'string'
+                  ? sanitizeCmsImageUrl(r.imageUrl) || ''
+                  : '',
+              paragraphs: Array.isArray(r.paragraphs)
+                ? r.paragraphs.map((p) => cleanString(p, 1200)).filter(Boolean).slice(0, 12)
+                : [],
+            };
+          })
+          .filter((item): item is NonNullable<typeof item> => Boolean(item))
+      : existing.achievements,
     homepage: sanitizeHomepageContent(rec.homepage) ?? existing.homepage,
     updatedAt: new Date().toISOString(),
     updatedBy: actorEmail,
@@ -7364,9 +7397,14 @@ async function createServer() {
     }
 
     const rawVariant = req.body?.variant;
-    if (rawVariant !== 'centered' && rawVariant !== 'editorial_split') {
+    if (
+      rawVariant !== 'centered' &&
+      rawVariant !== 'editorial_split' &&
+      rawVariant !== 'alternate_wave'
+    ) {
       return res.status(400).json({
-        error: "Invalid hero view variant. Must be 'centered' or 'editorial_split'.",
+        error:
+          "Invalid hero view variant. Must be 'centered', 'editorial_split', or 'alternate_wave'.",
       });
     }
 
@@ -7391,6 +7429,55 @@ async function createServer() {
     });
 
     return res.json({ heroViewVariant: rawVariant, siteContent: updated });
+  });
+
+  // Strictly scoped Compact Impact Hub switcher for Super Admin & General Secretary only
+  app.patch('/api/admin/impact-hub-view', requireAuth, async (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const isAllowed =
+      (actor.role === 'super_admin' && isDesignatedSuperAdminEmail(actor.email)) ||
+      actor.role === 'secretary';
+    if (!isAllowed) {
+      return res.status(403).json({
+        error: 'Only Super Admin and General Secretary can switch the homepage impact hub view.',
+      });
+    }
+
+    const rawVariant = req.body?.variant;
+    if (rawVariant !== 'compact_hub' && rawVariant !== 'classic') {
+      return res.status(400).json({
+        error: "Invalid impact hub variant. Must be 'compact_hub' or 'classic'.",
+      });
+    }
+
+    const existing = memoryStore.siteContent ?? {};
+    const updated: SiteContentOverride = {
+      ...existing,
+      homepage: {
+        ...(existing.homepage ?? {}),
+        impactHubVariant: rawVariant,
+      },
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor.email,
+    };
+
+    memoryStore.siteContent = updated;
+    persistSiteContentToDisk(updated);
+
+    const supabase = await getOperationalSupabase();
+    await recordAdminAudit(
+      supabase,
+      actor,
+      'switch_impact_hub_variant',
+      'site_content',
+      'impact_hub_view',
+      {
+        variant: rawVariant,
+        actorRole: actor.role,
+      }
+    );
+
+    return res.json({ impactHubVariant: rawVariant, siteContent: updated });
   });
 
   // Strictly scoped official Bangla/English unit name & language switcher for Super Admin & General Secretary

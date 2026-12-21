@@ -317,6 +317,25 @@ export interface StudioAuditDiff {
   createdAt: string;
 }
 
+export type HomepageSectionKey =
+  | 'hero'
+  | 'live_stats'
+  | 'blood_groups'
+  | 'journey'
+  | 'ongoing_projects'
+  | 'community'
+  | 'leadership'
+  | 'events_news'
+  | 'notice_board'
+  | 'donation_campaigns';
+
+export interface HomepageSectionMeta {
+  key: HomepageSectionKey;
+  label: string;
+  description: string;
+  protectedHint?: string;
+}
+
 export interface StudioContentBundle {
   customPages: CustomPage[];
   navigation: NavigationConfig;
@@ -327,6 +346,7 @@ export interface StudioContentBundle {
   notificationTemplates: NotificationTemplate[];
   automationRules: AutomationRule[];
   homepageSectionOrder?: string[];
+  hiddenHomepageSections?: string[];
   inlineOverrides?: Record<string, string>;
 }
 

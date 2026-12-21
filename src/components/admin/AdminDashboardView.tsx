@@ -771,16 +771,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 >
                   <div>
                     <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
-                      Homepage Hero View
+                      Homepage Hero &amp; Counter View
                     </p>
                     <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                      Switch live between the Present centered blush-wave view and the Previous editorial split photo view.
+                      Available to Super Admin and General Secretary. Choose between the Present view, Previous split-photo view, or the Alternate design slot (ready to build next).
                     </p>
                   </div>
                   <div
                     role="group"
-                    aria-label="Homepage hero view mode"
-                    className="inline-flex items-center gap-1 p-1 rounded-xl border shrink-0"
+                    aria-label="Homepage hero and counter view mode"
+                    className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border shrink-0"
                     style={{
                       backgroundColor: 'var(--bg-canvas)',
                       borderColor: 'var(--border-subtle)',
@@ -817,6 +817,22 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                       }`}
                     >
                       Previous (Split Photo)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSwitchingHeroView}
+                      onClick={() => {
+                        if (siteContent.homepage?.heroViewVariant !== 'alternate_wave') {
+                          void onSwitchHeroView('alternate_wave');
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                        siteContent.homepage?.heroViewVariant === 'alternate_wave'
+                          ? 'bg-[#BE123C] text-white'
+                          : 'text-[var(--text-muted)] hover:bg-[var(--bg-inset)]'
+                      }`}
+                    >
+                      Alternate (Wave)
                     </button>
                   </div>
                 </div>

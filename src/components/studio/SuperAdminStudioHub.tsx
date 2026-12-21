@@ -10,6 +10,7 @@ import {
   History,
   Image as ImageIcon,
   Layers,
+  LayoutTemplate,
   Loader2,
   Megaphone,
   Menu,
@@ -51,8 +52,11 @@ import {
 } from './StudioGovernancePanels';
 import { StudioCreateRecordModal } from './StudioCreateRecordModal';
 import { TwoStepConfirmModal } from './TwoStepConfirmModal';
+import { HomepageLayoutPanel } from './HomepageLayoutPanel';
+import { DraftPreviewModal } from './DraftPreviewModal';
 
 export type StudioHubTab =
+  | 'homepage'
   | 'pages'
   | 'navigation'
   | 'feature_flags'
@@ -104,6 +108,7 @@ export const SuperAdminStudioHub: React.FC<SuperAdminStudioHubProps> = ({
     {
       label: 'Build',
       items: [
+        { id: 'homepage', label: 'Homepage Layout', icon: <LayoutTemplate className="w-3.5 h-3.5" />, visible: can('pages') },
         { id: 'pages', label: 'Pages & Blocks', icon: <Layers className="w-3.5 h-3.5" />, visible: can('pages') },
         { id: 'navigation', label: 'Menus & Footer', icon: <Menu className="w-3.5 h-3.5" />, visible: can('navigation') },
         { id: 'feature_flags', label: 'Feature Toggles', icon: <ToggleLeft className="w-3.5 h-3.5" />, visible: can('feature_flags') },
@@ -138,6 +143,8 @@ export const SuperAdminStudioHub: React.FC<SuperAdminStudioHubProps> = ({
   const [publishing, setPublishing] = useState(false);
   const [publishNote, setPublishNote] = useState('');
   const [showPublishModal, setShowPublishModal] = useState(false);
+  const [showPreviewModal, setShowPreviewModal] = useState(false);
+  const [previewTarget, setPreviewTarget] = useState<string>('home');
 
   const authHeaders = {
     'Content-Type': 'application/json',
@@ -194,10 +201,21 @@ export const SuperAdminStudioHub: React.FC<SuperAdminStudioHubProps> = ({
               onClick={() => onOpenInlineEditor(studio.draft.customPages[0]?.slug)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)] whitespace-nowrap"
             >
-              <Eye className="w-3.5 h-3.5" />
-              <span>Edit Live Site</span>
+              <Layers className="w-3.5 h-3.5" />
+              <span>Edit Custom Pages</span>
             </button>
           )}
+          <button
+            type="button"
+            onClick={() => {
+              setPreviewTarget('home');
+              setShowPreviewModal(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)] whitespace-nowrap"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Preview Before Publish</span>
+          </button>
           <button
             type="button"
             disabled={saving}
@@ -213,7 +231,7 @@ export const SuperAdminStudioHub: React.FC<SuperAdminStudioHubProps> = ({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[var(--accent-primary)] text-white text-xs font-semibold hover:opacity-90 whitespace-nowrap"
           >
             <UploadCloud className="w-3.5 h-3.5" />
-            <span>Publish Live</span>
+            <span>Publish Changes</span>
           </button>
         </div>
       </div>
@@ -252,6 +270,18 @@ export const SuperAdminStudioHub: React.FC<SuperAdminStudioHubProps> = ({
 
       {/* Active Studio Panel */}
       <div>
+        {activeTab === 'homepage' && (
+          <HomepageLayoutPanel
+            draft={studio.draft}
+            canEdit={can('pages', 'edit')}
+            onUpdateDraft={onUpdateDraft}
+            onOpenPreview={(target) => {
+              setPreviewTarget(target || 'home');
+              setShowPreviewModal(true);
+            }}
+          />
+        )}
+
         {activeTab === 'pages' && (
           <PagesBlockBuilderPanel
             draft={studio.draft}
@@ -500,16 +530,40 @@ export const SuperAdminStudioHub: React.FC<SuperAdminStudioHubProps> = ({
       />
 
       {showPublishModal && (
-        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[125] w-[calc(100vw-2rem)] max-w-md rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-xl flex items-center gap-2">
+        <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[125] w-[calc(100vw-2rem)] max-w-lg rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 shadow-xl flex items-center gap-2">
           <ArchiveRestore className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
           <input
             value={publishNote}
             onChange={(e) => setPublishNote(e.target.value)}
-            placeholder="Optional version note (e.g. Launched Winter Drive page)"
+            placeholder="Optional version note (e.g. Updated homepage layout)"
             className="flex-1 bg-transparent text-xs focus:outline-none text-[var(--text-primary)]"
           />
+          <button
+            type="button"
+            onClick={() => {
+              setShowPublishModal(false);
+              setPreviewTarget('home');
+              setShowPreviewModal(true);
+            }}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[var(--border-subtle)] text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent-primary)] whitespace-nowrap shrink-0"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            <span>Preview</span>
+          </button>
         </div>
       )}
+
+      <DraftPreviewModal
+        isOpen={showPreviewModal}
+        draft={studio.draft}
+        collectionItems={studio.collectionItems}
+        initialTarget={previewTarget}
+        hasUnpublishedChanges={studio.hasUnpublishedChanges}
+        publishedVersionNumber={studio.publishedVersionNumber}
+        onSaveDraft={onSaveDraft}
+        onPublish={onPublish}
+        onClose={() => setShowPreviewModal(false)}
+      />
     </div>
   );
 };

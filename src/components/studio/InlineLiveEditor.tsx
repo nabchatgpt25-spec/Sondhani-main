@@ -5,6 +5,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  GripVertical,
   Loader2,
   Monitor,
   Plus,
@@ -66,6 +67,8 @@ export const InlineLiveEditor: React.FC<InlineLiveEditorProps> = ({
   const [showPicker, setShowPicker] = useState(false);
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [dragBlockIdx, setDragBlockIdx] = useState<number | null>(null);
+  const [dragOverBlockIdx, setDragOverBlockIdx] = useState<number | null>(null);
 
   const activePage =
     draft.customPages.find((p) => p.slug === pageSlug) || draft.customPages[0] || null;
@@ -252,15 +255,114 @@ export const InlineLiveEditor: React.FC<InlineLiveEditorProps> = ({
         {/* Side Inspector Drawer */}
         <aside className="w-80 xl:w-96 border-l border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-y-auto shrink-0 hidden md:flex flex-col">
           {!selectedBlock || !activePage ? (
-            <div className="p-6 space-y-3 text-xs text-[var(--text-muted)]">
-              <p className="font-semibold text-[var(--text-primary)]">Click any section on the canvas to edit</p>
-              <p className="leading-relaxed">
-                Changes save into your private Draft workspace first. Switch between Desktop, Tablet, and Mobile preview anytime before clicking Publish.
-              </p>
+            <div className="p-4 space-y-4">
+              <div className="space-y-1.5">
+                <p className="text-xs font-semibold text-[var(--text-primary)]">
+                  Page Sections ({activePage?.blocks.length || 0})
+                </p>
+                <p className="text-[11px] leading-relaxed text-[var(--text-muted)]">
+                  Drag sections to reorder, toggle ON/OFF, or click any section on the canvas to edit.
+                </p>
+              </div>
+
+              {activePage && activePage.blocks.length > 0 && (
+                <div className="space-y-1.5">
+                  {activePage.blocks.map((blk, idx) => {
+                    const isDragging = dragBlockIdx === idx;
+                    const isDragOver =
+                      dragOverBlockIdx === idx && dragBlockIdx !== null && dragBlockIdx !== idx;
+                    return (
+                      <div
+                        key={blk.id}
+                        draggable
+                        onDragStart={(e) => {
+                          setDragBlockIdx(idx);
+                          e.dataTransfer.effectAllowed = 'move';
+                          e.dataTransfer.setData('text/plain', String(idx));
+                        }}
+                        onDragOver={(e) => {
+                          if (dragBlockIdx === null) return;
+                          e.preventDefault();
+                          e.dataTransfer.dropEffect = 'move';
+                          if (dragOverBlockIdx !== idx) setDragOverBlockIdx(idx);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverBlockIdx === idx) setDragOverBlockIdx(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          const from =
+                            dragBlockIdx !== null
+                              ? dragBlockIdx
+                              : Number(e.dataTransfer.getData('text/plain'));
+                          if (Number.isFinite(from) && from !== idx) {
+                            updateActivePageBlocks((blocks) => {
+                              const copy = [...blocks];
+                              const [moved] = copy.splice(from, 1);
+                              copy.splice(idx, 0, moved);
+                              return copy;
+                            });
+                          }
+                          setDragBlockIdx(null);
+                          setDragOverBlockIdx(null);
+                        }}
+                        onDragEnd={() => {
+                          setDragBlockIdx(null);
+                          setDragOverBlockIdx(null);
+                        }}
+                        className={`rounded-lg border px-2.5 py-2 flex items-center justify-between gap-2 cursor-grab active:cursor-grabbing transition-all ${
+                          blk.hidden
+                            ? 'bg-[var(--bg-canvas)] opacity-60 border-[var(--border-subtle)]'
+                            : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)]'
+                        } ${isDragging ? 'opacity-40' : ''} ${
+                          isDragOver
+                            ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/25'
+                            : ''
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => setSelectedBlockId(blk.id)}
+                          className="flex items-center gap-2 min-w-0 flex-1 text-left"
+                        >
+                          <GripVertical className="w-3.5 h-3.5 text-[var(--text-muted)] shrink-0" />
+                          <div className="min-w-0">
+                            <p className="text-xs font-medium text-[var(--text-primary)] truncate">
+                              {blk.label}
+                            </p>
+                            <p className="text-[10px] font-mono text-[var(--text-muted)] truncate">
+                              {blk.type}
+                            </p>
+                          </div>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            updateActivePageBlocks((blocks) =>
+                              blocks.map((b) =>
+                                b.id === blk.id ? { ...b, hidden: !b.hidden } : b
+                              )
+                            )
+                          }
+                          aria-label={blk.hidden ? 'Show section' : 'Hide section'}
+                          className="p-1.5 rounded hover:bg-black/5 dark:hover:bg-white/10 text-[var(--text-muted)] shrink-0"
+                        >
+                          {blk.hidden ? (
+                            <EyeOff className="w-3.5 h-3.5 text-amber-500" />
+                          ) : (
+                            <Eye className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                          )}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               <button
                 type="button"
                 onClick={() => setShowPicker(true)}
-                className="mt-2 inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--accent-primary)] text-white text-xs font-semibold"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-[var(--accent-primary)] text-white text-xs font-semibold hover:opacity-90"
               >
                 <Plus className="w-3.5 h-3.5" />
                 <span>Add Section</span>
@@ -268,6 +370,13 @@ export const InlineLiveEditor: React.FC<InlineLiveEditorProps> = ({
             </div>
           ) : (
             <div className="p-4 space-y-4">
+              <button
+                type="button"
+                onClick={() => setSelectedBlockId(null)}
+                className="text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                ← All Sections
+              </button>
               <div className="flex items-center justify-between gap-2 pb-3 border-b border-[var(--border-subtle)]">
                 <div>
                   <p className="text-xs font-semibold text-[var(--text-primary)]">{selectedBlock.label}</p>

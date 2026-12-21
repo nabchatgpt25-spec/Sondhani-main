@@ -1535,12 +1535,12 @@ export const SuperAdminCmsStudio: React.FC<SuperAdminCmsStudioProps> = ({
 
             <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-bold text-[var(--text-primary)]">Hero Section Layout View</p>
+                <p className="text-xs font-bold text-[var(--text-primary)]">Hero &amp; Counter Layout View</p>
                 <p className="text-[11px] text-[var(--text-muted)]">
-                  Switch live between the Present centered spotlight design and the Previous editorial split photo layout.
+                  Switch live between the Present view, Previous split-photo view, or the Alternate design slot (ready to build next).
                 </p>
               </div>
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
                 <button
                   type="button"
                   onClick={() =>
@@ -1572,6 +1572,22 @@ export const SuperAdminCmsStudio: React.FC<SuperAdminCmsStudioProps> = ({
                   }`}
                 >
                   Previous (Split Photo)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateDraft((prev) => ({
+                      ...prev,
+                      homepage: { ...prev.homepage, heroViewVariant: 'alternate_wave' },
+                    }))
+                  }
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    draft.homepage.heroViewVariant === 'alternate_wave'
+                      ? 'bg-[#BE123C] text-white'
+                      : 'text-[var(--text-muted)] hover:bg-[var(--bg-inset)]'
+                  }`}
+                >
+                  Alternate (Wave)
                 </button>
               </div>
             </div>

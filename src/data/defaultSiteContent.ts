@@ -1,4 +1,8 @@
 import heroDonationPhoto from '../assets/images/hero_szmc_donation_editorial_1797318849117.jpg';
+import donorHonorPhoto from '../assets/images/community_donor_honor_1797318853467.jpg';
+import hepatitisVaccinationPhoto from '../assets/images/project_hepatitis_vaccination_1797408655991.jpg';
+import winterBlanketReliefPhoto from '../assets/images/project_winter_blanket_relief_1797408656205.jpg';
+import campDrivePhoto from '../assets/images/community_camp_drive_1797318850995.jpg';
 import {
   ADVISORY_COMMITTEE_MEMBERS,
   EXECUTIVE_COMMITTEE_MEMBERS,
@@ -8,7 +12,70 @@ import {
   EVENTS_AND_NEWS,
   ONGOING_PROJECTS,
 } from './homepageProgramsData';
-import type { BrandNameLanguage, SiteContent, SiteContentOverride } from '../types';
+import type { AchievementItem, BrandNameLanguage, SiteContent, SiteContentOverride } from '../types';
+
+export const DEFAULT_ACHIEVEMENTS: AchievementItem[] = [
+  {
+    id: 'ach-world-donor-honor',
+    badgeLabel: 'Award',
+    title: 'World Blood Donor Day Milestone Recognition',
+    summary:
+      'Regular SZMC student and alumni donors reaching 3, 5, and 10+ verified donations were honored with QR-verifiable certificates.',
+    displayDate: '14 Jun 2026',
+    venue: 'SZMC Seminar Hall, Bogura',
+    impactLabel: '120+ Honored Donors',
+    imageUrl: donorHonorPhoto,
+    paragraphs: [
+      'Each year on World Blood Donor Day, Sondhani SZMC Unit formally celebrates regular voluntary donors whose timely donations saved patients across surgical, obstetric, and pediatric wards.',
+      'Verified milestone donors receive official Certificates of Honour with instant public QR verification codes backed by the unit registry.',
+    ],
+  },
+  {
+    id: 'ach-hepb-420-reach',
+    badgeLabel: 'Milestone',
+    title: '420+ Screened & Immunized in Hepatitis B Drive',
+    summary:
+      'Three-day campus screening and cold-chain 3-dose vaccination campaign achieved record student and staff participation.',
+    displayDate: '18 Oct 2026',
+    venue: 'SZMC Central Corridor, Bogura',
+    impactLabel: '420+ Participants',
+    imageUrl: hepatitisVaccinationPhoto,
+    paragraphs: [
+      'Protecting future physicians and surrounding residents against Hepatitis B remains a flagship preventive initiative of Sondhani SZMC Unit.',
+      'Our volunteer clinical team maintained strict cold-chain integrity and scheduled automated reminders for 2nd and 3rd booster doses.',
+    ],
+  },
+  {
+    id: 'ach-national-blood-day-54',
+    badgeLabel: 'Impact',
+    title: 'National Blood & Eye Donation Day Drive',
+    summary:
+      'Collected 54 safe voluntary blood units and provided free ABO/Rh blood grouping to 280+ students and visitors in a single day.',
+    displayDate: '02 Nov 2026',
+    venue: 'SZMC Academic Courtyard, Bogura',
+    impactLabel: '280+ Grouped · 54 Units',
+    imageUrl: campDrivePhoto,
+    paragraphs: [
+      'With participation from faculty advisors, senior executives, and newly admitted MBBS batches, the campus courtyard rally highlighted safe voluntary blood and eye donation.',
+      'Over 280 visitors learned their ABO and Rh blood groups on the spot, while 54 verified donors contributed directly to SZMC Hospital Blood Bank.',
+    ],
+  },
+  {
+    id: 'ach-winter-blanket-350',
+    badgeLabel: 'Humanitarian',
+    title: '350 Winter Blankets Delivered Across Bogura',
+    summary:
+      'Student volunteer teams conducted door-to-door surveys and delivered durable winter protection to elderly and shelterless families.',
+    displayDate: '08 Dec 2026',
+    venue: 'Bogura Sadar & Gabtali Unions',
+    impactLabel: '350+ Families Reached',
+    imageUrl: winterBlanketReliefPhoto,
+    paragraphs: [
+      'During the northern cold wave, Sondhani SZMC Unit mobilized faculty, alumni, and student batches to collect and distribute 350 new blankets and warm garments.',
+      'Priority recipients were identified through volunteer-led community surveys to ensure dignified, direct support.',
+    ],
+  },
+];
 
 export const DEFAULT_UNIT_NAME_BN = 'সন্ধানী, শহীদ জিয়াউর রহমান মেডিকেল কলেজ ইউনিট';
 export const DEFAULT_UNIT_NAME_EN = 'Sandhani, Shaheed Ziaur Rahman Medical College, Unit';
@@ -98,8 +165,10 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   ongoingProjects: ONGOING_PROJECTS,
   eventsAndNews: EVENTS_AND_NEWS,
   donationCampaigns: DONATION_CAMPAIGNS,
+  achievements: DEFAULT_ACHIEVEMENTS,
   homepage: {
     heroViewVariant: 'centered',
+    impactHubVariant: 'compact_hub',
     unitNameLanguage: 'bn',
     unitNameBn: DEFAULT_UNIT_NAME_BN,
     unitNameEn: DEFAULT_UNIT_NAME_EN,
@@ -211,11 +280,20 @@ export function mergeSiteContent(override?: SiteContentOverride | null): SiteCon
       Array.isArray(override.donationCampaigns) && override.donationCampaigns.length > 0
         ? override.donationCampaigns
         : DEFAULT_SITE_CONTENT.donationCampaigns,
+    achievements:
+      Array.isArray(override.achievements) && override.achievements.length > 0
+        ? override.achievements
+        : DEFAULT_ACHIEVEMENTS,
     homepage: {
       ...DEFAULT_SITE_CONTENT.homepage,
       ...(override.homepage ?? {}),
       heroViewVariant:
-        override.homepage?.heroViewVariant === 'editorial_split' ? 'editorial_split' : 'centered',
+        override.homepage?.heroViewVariant === 'editorial_split' ||
+        override.homepage?.heroViewVariant === 'alternate_wave'
+          ? override.homepage.heroViewVariant
+          : 'centered',
+      impactHubVariant:
+        override.homepage?.impactHubVariant === 'classic' ? 'classic' : 'compact_hub',
       unitNameLanguage: override.homepage?.unitNameLanguage === 'en' ? 'en' : 'bn',
       unitNameBn:
         typeof override.homepage?.unitNameBn === 'string' &&

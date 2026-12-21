@@ -1,6 +1,7 @@
 import type {
   AdminPermissionProfile,
   FeatureFlagConfig,
+  HomepageSectionMeta,
   PageBlockItem,
   PageBlockType,
   PermissionActions,
@@ -9,6 +10,62 @@ import type {
   StudioContentBundle,
   StudioFullState,
 } from '../types/studio';
+
+export const HOMEPAGE_SECTIONS: HomepageSectionMeta[] = [
+  {
+    key: 'hero',
+    label: 'Hero Banner',
+    description: 'Primary welcome headline, call-to-action buttons, and quick donor actions.',
+    protectedHint: 'Visitors expect a hero introduction at the top of the homepage.',
+  },
+  {
+    key: 'live_stats',
+    label: 'Live Impact Counter',
+    description: 'Real-time database counters with animated RBC stage.',
+  },
+  {
+    key: 'blood_groups',
+    label: 'Blood Group Availability',
+    description: 'Live donor availability grid for all eight blood groups.',
+  },
+  {
+    key: 'journey',
+    label: 'Donor Journey',
+    description: 'Step-by-step guide explaining how donating and requesting blood works.',
+  },
+  {
+    key: 'ongoing_projects',
+    label: 'Ongoing Projects',
+    description: 'Featured active humanitarian programs and medical initiatives.',
+  },
+  {
+    key: 'community',
+    label: 'Our Community',
+    description: 'Snapshot of camps, posts, and verified donations driving community impact.',
+  },
+  {
+    key: 'leadership',
+    label: 'Committees & Leadership',
+    description: 'Executive and Advisory committee showcase cards.',
+  },
+  {
+    key: 'events_news',
+    label: 'Events & News',
+    description: 'Recent campus drives, health camps, and official news dispatches.',
+  },
+  {
+    key: 'notice_board',
+    label: 'Notice Board',
+    description: 'Pinned announcements, urgent notices, and operational updates.',
+  },
+  {
+    key: 'donation_campaigns',
+    label: 'Donation Campaigns',
+    description: 'Humanitarian fundraising and support campaign cards.',
+  },
+];
+
+export const DEFAULT_HOMEPAGE_SECTION_ORDER: string[] = HOMEPAGE_SECTIONS.map((s) => s.key);
 
 export const PERMISSION_MODULES: Array<{ key: PermissionModuleKey; label: string }> = [
   { key: 'pages', label: 'Pages & Live Editor' },
@@ -406,19 +463,8 @@ export const DEFAULT_STUDIO_BUNDLE: StudioContentBundle = {
       updatedAt: '2026-01-01T00:00:00.000Z',
     },
   ],
-  homepageSectionOrder: [
-    'hero',
-    'emergency_banner',
-    'live_stats',
-    'blood_groups',
-    'journey',
-    'notice_board',
-    'ongoing_projects',
-    'events_news',
-    'campaigns',
-    'leadership',
-    'community',
-  ],
+  homepageSectionOrder: [...DEFAULT_HOMEPAGE_SECTION_ORDER],
+  hiddenHomepageSections: [],
   inlineOverrides: {},
 };
 

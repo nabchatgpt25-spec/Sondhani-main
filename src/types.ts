@@ -424,11 +424,26 @@ export interface JourneyStepItem {
   desc: string;
 }
 
-export type HeroViewVariant = 'centered' | 'editorial_split';
+export type HeroViewVariant = 'centered' | 'editorial_split' | 'alternate_wave';
+export type ImpactHubVariant = 'compact_hub' | 'classic';
+export type ImpactTabKey = 'latest_news' | 'upcoming_events' | 'our_campaigns' | 'achievements';
 export type BrandNameLanguage = 'bn' | 'en';
+
+export interface AchievementItem {
+  id: string;
+  badgeLabel: string;
+  title: string;
+  summary: string;
+  displayDate: string;
+  venue: string;
+  impactLabel?: string;
+  imageUrl: string;
+  paragraphs: string[];
+}
 
 export interface HomepageCopyContent {
   heroViewVariant?: HeroViewVariant;
+  impactHubVariant?: ImpactHubVariant;
   unitNameLanguage?: BrandNameLanguage;
   unitNameBn?: string;
   unitNameEn?: string;
@@ -467,6 +482,7 @@ export interface SiteContent {
   ongoingProjects: OnGoingProjectItem[];
   eventsAndNews: EventNewsItem[];
   donationCampaigns: DonationCampaignItem[];
+  achievements?: AchievementItem[];
   homepage: HomepageCopyContent;
   updatedAt?: string;
   updatedBy?: string;

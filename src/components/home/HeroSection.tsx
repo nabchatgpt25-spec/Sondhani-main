@@ -68,7 +68,10 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   const totalDonors = statsSummary?.totalDonors;
   const openRequests = statsSummary?.openRequests;
   const activeVariant: HeroViewVariant =
-    homepageContent?.heroViewVariant === 'editorial_split' ? 'editorial_split' : 'centered';
+    homepageContent?.heroViewVariant === 'editorial_split' ||
+    homepageContent?.heroViewVariant === 'alternate_wave'
+      ? homepageContent.heroViewVariant
+      : 'centered';
   const activeLanguage: BrandNameLanguage =
     homepageContent?.unitNameLanguage === 'en' ? 'en' : 'bn';
   const activeUnitName = getActiveUnitName(homepageContent);
@@ -78,13 +81,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     ? {}
     : {
         initial: {
-          scale: 1,
-          boxShadow: '0 0 0 0 rgba(190, 18, 60, 0), 0 0 0 0 rgba(7, 17, 34, 0)',
-        },
-        whileHover: {
-          scale: 1.006,
-          boxShadow:
-            '0 24px 56px -18px rgba(190, 18, 60, 0.24), 0 10px 24px -10px rgba(7, 17, 34, 0.12)',
+          opacity: 1,
         },
         transition: {
           duration: 0.36,
@@ -131,6 +128,22 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           <Columns2 className="w-3 h-3 shrink-0" />
           <span>Previous</span>
         </button>
+        <button
+          type="button"
+          disabled={isSwitchingView}
+          onClick={() => {
+            if (activeVariant !== 'alternate_wave') onSwitchView('alternate_wave');
+          }}
+          aria-pressed={activeVariant === 'alternate_wave'}
+          title="Alternate Hero + Counter design slot (design coming next)"
+          className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-inter text-[11px] font-semibold transition-all cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+            activeVariant === 'alternate_wave'
+              ? 'bg-[#BE123C] text-white shadow-sm'
+              : 'text-[#4B5563] dark:text-[#CBD5E1] hover:bg-[#FFF1F2] dark:hover:bg-white/10'
+          }`}
+        >
+          <span>Alternate</span>
+        </button>
         {onSwitchLanguage && (
           <>
             <span aria-hidden="true" className="w-px h-4 bg-[#E7CFD3] dark:bg-white/20 mx-0.5" />
@@ -173,9 +186,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
     return (
       <motion.section
         {...sectionHoverMotion}
-        className="relative z-10 hover:z-20 overflow-hidden bg-[var(--bg-canvas)] border-b border-[var(--border-subtle)] pt-5 pb-7 sm:pt-7 sm:pb-9 lg:pt-8 lg:pb-10 origin-center will-change-transform"
+        className="relative z-10 overflow-hidden bg-[var(--bg-canvas)] pt-5 pb-9 sm:pt-6 sm:pb-10 lg:pt-7 lg:pb-12"
       >
         {switcherControl}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-14 sm:h-16 bg-[linear-gradient(90deg,#f9d4d9_0%,#fde3e8_15%,#fdcbd7_30%,#fdf2f3_50%,#fef4f5_70%,#fde8eb_85%,#fcd9dd_100%)] [mask-image:linear-gradient(to_bottom,transparent_0%,rgba(0,0,0,0.6)_55%,black_100%)] [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,rgba(0,0,0,0.6)_55%,black_100%)] dark:bg-[linear-gradient(to_bottom,transparent_0%,#19070F_100%)] dark:[mask-image:none] dark:[-webkit-mask-image:none] z-[5]"
+        />
         <div
           aria-hidden="true"
           className="pointer-events-none absolute -top-32 right-0 w-[520px] h-[520px] rounded-full opacity-35 dark:opacity-20 blur-3xl"
@@ -306,7 +323,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
   return (
     <motion.section
       {...sectionHoverMotion}
-      className="relative z-10 hover:z-20 overflow-hidden border-b-2 border-[#F49CB0] dark:border-[#4C1D2E] bg-[linear-gradient(125deg,#FFF0F2_0%,#FFFFFF_46%,#FFF7F9_100%)] dark:bg-none dark:bg-[#0B0609] py-6 sm:py-8 lg:py-9 lg:min-h-[calc(100svh-120px)] lg:max-h-[640px] flex flex-col justify-center origin-center will-change-transform"
+      className="relative z-10 overflow-hidden bg-[linear-gradient(125deg,#FFF0F2_0%,#FFFFFF_46%,#FFF7F9_100%)] dark:bg-none dark:bg-[#0B0609] pt-6 pb-11 sm:pt-7 sm:pb-13 lg:pt-8 lg:pb-14 lg:min-h-[430px] lg:max-h-[500px] flex flex-col justify-center"
     >
       {switcherControl}
 
@@ -375,7 +392,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </div>
 
           {/* Monumental High-Contrast Display Headline (Sized for Single-Glance View) */}
-          <h1 className="mt-4 sm:mt-5 font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif]! font-extrabold! text-[clamp(2.25rem,5.2vw,4.15rem)] leading-[1.05]! tracking-[-0.03em]! text-[#040A18] dark:text-[#FFFFFF] [text-wrap:balance] drop-shadow-[0_2px_10px_rgba(4,10,24,0.06)]">
+          <h1 className="mt-3 sm:mt-4 font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif]! font-extrabold! text-[clamp(2.1rem,4.7vw,3.75rem)] leading-[1.05]! tracking-[-0.03em]! text-[#040A18] dark:text-[#FFFFFF] [text-wrap:balance] drop-shadow-[0_2px_10px_rgba(4,10,24,0.06)]">
             <span className="block">{siteSettings.heroHeadline}</span>
             <span className="block bg-gradient-to-r from-[#F40F22] via-[#DC143C] to-[#9F1239] dark:from-[#FB7185] dark:via-[#F43F5E] dark:to-[#FDA4AF] bg-clip-text text-transparent drop-shadow-[0_6px_22px_rgba(225,29,72,0.22)]">
               {siteSettings.heroHighlight}
@@ -383,16 +400,16 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </h1>
 
           {/* High-Contrast Supporting Subtitle with Crimson Emphasis */}
-          <p className="mt-3.5 sm:mt-4 font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif] text-[15px] sm:text-[17.5px] leading-[1.52] tracking-[-0.004em] font-medium text-[#1E293B] dark:text-[#F1F5F9] max-w-[640px] mx-auto">
+          <p className="mt-2.5 sm:mt-3 font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif] text-[14.5px] sm:text-[16.5px] leading-[1.48] tracking-[-0.004em] font-medium text-[#1E293B] dark:text-[#F1F5F9] max-w-[620px] mx-auto">
             {renderAccentSubheadline(siteSettings.heroSubheadline)}
           </p>
 
           {/* Electric Tactile Dual Action Buttons */}
-          <div className="mt-5 sm:mt-6 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 w-full sm:w-auto">
+          <div className="mt-4 sm:mt-5 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-3.5 w-full sm:w-auto">
             <button
               type="button"
               onClick={onFindBlood}
-              className="btn-tactile group min-h-[48px] sm:min-h-[50px] px-7 sm:px-9 py-2.5 sm:py-3 rounded-[14px] bg-gradient-to-r from-[#F21326] via-[#E11D2E] to-[#BE123C] hover:brightness-105 text-white font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif] text-[15px] font-bold tracking-[0.005em] inline-flex items-center justify-center gap-2.5 shadow-[0_14px_30px_-8px_rgba(225,29,46,0.62),0_5px_12px_-4px_rgba(225,29,46,0.34),inset_0_1.5px_0_rgba(255,255,255,0.34)] hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="btn-tactile group min-h-[46px] sm:min-h-[48px] px-7 sm:px-8 py-2.5 rounded-[14px] bg-gradient-to-r from-[#F21326] via-[#E11D2E] to-[#BE123C] hover:brightness-105 text-white font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif] text-[14.5px] font-bold tracking-[0.005em] inline-flex items-center justify-center gap-2.5 shadow-[0_14px_30px_-8px_rgba(225,29,46,0.62),0_5px_12px_-4px_rgba(225,29,46,0.34),inset_0_1.5px_0_rgba(255,255,255,0.34)] hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Heart className="w-[17px] h-[17px] shrink-0" strokeWidth={2.2} />
               <span>Need Blood</span>
@@ -405,7 +422,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
             <button
               type="button"
               onClick={onBecomeDonor}
-              className="btn-tactile group min-h-[48px] sm:min-h-[50px] px-7 sm:px-9 py-2.5 sm:py-3 rounded-[14px] bg-white hover:bg-[#FFE8EE] dark:bg-[#1E0F16] dark:hover:bg-[#311622] text-[#BE123C] dark:text-[#FDA4AF] border-2 border-[#E11D38] dark:border-[#FB7185] font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif] text-[15px] font-bold tracking-[0.005em] inline-flex items-center justify-center gap-2.5 shadow-[0_10px_24px_-8px_rgba(225,29,56,0.36),0_3px_8px_-2px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
+              className="btn-tactile group min-h-[46px] sm:min-h-[48px] px-7 sm:px-8 py-2.5 rounded-[14px] bg-white hover:bg-[#FFE8EE] dark:bg-[#1E0F16] dark:hover:bg-[#311622] text-[#BE123C] dark:text-[#FDA4AF] border-2 border-[#E11D38] dark:border-[#FB7185] font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif] text-[14.5px] font-bold tracking-[0.005em] inline-flex items-center justify-center gap-2.5 shadow-[0_10px_24px_-8px_rgba(225,29,56,0.36),0_3px_8px_-2px_rgba(15,23,42,0.08)] hover:-translate-y-0.5 whitespace-nowrap shrink-0 cursor-pointer"
             >
               <HeartHandshake className="w-[17px] h-[17px] shrink-0" strokeWidth={2.1} />
               <span>Donate Blood</span>
@@ -417,7 +434,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </div>
 
           {/* 4-Item Borderless Inline Trust & Live Availability Strip */}
-          <div className="mt-5 sm:mt-7 flex flex-wrap items-center justify-center gap-x-6 sm:gap-x-8 gap-y-2.5 font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif] text-[12.5px] sm:text-[13px] font-medium text-[#525866] dark:text-[#CBD5E1]">
+          <div className="mt-4 sm:mt-5 flex flex-wrap items-center justify-center gap-x-6 sm:gap-x-8 gap-y-2 font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif] text-[12.5px] sm:text-[13px] font-medium text-[#525866] dark:text-[#CBD5E1]">
             <span className="inline-flex items-center gap-1.5">
               <Shield className="w-[15px] h-[15px] text-[#16A34A] dark:text-[#4ADE80] shrink-0" strokeWidth={1.9} />
               <span>100% Secure</span>
@@ -456,6 +473,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({
           </div>
         </motion.div>
       </div>
+
+      {/* Smooth feather transition melting the hero wave directly into the exact top row of the counting section */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-16 sm:h-20 bg-[linear-gradient(90deg,#f9d4d9_0%,#fde3e8_15%,#fdcbd7_30%,#fdf2f3_50%,#fef4f5_70%,#fde8eb_85%,#fcd9dd_100%)] [mask-image:linear-gradient(to_bottom,transparent_0%,rgba(0,0,0,0.6)_55%,black_100%)] [-webkit-mask-image:linear-gradient(to_bottom,transparent_0%,rgba(0,0,0,0.6)_55%,black_100%)] dark:bg-[linear-gradient(to_bottom,transparent_0%,#19070F_100%)] dark:[mask-image:none] dark:[-webkit-mask-image:none] z-[5]"
+      />
     </motion.section>
   );
 };

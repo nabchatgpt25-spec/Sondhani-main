@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   FilePlus2,
+  GripVertical,
   Image as ImageIcon,
   Plus,
   Search,
@@ -504,6 +505,8 @@ export const PagesBlockBuilderPanel: React.FC<{
   const [selectedPageId, setSelectedPageId] = useState<string>(draft.customPages[0]?.id || '');
   const [expandedBlockId, setExpandedBlockId] = useState<string | null>(null);
   const [showAddBlock, setShowAddBlock] = useState(false);
+  const [dragBlockIdx, setDragBlockIdx] = useState<number | null>(null);
+  const [dragOverBlockIdx, setDragOverBlockIdx] = useState<number | null>(null);
 
   const activePage =
     draft.customPages.find((p) => p.id === selectedPageId) || draft.customPages[0] || null;
@@ -726,27 +729,79 @@ export const PagesBlockBuilderPanel: React.FC<{
             <div className="space-y-2.5">
               {activePage.blocks.map((block, idx) => {
                 const expanded = expandedBlockId === block.id;
+                const isDragging = dragBlockIdx === idx;
+                const isDragOver =
+                  dragOverBlockIdx === idx && dragBlockIdx !== null && dragBlockIdx !== idx;
                 return (
                   <div
                     key={block.id}
-                    className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden"
+                    draggable={canEdit}
+                    onDragStart={(e) => {
+                      if (!canEdit) return;
+                      setDragBlockIdx(idx);
+                      e.dataTransfer.effectAllowed = 'move';
+                      e.dataTransfer.setData('text/plain', String(idx));
+                    }}
+                    onDragOver={(e) => {
+                      if (!canEdit || dragBlockIdx === null) return;
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = 'move';
+                      if (dragOverBlockIdx !== idx) setDragOverBlockIdx(idx);
+                    }}
+                    onDragLeave={() => {
+                      if (dragOverBlockIdx === idx) setDragOverBlockIdx(null);
+                    }}
+                    onDrop={(e) => {
+                      if (!canEdit) return;
+                      e.preventDefault();
+                      const from =
+                        dragBlockIdx !== null
+                          ? dragBlockIdx
+                          : Number(e.dataTransfer.getData('text/plain'));
+                      if (Number.isFinite(from) && from !== idx) {
+                        updatePage({ blocks: move(activePage.blocks, from, idx) });
+                      }
+                      setDragBlockIdx(null);
+                      setDragOverBlockIdx(null);
+                    }}
+                    onDragEnd={() => {
+                      setDragBlockIdx(null);
+                      setDragOverBlockIdx(null);
+                    }}
+                    className={`rounded-xl border bg-[var(--bg-surface)] overflow-hidden transition-all ${
+                      isDragging ? 'opacity-45' : ''
+                    } ${
+                      isDragOver
+                        ? 'border-[var(--accent-primary)] ring-2 ring-[var(--accent-primary)]/25'
+                        : 'border-[var(--border-subtle)]'
+                    }`}
                   >
                     <div className="flex items-center justify-between gap-3 px-4 py-2.5">
-                      <button
-                        type="button"
-                        onClick={() => setExpandedBlockId(expanded ? null : block.id)}
-                        className="flex-1 text-left min-w-0"
-                      >
-                        <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
-                          {block.label}
-                          {block.hidden && (
-                            <span className="ml-2 font-normal text-amber-600 dark:text-amber-400">
-                              Hidden
-                            </span>
-                          )}
-                        </p>
-                        <p className="text-[11px] text-[var(--text-muted)] font-mono">{block.type}</p>
-                      </button>
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        {canEdit && (
+                          <span
+                            className="text-[var(--text-muted)] cursor-grab active:cursor-grabbing shrink-0"
+                            title="Drag to reorder block"
+                          >
+                            <GripVertical className="w-4 h-4" />
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => setExpandedBlockId(expanded ? null : block.id)}
+                          className="flex-1 text-left min-w-0"
+                        >
+                          <p className="text-xs font-semibold text-[var(--text-primary)] truncate">
+                            {block.label}
+                            {block.hidden && (
+                              <span className="ml-2 font-normal text-amber-600 dark:text-amber-400">
+                                Hidden
+                              </span>
+                            )}
+                          </p>
+                          <p className="text-[11px] text-[var(--text-muted)] font-mono">{block.type}</p>
+                        </button>
+                      </div>
 
                       {canEdit && (
                         <div className="flex items-center gap-1 shrink-0">
