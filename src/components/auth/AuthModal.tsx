@@ -15,7 +15,9 @@ import {
 import { AuthUser, BloodGroup, Donor } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 import { isTrustedOAuthOrigin } from '../../utils/oauthOrigin';
+import { loadRememberMePreference, loadSavedEmail } from '../../utils/authSession';
 import { SondhaniLogo } from '../common/SondhaniLogo';
+import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 type SocialProvider = 'google' | 'facebook';
 
@@ -29,7 +31,7 @@ interface AuthModalProps {
   initialMode?: 'login' | 'signup' | 'forgot' | 'recovery';
   recoveryCredentials?: RecoveryCredentials | null;
   onClose: () => void;
-  onAuthSuccess: (payload: { accessToken: string; user: AuthUser; donor: Donor }) => void;
+  onAuthSuccess: (payload: { accessToken: string; user: AuthUser; donor: Donor; rememberMe?: boolean }) => void;
 }
 
 export const AuthModal: React.FC<AuthModalProps> = ({
@@ -39,8 +41,10 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   onClose,
   onAuthSuccess,
 }) => {
+  useModalScrollLock(isOpen);
+
   const [mode, setMode] = useState<'login' | 'signup' | 'forgot' | 'recovery'>(initialMode);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => loadSavedEmail());
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fullName, setFullName] = useState('');
@@ -48,6 +52,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   const [batch, setBatch] = useState('Z-34');
   const [districtArea, setDistrictArea] = useState('SZMC Campus, Bogura');
   const [phoneNumber, setPhoneNumber] = useState('');
+  const [rememberMe, setRememberMe] = useState<boolean>(() => loadRememberMePreference());
   const [loading, setLoading] = useState(false);
   const [oauthLoading, setOauthLoading] = useState<SocialProvider | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -83,6 +88,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           accessToken: data.accessToken,
           user: data.user,
           donor: data.donor,
+          rememberMe: true,
         });
         setOauthLoading(null);
         onClose();
@@ -105,6 +111,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       return;
     }
     setMode(initialMode);
+    setRememberMe(loadRememberMePreference());
+    if (initialMode === 'login') {
+      const saved = loadSavedEmail();
+      if (saved) setEmail((prev) => prev || saved);
+    }
     setError(null);
     setInfoMessage(null);
     setLoading(false);
@@ -257,6 +268,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             accessToken: data.accessToken,
             user: data.user,
             donor: data.donor,
+            rememberMe: true,
           });
           onClose();
           return;
@@ -294,7 +306,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       const endpoint = mode === 'login' ? '/api/auth/login' : '/api/auth/signup';
       const payload =
         mode === 'login'
-          ? { email: email.trim(), password }
+          ? { email: email.trim(), password, rememberMe }
           : {
               email: email.trim(),
               password,
@@ -303,6 +315,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               batch: batch.trim(),
               districtArea: districtArea.trim(),
               phoneNumber: phoneNumber.trim(),
+              rememberMe,
             };
 
       const res = await fetch(endpoint, {
@@ -323,6 +336,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         accessToken: data.accessToken,
         user: data.user,
         donor: data.donor,
+        rememberMe: typeof data.rememberMe === 'boolean' ? data.rememberMe : rememberMe,
       });
       setPassword('');
       setLoading(false);
@@ -604,6 +618,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 <input
                   type="email"
                   required
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="name@szmc.edu.bd"
@@ -676,6 +691,23 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                 />
               </div>
             </div>
+          )}
+
+          {(mode === 'login' || mode === 'signup') && (
+            <label className="flex items-center justify-between gap-2.5 px-1 py-0.5 cursor-pointer select-none">
+              <span className="flex items-center gap-2 text-xs font-medium text-[#374151] dark:text-[#D1D5DB]">
+                <input
+                  type="checkbox"
+                  checked={rememberMe}
+                  onChange={(e) => setRememberMe(e.target.checked)}
+                  className="h-4 w-4 rounded border-[#D1D5DB] dark:border-white/25 text-[#C81931] focus:ring-[#C81931]/30 accent-[#C81931] cursor-pointer"
+                />
+                Keep me signed in
+              </span>
+              <span className="text-[11px] text-[#6B7280] dark:text-[#9BA6A3]">
+                {rememberMe ? 'Saved for 30 days' : 'This session only'}
+              </span>
+            </label>
           )}
 
           <button

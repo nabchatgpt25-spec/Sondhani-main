@@ -182,6 +182,190 @@ export function evaluateDonorEligibility(
   };
 }
 
+export interface RecoveryStage {
+  id: 'plasma' | 'rbc' | 'iron' | 'final' | 'ready';
+  label: string;
+  detail: string;
+  milestoneDay: number;
+}
+
+export interface SmartEligibilityCountdown {
+  hasDonationHistory: boolean;
+  resolvedLastDonationDate: string | null;
+  pendingDonationDate: string | null;
+  nextEligibleDateIso: string | null;
+  totalIntervalDays: number;
+  daysElapsed: number;
+  exactDaysRemaining: number;
+  liveCountdown: {
+    days: number;
+    hours: number;
+    minutes: number;
+    seconds: number;
+  };
+  progressPercent: number;
+  isEligibleNow: boolean;
+  statusMismatch: 'marked_available_during_cooldown' | 'still_in_cooldown_after_ready' | null;
+  recoveryStage: RecoveryStage;
+}
+
+export function calculateSmartEligibilityCountdown(
+  donor: DonorEligibilityInput,
+  donationHistory: Array<{ date: string; status: 'pending' | 'verified' | 'rejected' }> = [],
+  intervalDays: number = STANDARD_REST_DAYS,
+  nowMs: number = Date.now()
+): SmartEligibilityCountdown {
+  const safeInterval = Math.max(1, Math.round(intervalDays || STANDARD_REST_DAYS));
+  const nowDate = new Date(nowMs);
+  const todayIso = nowDate.toISOString().slice(0, 10);
+  const todayStartMs = parseUtcDayMs(todayIso) ?? nowMs;
+
+  // Resolve the most recent valid donation date across donor profile + verified history
+  let latestDonationMs: number | null = parseUtcDayMs(donor.lastDonationDate);
+  let latestPendingMs: number | null = null;
+
+  for (const record of donationHistory) {
+    const recMs = parseUtcDayMs(record.date);
+    if (recMs === null) continue;
+    if (record.status === 'verified') {
+      if (latestDonationMs === null || recMs > latestDonationMs) {
+        latestDonationMs = recMs;
+      }
+    } else if (record.status === 'pending') {
+      if (latestPendingMs === null || recMs > latestPendingMs) {
+        latestPendingMs = recMs;
+      }
+    }
+  }
+
+  const resolvedLastDonationDate =
+    latestDonationMs !== null ? new Date(latestDonationMs).toISOString().slice(0, 10) : null;
+  const pendingDonationDate =
+    latestPendingMs !== null && (latestDonationMs === null || latestPendingMs > latestDonationMs)
+      ? new Date(latestPendingMs).toISOString().slice(0, 10)
+      : null;
+
+  // Derive exact target eligibility timestamp (UTC midnight of eligible date)
+  let targetMs: number | null = null;
+  if (latestDonationMs !== null) {
+    targetMs = latestDonationMs + safeInterval * DAY_MS;
+  } else {
+    const rawEstMs = parseUtcDayMs(donor.estimatedNextEligibility);
+    if (rawEstMs !== null) {
+      targetMs = rawEstMs;
+    }
+  }
+
+  const hasDonationHistory = latestDonationMs !== null || targetMs !== null;
+
+  if (!hasDonationHistory || targetMs === null) {
+    return {
+      hasDonationHistory: false,
+      resolvedLastDonationDate: null,
+      pendingDonationDate,
+      nextEligibleDateIso: null,
+      totalIntervalDays: safeInterval,
+      daysElapsed: safeInterval,
+      exactDaysRemaining: 0,
+      liveCountdown: { days: 0, hours: 0, minutes: 0, seconds: 0 },
+      progressPercent: 100,
+      isEligibleNow: true,
+      statusMismatch:
+        donor.availabilityStatus === 'ineligible' ? 'still_in_cooldown_after_ready' : null,
+      recoveryStage: {
+        id: 'ready',
+        label: 'Ready for First Donation',
+        detail: 'No recent donation cooldown on file. Eligible for routine SZMC screening.',
+        milestoneDay: safeInterval,
+      },
+    };
+  }
+
+  const nextEligibleDateIso = new Date(targetMs).toISOString().slice(0, 10);
+  const exactDaysRemaining = Math.max(0, Math.ceil((targetMs - todayStartMs) / DAY_MS));
+  const rawElapsed =
+    latestDonationMs !== null
+      ? Math.max(0, Math.floor((todayStartMs - latestDonationMs) / DAY_MS))
+      : Math.max(0, safeInterval - exactDaysRemaining);
+  const daysElapsed = rawElapsed;
+  const clampedElapsed = Math.min(safeInterval, daysElapsed);
+  const progressPercent = Math.min(100, Math.max(0, Math.round((clampedElapsed / safeInterval) * 100)));
+  const isEligibleNow = exactDaysRemaining === 0;
+
+  // Live remaining hours/minutes/seconds until eligible date UTC start
+  const remainingMs = Math.max(0, targetMs - nowMs);
+  const totalSeconds = Math.floor(remainingMs / 1000);
+  const liveDays = Math.floor(totalSeconds / 86400);
+  const liveHours = Math.floor((totalSeconds % 86400) / 3600);
+  const liveMinutes = Math.floor((totalSeconds % 3600) / 60);
+  const liveSeconds = totalSeconds % 60;
+
+  let statusMismatch: SmartEligibilityCountdown['statusMismatch'] = null;
+  if (!isEligibleNow && donor.availabilityStatus === 'available') {
+    statusMismatch = 'marked_available_during_cooldown';
+  } else if (isEligibleNow && donor.availabilityStatus === 'ineligible') {
+    statusMismatch = 'still_in_cooldown_after_ready';
+  }
+
+  let recoveryStage: RecoveryStage;
+  if (isEligibleNow) {
+    recoveryStage = {
+      id: 'ready',
+      label: 'Full Rest Interval Complete',
+      detail: `Your ${safeInterval}-day recovery interval is complete and you are eligible for routine SZMC screening.`,
+      milestoneDay: safeInterval,
+    };
+  } else if (daysElapsed <= 2) {
+    recoveryStage = {
+      id: 'plasma',
+      label: 'Plasma Volume Replenishment',
+      detail: 'Fluid and plasma volume restore within 24–48 hours. Stay well hydrated today.',
+      milestoneDay: 2,
+    };
+  } else if (daysElapsed <= 42) {
+    recoveryStage = {
+      id: 'rbc',
+      label: 'Red Blood Cell Regeneration',
+      detail: 'Bone marrow is actively rebuilding red blood cells. Focus on balanced protein and fluids.',
+      milestoneDay: 42,
+    };
+  } else if (daysElapsed <= 75) {
+    recoveryStage = {
+      id: 'iron',
+      label: 'Iron & Ferritin Replenishment',
+      detail: 'Your body is rebuilding iron reserves. Iron-rich meals with vitamin C support faster recovery.',
+      milestoneDay: 75,
+    };
+  } else {
+    recoveryStage = {
+      id: 'final',
+      label: 'Final Clearance Window',
+      detail: 'Almost there—your standard whole-blood recovery window is nearly complete.',
+      milestoneDay: safeInterval,
+    };
+  }
+
+  return {
+    hasDonationHistory: true,
+    resolvedLastDonationDate,
+    pendingDonationDate,
+    nextEligibleDateIso,
+    totalIntervalDays: safeInterval,
+    daysElapsed,
+    exactDaysRemaining,
+    liveCountdown: {
+      days: liveDays,
+      hours: liveHours,
+      minutes: liveMinutes,
+      seconds: liveSeconds,
+    },
+    progressPercent,
+    isEligibleNow,
+    statusMismatch,
+    recoveryStage,
+  };
+}
+
 export function formatCompactBatch(rawBatch?: string): string {
   const trimmed = (rawBatch || '').trim();
   if (!trimmed) return 'Z-34';

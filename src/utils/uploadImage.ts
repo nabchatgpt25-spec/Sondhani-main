@@ -1,4 +1,4 @@
-export type UploadPurpose = 'avatar' | 'cover' | 'community' | 'donation_proof';
+export type UploadPurpose = 'avatar' | 'cover' | 'community' | 'donation_proof' | 'cms';
 
 const ALLOWED_IMAGE_TYPES = new Set([
   'image/jpeg',

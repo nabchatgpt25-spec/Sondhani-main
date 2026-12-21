@@ -20,6 +20,12 @@ import {
   UsersRound,
   FileCheck2,
   Loader2,
+  Globe,
+  Award,
+  MessageSquareWarning,
+  UserPlus,
+  Crown,
+  ShieldCheck,
 } from 'lucide-react';
 import { SondhaniLogo } from '../common/SondhaniLogo';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
@@ -30,6 +36,7 @@ import {
   BloodRequest,
   Certificate,
   CommunityPost,
+  CommunityReport,
   DonationCamp,
   DonationRecord,
   Donor,
@@ -37,12 +44,24 @@ import {
   Notice,
   NoticeSeverity,
   RequestStatus,
+  SiteContent,
   SiteSettings,
   UserActivityLog,
   UserRole,
 } from '../../types';
+import {
+  getRoleCapabilities,
+  getRoleDeskTitle,
+  getRoleLabel,
+  getRoleTierSummary,
+  isExecutiveRole,
+  isStaffRole,
+  isSuperAdminRole,
+} from '../../utils/rolePermissions';
 import { Modal } from '../ui';
 import { SuperAdminSection, SuperAdminStudioPanels } from './SuperAdminStudioPanels';
+import { PremiumAnalyticsOverview, type OverviewTargetTab } from './PremiumAnalyticsOverview';
+import { ExecutiveAdminPanels, type ExecutiveSection } from './ExecutiveAdminPanels';
 
 type AdminTab =
   | 'overview'
@@ -51,6 +70,7 @@ type AdminTab =
   | 'notices'
   | 'camps'
   | 'donors'
+  | ExecutiveSection
   | SuperAdminSection;
 
 interface AdminDashboardViewProps {
@@ -62,10 +82,12 @@ interface AdminDashboardViewProps {
   donors: Donor[];
   certificates: Certificate[];
   posts: CommunityPost[];
+  communityReports?: CommunityReport[];
   camps: DonationCamp[];
   notices: Notice[];
   notifications: InternalNotification[];
   siteSettings: SiteSettings;
+  siteContent: SiteContent;
   userActivityLogs: UserActivityLog[];
   adminAuditLogs: AdminAuditLog[];
   onOpenAuth: () => void;
@@ -98,9 +120,28 @@ interface AdminDashboardViewProps {
     expiresAt?: string;
   }) => Promise<void>;
   onToggleNotice: (id: string, isActive: boolean) => Promise<void>;
+  onIssueCertificate: (payload: {
+    donorId: string;
+    achievementName: string;
+    authorizedSigner?: string;
+    notes?: string;
+  }) => Promise<{ ok: boolean; certificate?: Certificate; error?: string }>;
+  onDeletePost: (postId: string) => Promise<void>;
+  onPinPost: (postId: string) => Promise<void>;
+  onResolveReport: (
+    reportId: string,
+    action: 'dismiss' | 'resolve' | 'remove_post'
+  ) => Promise<void>;
+  onManageNormalAdminRole: (
+    donorId: string,
+    role: 'donor' | 'admin'
+  ) => Promise<{ ok: boolean; error?: string }>;
   onPreviewSettings: (settings: SiteSettings) => void;
   onSaveSiteSettings: (settings: SiteSettings) => Promise<void>;
   onResetSiteSettings: () => Promise<void>;
+  onPreviewSiteContent: (content: SiteContent) => void;
+  onSaveSiteContent: (content: SiteContent) => Promise<boolean>;
+  onResetSiteContent: () => Promise<void>;
   onChangeUserRole: (donorId: string, role: UserRole) => Promise<void>;
   onChangeUserStatus: (donorId: string, accountStatus: AccountStatus) => Promise<void>;
   onBroadcastNotification: (payload: {
@@ -141,10 +182,12 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   donors = [],
   certificates = [],
   posts = [],
+  communityReports = [],
   camps = [],
   notices = [],
   notifications = [],
   siteSettings,
+  siteContent,
   userActivityLogs = [],
   adminAuditLogs = [],
   onOpenAuth,
@@ -158,9 +201,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onVerifyDonor,
   onPublishNotice,
   onToggleNotice,
+  onIssueCertificate,
+  onDeletePost,
+  onPinPost,
+  onResolveReport,
+  onManageNormalAdminRole,
   onPreviewSettings,
   onSaveSiteSettings,
   onResetSiteSettings,
+  onPreviewSiteContent,
+  onSaveSiteContent,
+  onResetSiteContent,
   onChangeUserRole,
   onChangeUserStatus,
   onBroadcastNotification,
@@ -262,35 +313,91 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     }
   };
 
-  const isAdminOrSuper = authUser?.role === 'admin' || authUser?.role === 'super_admin';
-  const isSuperAdmin = authUser?.role === 'super_admin';
+  const isStaff = isStaffRole(authUser?.role);
+  const isExecutive = isExecutiveRole(authUser?.role);
+  const isSuperAdmin = isSuperAdminRole(authUser?.role);
+  const caps = getRoleCapabilities(authUser?.role);
+  const roleLabel = getRoleLabel(authUser?.role);
+  const roleDeskTitle = getRoleDeskTitle(authUser?.role);
+  const loggedInDonor = donors.find((d) => d.id === authUser?.donorId);
 
-  if (!authUser || !isAdminOrSuper) {
+  const openReportsCount = communityReports.filter((r) => r.status === 'open').length;
+  const openRequestsCount = requests.filter(
+    (r) => r.status !== 'fulfilled' && r.status !== 'rejected' && r.status !== 'expired'
+  ).length;
+  const unverifiedDonors = donors.filter((d) => !d.isVerifiedDonor && d.accountStatus !== 'suspended');
+
+  const verificationNavItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
+    { id: 'overview', label: 'Dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
+    {
+      id: 'verification',
+      label: 'Verifications',
+      icon: <CheckCircle2 className="w-4 h-4" />,
+      badge: pendingDonations.length + unverifiedDonors.length,
+    },
+    { id: 'requests', label: 'Blood Requests', icon: <Droplet className="w-4 h-4" /> },
+    { id: 'camps', label: 'Donation Camps', icon: <Tent className="w-4 h-4" /> },
+    { id: 'donors', label: 'Donors Registry', icon: <Users className="w-4 h-4" /> },
+  ];
+
+  const executiveNavItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = isExecutive
+    ? [
+        { id: 'notices', label: 'Official Notices', icon: <Megaphone className="w-4 h-4" /> },
+        { id: 'certificates_issue', label: 'Issue Certificates', icon: <Award className="w-4 h-4" /> },
+        {
+          id: 'community_mod',
+          label: 'Community Posts',
+          icon: <MessageSquareWarning className="w-4 h-4" />,
+          badge: openReportsCount > 0 ? openReportsCount : undefined,
+        },
+        ...(!isSuperAdmin
+          ? [{ id: 'manage_admins' as AdminTab, label: 'Make Admins', icon: <UserPlus className="w-4 h-4" /> }]
+          : []),
+        { id: 'notifications', label: 'Broadcast Alert', icon: <Send className="w-4 h-4" /> },
+      ]
+    : [];
+
+  const superAdminNavItems: Array<{ id: SuperAdminSection; label: string; icon: React.ReactNode }> = isSuperAdmin
+    ? [
+        { id: 'website_cms', label: 'Website CMS', icon: <Globe className="w-4 h-4" /> },
+        { id: 'roles_access', label: 'Roles & Access', icon: <UserCog className="w-4 h-4" /> },
+        { id: 'data_explorer', label: 'Full Data CRUD', icon: <Database className="w-4 h-4" /> },
+        { id: 'appearance', label: 'Colors & Fonts', icon: <Palette className="w-4 h-4" /> },
+        { id: 'tracking', label: 'Audits & Logs', icon: <Activity className="w-4 h-4" /> },
+      ]
+    : [];
+
+  const allAllowedTabs = new Set<AdminTab>([
+    ...verificationNavItems.map((i) => i.id),
+    ...executiveNavItems.map((i) => i.id),
+    ...superAdminNavItems.map((i) => i.id),
+  ]);
+
+  useEffect(() => {
+    if (!allAllowedTabs.has(activeTab)) {
+      setActiveTab('overview');
+    }
+  }, [authUser?.role, activeTab]);
+
+  if (!authUser || !isStaff) {
     return (
       <div className="py-16 max-w-xl mx-auto px-4 text-center space-y-5">
-        <div
-          className="p-8 border space-y-4"
-          style={{
-            backgroundColor: 'var(--bg-surface)',
-            borderColor: 'var(--border-subtle)',
-            borderRadius: 'var(--radius-card)',
-          }}
-        >
+        <div className="p-8 rounded-2xl border border-white/10 bg-[#181923] text-slate-100 space-y-4 shadow-2xl">
           <SondhaniLogo className="w-14 h-14 mx-auto" rounded="rounded-2xl" />
-          <h1 className="font-display text-xl font-semibold text-[#202A29] dark:text-[#F4F2ED]">
+          <h1 className="font-display text-xl font-semibold text-white">
             Restricted Admin &amp; Governance Portal
           </h1>
-          <p className="text-xs opacity-75 leading-relaxed">
+          <p className="text-xs text-slate-400 leading-relaxed">
             {authUser
-              ? `You are currently signed in as ${authUser.email} (role: ${authUser.role}). Only authorized Admin or Super Admin accounts can access this portal.`
-              : 'Sign in with an authorized Admin or Super Admin email and password via Supabase Auth to access verification, notices, and site controls.'}
+              ? `You are currently signed in as ${authUser.email} (${getRoleLabel(authUser.role)}). Only authorized Super Admin, President, General Secretary, or Admin accounts can access this workspace.`
+              : 'Sign in with an authorized Super Admin, President, Secretary, or Admin account to open your role-specific Sondhani SZMC command dashboard.'}
           </p>
           {!authUser && (
             <button
               onClick={onOpenAuth}
-              className="px-5 py-2.5 rounded-xl theme-accent-bg text-white text-xs font-semibold"
+              className="px-5 py-2.5 rounded-xl bg-violet-600 hover:bg-violet-500 text-white text-xs font-semibold transition-colors"
             >
-              Sign In with Email &amp; Password
+              Sign In to Command Portal
             </button>
           )}
         </div>
@@ -298,42 +405,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     );
   }
 
-  const verifiedDonationsCount = allDonations.filter((d) => d.status === 'verified').length;
-  const activeDonorsCount = donors.filter((d) => d.availabilityStatus === 'available').length;
-  const openRequestsCount = requests.filter(
-    (r) => r.status !== 'fulfilled' && r.status !== 'rejected' && r.status !== 'expired'
-  ).length;
-  const unverifiedDonors = donors.filter((d) => !d.isVerifiedDonor && d.accountStatus !== 'suspended');
-
-  const adminNavItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
-    { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" /> },
-    {
-      id: 'verification',
-      label: 'Pending Verifications',
-      icon: <CheckCircle2 className="w-4 h-4" />,
-      badge: pendingDonations.length + unverifiedDonors.length,
-    },
-    { id: 'requests', label: 'Blood Requests', icon: <Droplet className="w-4 h-4" /> },
-    { id: 'notices', label: 'Official Notices', icon: <Megaphone className="w-4 h-4" /> },
-    { id: 'camps', label: 'Donation Camps', icon: <Tent className="w-4 h-4" /> },
-    { id: 'donors', label: 'Donors Registry', icon: <Users className="w-4 h-4" /> },
-  ];
-
-  const superAdminNavItems: Array<{ id: SuperAdminSection; label: string; icon: React.ReactNode }> = [
-    { id: 'data_explorer', label: 'Full Data CRUD', icon: <Database className="w-4 h-4" /> },
-    { id: 'roles_access', label: 'Roles & Access', icon: <UserCog className="w-4 h-4" /> },
-    { id: 'appearance', label: 'Colors, Fonts & Site', icon: <Palette className="w-4 h-4" /> },
-    { id: 'notifications', label: 'Notification Broadcast', icon: <Send className="w-4 h-4" /> },
-    { id: 'tracking', label: 'User Tracking & Audits', icon: <Activity className="w-4 h-4" /> },
-  ];
+  const isExecutiveSection = (tab: AdminTab): tab is ExecutiveSection =>
+    ['certificates_issue', 'community_mod', 'manage_admins'].includes(tab);
 
   const isSuperSection = (tab: AdminTab): tab is SuperAdminSection =>
-    ['data_explorer', 'roles_access', 'appearance', 'notifications', 'tracking'].includes(tab);
+    ['website_cms', 'data_explorer', 'roles_access', 'appearance', 'notifications', 'tracking'].includes(tab);
 
   const activeLabel =
-    adminNavItems.find((i) => i.id === activeTab)?.label ||
+    verificationNavItems.find((i) => i.id === activeTab)?.label ||
+    executiveNavItems.find((i) => i.id === activeTab)?.label ||
     superAdminNavItems.find((i) => i.id === activeTab)?.label ||
-    'Overview';
+    'Dashboard';
 
   const handleNoticeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -426,267 +508,200 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       .includes(donorSearch.trim().toLowerCase());
   });
 
+  const obsidianVars = {
+    '--bg-canvas': '#111218',
+    '--bg-surface': '#181923',
+    '--text-primary': '#F8FAFC',
+    '--text-muted': '#94A3B8',
+    '--border-subtle': 'rgba(255,255,255,0.08)',
+    '--radius-card': '16px',
+  } as React.CSSProperties;
+
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
-      <div className="flex flex-col lg:flex-row gap-6">
-        {/* 260px Sidebar Navigation */}
-        <aside className="w-full lg:w-[260px] shrink-0 space-y-4">
-          <div
-            className="p-4 border space-y-3"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              borderRadius: 'var(--radius-card)',
-            }}
-          >
-            <div className="flex items-center gap-2.5">
-              <SondhaniLogo className="w-10 h-10" rounded="rounded-xl" />
+    <div
+      className="min-h-[calc(100vh-80px)] bg-[#0E0F15] text-slate-100 py-6 px-3 sm:px-6 lg:px-8"
+      style={obsidianVars}
+    >
+      <div className="max-w-[1440px] mx-auto rounded-[24px] border border-white/[0.08] bg-[#111218] shadow-[0_32px_90px_-24px_rgba(0,0,0,0.85)] overflow-hidden flex flex-col lg:flex-row min-h-[760px]">
+        {/* Obsidian Executive Sidebar (260px) matching reference design */}
+        <aside className="w-full lg:w-[260px] shrink-0 bg-[#151620] border-b lg:border-b-0 lg:border-r border-white/[0.07] flex flex-col justify-between">
+          <div className="p-4 space-y-5">
+            {/* Brand Header */}
+            <div className="flex items-center gap-3 px-2 pt-1 pb-2">
+              <SondhaniLogo className="w-9 h-9 shrink-0" rounded="rounded-xl" />
               <div className="min-w-0">
-                <div className="text-xs font-bold truncate">{authUser.fullName}</div>
-                <div className="text-[10px] font-semibold uppercase tracking-wider text-[#761D32] dark:text-[#F4A5B5]">
-                  {isSuperAdmin ? 'Super Admin' : 'Admin Desk'}
+                <div className="font-display text-sm font-extrabold tracking-wider text-white uppercase truncate">
+                  SONDHANI
+                </div>
+                <div className="text-[10px] font-semibold uppercase tracking-[0.14em] text-violet-300 truncate">
+                  {roleDeskTitle}
                 </div>
               </div>
             </div>
 
-            <div className="space-y-1 pt-2 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-              <div className="text-[10px] font-bold uppercase tracking-wider opacity-60 px-2 pb-1">
-                Operations
+            {/* Primary Verification & Desk Group */}
+            <div className="space-y-1">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500 px-3 pb-1">
+                Core Desk
               </div>
-              {adminNavItems.map((item) => (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`w-full px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between transition-colors ${
-                    activeTab === item.id
-                      ? 'theme-accent-bg text-white font-semibold'
-                      : 'opacity-85 hover:bg-[#EFECE5] dark:hover:bg-[#192029]'
-                  }`}
-                >
-                  <span className="flex items-center gap-2">
-                    {item.icon}
-                    <span>{item.label}</span>
-                  </span>
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span
-                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${
-                        activeTab === item.id
-                          ? 'bg-white/20 text-white'
-                          : 'bg-[#EFECE5] dark:bg-[#192029] text-[#202A29] dark:text-[#F4F2ED]'
-                      }`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-
-            {isSuperAdmin && (
-              <div className="space-y-1 pt-3 border-t" style={{ borderColor: 'var(--border-subtle)' }}>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#92621A] dark:text-amber-300 px-2 pb-1">
-                  Super Admin Controls
-                </div>
-                {superAdminNavItems.map((item) => (
+              {verificationNavItems.map((item) => {
+                const isActive = activeTab === item.id;
+                return (
                   <button
                     key={item.id}
+                    type="button"
                     onClick={() => setActiveTab(item.id)}
-                    className={`w-full px-3 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors ${
-                      activeTab === item.id
-                        ? 'theme-accent-bg text-white font-semibold'
-                        : 'opacity-85 hover:bg-[#EFECE5] dark:hover:bg-[#192029]'
+                    className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between transition-all whitespace-nowrap ${
+                      isActive
+                        ? 'bg-gradient-to-r from-violet-600/30 to-indigo-600/15 text-white font-semibold border border-violet-400/30 shadow-[0_8px_24px_-12px_rgba(139,92,246,0.75)]'
+                        : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04] border border-transparent'
                     }`}
                   >
-                    {item.icon}
-                    <span>{item.label}</span>
+                    <span className="flex items-center gap-2.5">
+                      <span className={isActive ? 'text-violet-300' : 'text-slate-500'}>
+                        {item.icon}
+                      </span>
+                      <span>{item.label}</span>
+                    </span>
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span
+                        className={`px-2 py-0.5 rounded-md font-mono text-[10px] font-bold tabular-nums ${
+                          isActive
+                            ? 'bg-violet-500/40 text-white'
+                            : 'bg-white/[0.07] text-slate-300'
+                        }`}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
                   </button>
-                ))}
+                );
+              })}
+            </div>
+
+            {/* Layer 2: Executive Authority (President, Secretary & Super Admin) */}
+            {executiveNavItems.length > 0 && (
+              <div className="space-y-1 pt-3 border-t border-white/[0.06]">
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-cyan-400/80 px-3 pb-1">
+                  Executive Powers
+                </div>
+                {executiveNavItems.map((item) => {
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center justify-between transition-all whitespace-nowrap ${
+                        isActive
+                          ? 'bg-gradient-to-r from-violet-600/30 to-indigo-600/15 text-white font-semibold border border-violet-400/30'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04] border border-transparent'
+                      }`}
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <span className={isActive ? 'text-cyan-300' : 'text-slate-500'}>
+                          {item.icon}
+                        </span>
+                        <span>{item.label}</span>
+                      </span>
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span className="px-2 py-0.5 rounded-md font-mono text-[10px] font-bold bg-rose-500/25 text-rose-200 tabular-nums">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* Layer 1: Super Admin Exclusives */}
+            {superAdminNavItems.length > 0 && (
+              <div className="space-y-1 pt-3 border-t border-white/[0.06]">
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-amber-300/85 px-3 pb-1 flex items-center gap-1.5">
+                  <Crown className="w-3 h-3" />
+                  <span>Super Admin Studio</span>
+                </div>
+                {superAdminNavItems.map((item) => {
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setActiveTab(item.id)}
+                      className={`w-full px-3 py-2.5 rounded-xl text-xs font-medium flex items-center gap-2.5 transition-all whitespace-nowrap ${
+                        isActive
+                          ? 'bg-gradient-to-r from-violet-600/30 to-indigo-600/15 text-white font-semibold border border-violet-400/30'
+                          : 'text-slate-400 hover:text-slate-100 hover:bg-white/[0.04] border border-transparent'
+                      }`}
+                    >
+                      <span className={isActive ? 'text-amber-300' : 'text-slate-500'}>
+                        {item.icon}
+                      </span>
+                      <span>{item.label}</span>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
-        </aside>
 
-        {/* Main Workspace */}
-        <section className="flex-1 min-w-0 space-y-6">
-          {/* Breadcrumb Header */}
-          <div
-            className="px-5 py-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-2"
-            style={{
-              backgroundColor: 'var(--bg-surface)',
-              borderColor: 'var(--border-subtle)',
-              borderRadius: 'var(--radius-card)',
-            }}
-          >
-            <div>
-              <div className="text-[11px] opacity-65 font-medium">
-                Governance / {isSuperAdmin ? 'Super Admin' : 'Admin'} / {activeLabel}
+          {/* Pinned Bottom User Profile Card matching reference image */}
+          <div className="p-4 border-t border-white/[0.07] bg-[#12131C]">
+            <div className="flex items-center gap-3">
+              {loggedInDonor?.avatarUrl ? (
+                <img
+                  src={loggedInDonor.avatarUrl}
+                  alt={authUser.fullName}
+                  className="w-9 h-9 rounded-full object-cover border border-violet-400/40 shrink-0"
+                />
+              ) : (
+                <div className="w-9 h-9 rounded-full bg-violet-600/25 border border-violet-400/40 flex items-center justify-center text-violet-200 shrink-0">
+                  {isSuperAdmin ? <Crown className="w-4 h-4" /> : <ShieldCheck className="w-4 h-4" />}
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-white truncate">{authUser.fullName}</div>
+                <div className="text-[11px] text-violet-300 font-medium truncate">{roleLabel}</div>
               </div>
-              <h1 className="font-display text-xl font-semibold tracking-tight mt-0.5">{activeLabel}</h1>
-            </div>
-            <div className="text-xs opacity-80">
-              Access Scope:{' '}
-              <strong className="font-semibold text-[#761D32] dark:text-[#F4A5B5]">
-                {isSuperAdmin
-                  ? 'Full Unrestricted Access'
-                  : 'Verification, Requests, Camps & Notices'}
-              </strong>
             </div>
           </div>
+        </aside>
 
-          {/* 1. OVERVIEW */}
-          {activeTab === 'overview' && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-                <div
-                  className="p-4 border"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    borderRadius: 'var(--radius-card)',
-                  }}
-                >
-                  <div className="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Total Donors</div>
-                  <div className="text-2xl font-bold mt-1 tabular-nums">{donors.length}</div>
-                  <div className="text-[11px] text-[#234036] dark:text-[#A3D1BD] font-semibold mt-0.5 tabular-nums">
-                    {activeDonorsCount} Available
-                  </div>
+        {/* Main Workspace Canvas */}
+        <section className="flex-1 min-w-0 p-5 sm:p-7 space-y-6 bg-[#111218]">
+          {/* Contextual Header on Secondary Tabs */}
+          {activeTab !== 'overview' && (
+            <div className="px-5 py-4 rounded-2xl border border-white/[0.08] bg-[#181923] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div>
+                <div className="text-[11px] text-slate-400 font-medium">
+                  Governance / {roleLabel} / {activeLabel}
                 </div>
-                <div
-                  className="p-4 border"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    borderRadius: 'var(--radius-card)',
-                  }}
-                >
-                  <div className="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Pending Queue</div>
-                  <div className="text-2xl font-bold text-[#92621A] dark:text-amber-300 mt-1 tabular-nums">
-                    {pendingDonations.length + unverifiedDonors.length}
-                  </div>
-                  <div className="text-[11px] opacity-65 mt-0.5 tabular-nums">
-                    {pendingDonations.length} donations • {unverifiedDonors.length} donors
-                  </div>
-                </div>
-                <div
-                  className="p-4 border"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    borderRadius: 'var(--radius-card)',
-                  }}
-                >
-                  <div className="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Verified Donations</div>
-                  <div className="text-2xl font-bold mt-1 tabular-nums">{verifiedDonationsCount}</div>
-                  <div className="text-[11px] opacity-65 mt-0.5">Audit compliant</div>
-                </div>
-                <div
-                  className="p-4 border"
-                  style={{
-                    backgroundColor: 'var(--bg-surface)',
-                    borderColor: 'var(--border-subtle)',
-                    borderRadius: 'var(--radius-card)',
-                  }}
-                >
-                  <div className="text-[11px] uppercase tracking-wider opacity-70 font-semibold">Active Requests</div>
-                  <div className="text-2xl font-bold text-[#B92F45] dark:text-[#F4A5B5] mt-1 tabular-nums">
-                    {openRequestsCount}
-                  </div>
-                  <div className="text-[11px] opacity-65 mt-0.5 tabular-nums">{notices.filter((n) => n.isActive).length} Live Notices</div>
-                </div>
+                <h1 className="font-display text-xl font-bold text-white tracking-tight mt-0.5">
+                  {activeLabel}
+                </h1>
               </div>
-
-              {/* 8-Group Campus Supply vs Open Demand Matrix */}
-              <div
-                className="p-5 border space-y-4"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  borderRadius: 'var(--radius-card)',
-                }}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <h2 className="text-sm font-bold">Campus Blood Group Supply vs. Open Demand</h2>
-                    <p className="text-[11px] opacity-65">
-                      Real-time readiness across all 8 ABO/Rh groups for SZMC duty planning.
-                    </p>
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      onClick={() => setActiveTab('verification')}
-                      className="btn-tactile px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      <span>Review Queue ({pendingDonations.length + unverifiedDonors.length})</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      onClick={() => setActiveTab('camps')}
-                      className="btn-tactile px-3 py-1.5 rounded-lg border text-[11px] font-semibold flex items-center gap-1 hover:bg-[#EFECE5] dark:hover:bg-[#192029]"
-                      style={{ borderColor: 'var(--border-subtle)' }}
-                    >
-                      <span>Camps &amp; Check-In</span>
-                      <ChevronRight className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                  {BLOOD_GROUPS.map((bg) => {
-                    const groupDonors = donors.filter((d) => d.bloodGroup === bg && d.accountStatus !== 'suspended');
-                    const readyCount = groupDonors.filter((d) => d.availabilityStatus === 'available').length;
-                    const demandUnits = requests
-                      .filter(
-                        (r) =>
-                          r.bloodGroup === bg &&
-                          r.status !== 'fulfilled' &&
-                          r.status !== 'rejected' &&
-                          r.status !== 'expired'
-                      )
-                      .reduce((sum, r) => sum + (r.unitsRequired || 0), 0);
-
-                    return (
-                      <div
-                        key={bg}
-                        className="p-3 rounded-xl border space-y-1.5"
-                        style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono text-xs font-bold text-[#761D32] dark:text-[#F4A5B5]">{bg}</span>
-                          {demandUnits > 0 ? (
-                            <span className="text-[10px] font-bold text-[#92621A] dark:text-amber-300 tabular-nums">
-                              {demandUnits}u needed
-                            </span>
-                          ) : (
-                            <span className="text-[10px] opacity-60">No open calls</span>
-                          )}
-                        </div>
-                        <div className="text-xs font-bold tabular-nums">
-                          {readyCount} ready{' '}
-                          <span className="font-normal opacity-65">/ {groupDonors.length} total</span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div
-                className="p-5 border space-y-3"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  borderRadius: 'var(--radius-card)',
-                }}
-              >
-                <h2 className="text-sm font-bold">Role Capabilities Summary</h2>
-                <p className="text-xs opacity-75 leading-relaxed">
-                  {isSuperAdmin
-                    ? 'As Super Admin, you hold unrestricted authority over all platform tables, user role assignments, account suspensions, live color/font/copy customization, notification broadcasts, and legal session & admin audit trails.'
-                    : 'As Admin, you can verify or reject pending donations, update blood request fulfillment statuses, organize blood donation camps, publish official notices, and inspect the SZMC donor registry.'}
-                </p>
+              <div className="text-xs text-slate-400 max-w-md sm:text-right">
+                {getRoleTierSummary(authUser.role)}
               </div>
             </div>
+          )}
+
+          {/* 1. PREMIUM OBSIDIAN ANALYTICS OVERVIEW */}
+          {activeTab === 'overview' && (
+            <PremiumAnalyticsOverview
+              authUser={authUser}
+              donors={donors}
+              allDonations={allDonations}
+              pendingDonations={pendingDonations}
+              requests={requests}
+              certificates={certificates}
+              camps={camps}
+              notices={notices}
+              posts={posts}
+              communityReports={communityReports}
+              onNavigateTab={(target: OverviewTargetTab) => setActiveTab(target)}
+            />
           )}
 
           {/* 2. PENDING VERIFICATIONS (DONORS + DONATIONS) */}
@@ -953,7 +968,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           )}
 
           {/* 4. OFFICIAL NOTICES PUBLISHER */}
-          {activeTab === 'notices' && (
+          {caps.canManageNotices && activeTab === 'notices' && (
             <div className="space-y-5">
               <form
                 onSubmit={handleNoticeSubmit}
@@ -1085,71 +1100,77 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           {/* 5. CAMPS MANAGER */}
           {activeTab === 'camps' && (
             <div className="space-y-5">
-              <form
-                onSubmit={handleCampSubmit}
-                className="p-5 border space-y-3 text-xs"
-                style={{
-                  backgroundColor: 'var(--bg-surface)',
-                  borderColor: 'var(--border-subtle)',
-                  borderRadius: 'var(--radius-card)',
-                }}
-              >
-                <h2 className="text-sm font-bold flex items-center gap-1.5">
-                  <Plus className="w-4 h-4 text-[#761D32] dark:text-[#F4A5B5]" />
-                  <span>Schedule New Donation Camp</span>
-                </h2>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <input
-                    type="text"
+              {caps.canManageCamps ? (
+                <form
+                  onSubmit={handleCampSubmit}
+                  className="p-5 border space-y-3 text-xs"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    borderRadius: 'var(--radius-card)',
+                  }}
+                >
+                  <h2 className="text-sm font-bold flex items-center gap-1.5">
+                    <Plus className="w-4 h-4 text-violet-400" />
+                    <span>Schedule New Donation Camp</span>
+                  </h2>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      required
+                      placeholder="Camp Name"
+                      value={campName}
+                      onChange={(e) => setCampName(e.target.value)}
+                      className="px-3 py-2 rounded-lg border"
+                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                    />
+                    <input
+                      type="date"
+                      required
+                      value={campDate}
+                      onChange={(e) => setCampDate(e.target.value)}
+                      className="px-3 py-2 rounded-lg border"
+                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                    />
+                    <input
+                      type="text"
+                      required
+                      placeholder="Time window (e.g. 9:00 AM - 4:00 PM)"
+                      value={campTime}
+                      onChange={(e) => setCampTime(e.target.value)}
+                      className="px-3 py-2 rounded-lg border"
+                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                    />
+                    <input
+                      type="text"
+                      required
+                      placeholder="Location"
+                      value={campLocation}
+                      onChange={(e) => setCampLocation(e.target.value)}
+                      className="px-3 py-2 rounded-lg border"
+                      style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+                    />
+                  </div>
+                  <textarea
+                    rows={2}
                     required
-                    placeholder="Camp Name"
-                    value={campName}
-                    onChange={(e) => setCampName(e.target.value)}
-                    className="px-3 py-2 rounded-lg border"
+                    placeholder="Camp description and donor preparation notes..."
+                    value={campDesc}
+                    onChange={(e) => setCampDesc(e.target.value)}
+                    className="w-full px-3 py-2 rounded-lg border"
                     style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
                   />
-                  <input
-                    type="date"
-                    required
-                    value={campDate}
-                    onChange={(e) => setCampDate(e.target.value)}
-                    className="px-3 py-2 rounded-lg border"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Time window (e.g. 9:00 AM - 4:00 PM)"
-                    value={campTime}
-                    onChange={(e) => setCampTime(e.target.value)}
-                    className="px-3 py-2 rounded-lg border"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-                  />
-                  <input
-                    type="text"
-                    required
-                    placeholder="Location"
-                    value={campLocation}
-                    onChange={(e) => setCampLocation(e.target.value)}
-                    className="px-3 py-2 rounded-lg border"
-                    style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-                  />
+                  <div className="flex justify-end">
+                    <button type="submit" className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white font-semibold">
+                      Create Camp
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="p-4 rounded-xl border border-white/10 bg-[#181923] text-xs text-slate-400">
+                  As Verification Admin, you can open camp rosters and scan/check in arriving donors. Scheduling new camps is reserved for President, General Secretary, and Super Admin.
                 </div>
-                <textarea
-                  rows={2}
-                  required
-                  placeholder="Camp description and donor preparation notes..."
-                  value={campDesc}
-                  onChange={(e) => setCampDesc(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border"
-                  style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-                />
-                <div className="flex justify-end">
-                  <button type="submit" className="px-4 py-2 rounded-lg theme-accent-bg text-white font-semibold">
-                    Create Camp
-                  </button>
-                </div>
-              </form>
+              )}
 
               <div className="space-y-2.5">
                 {camps.map((c) => {
@@ -1190,7 +1211,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               <span>{isExpanded ? 'Hide Roster' : 'Roster & Check-In'}</span>
                             </button>
                           )}
-                          {onUpdateCampStatus ? (
+                          {caps.canManageCamps && onUpdateCampStatus ? (
                             <select
                               value={c.status}
                               onChange={(e) =>
@@ -1204,7 +1225,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                               <option value="completed">Completed</option>
                             </select>
                           ) : (
-                            <span className="px-2 py-0.5 rounded bg-[#EFECE5] dark:bg-[#192029] text-[10px] font-bold uppercase">
+                            <span className="px-2 py-0.5 rounded bg-white/10 text-slate-200 text-[10px] font-bold uppercase">
                               {c.status}
                             </span>
                           )}
@@ -1523,10 +1544,28 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             </div>
           )}
 
-          {/* 7. SUPER ADMIN EXCLUSIVE SECTIONS */}
-          {isSuperAdmin && isSuperSection(activeTab) && (
-            <SuperAdminStudioPanels
+          {/* 6B. EXECUTIVE PANELS (PRESIDENT, GENERAL SECRETARY, SUPER ADMIN) */}
+          {isExecutive && isExecutiveSection(activeTab) && (
+            <ExecutiveAdminPanels
               section={activeTab}
+              authUser={authUser}
+              donors={donors}
+              certificates={certificates}
+              posts={posts}
+              communityReports={communityReports}
+              onIssueCertificate={onIssueCertificate}
+              onDeletePost={onDeletePost}
+              onPinPost={onPinPost}
+              onResolveReport={onResolveReport}
+              onManageNormalAdminRole={onManageNormalAdminRole}
+            />
+          )}
+
+          {/* 7. SUPER ADMIN & BROADCAST SECTIONS */}
+          {((isSuperAdmin && isSuperSection(activeTab)) ||
+            (isExecutive && activeTab === 'notifications')) && (
+            <SuperAdminStudioPanels
+              section={activeTab as SuperAdminSection}
               currentDonorId={authUser.donorId}
               donors={donors}
               requests={requests}
@@ -1537,11 +1576,16 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               notices={notices}
               notifications={notifications}
               siteSettings={siteSettings}
+              siteContent={siteContent}
+              accessToken={accessToken}
               userActivityLogs={userActivityLogs}
               adminAuditLogs={adminAuditLogs}
               onPreviewSettings={onPreviewSettings}
               onSaveSiteSettings={onSaveSiteSettings}
               onResetSiteSettings={onResetSiteSettings}
+              onPreviewSiteContent={onPreviewSiteContent}
+              onSaveSiteContent={onSaveSiteContent}
+              onResetSiteContent={onResetSiteContent}
               onChangeUserRole={onChangeUserRole}
               onChangeUserStatus={onChangeUserStatus}
               onBroadcastNotification={onBroadcastNotification}

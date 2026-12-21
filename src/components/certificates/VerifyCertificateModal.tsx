@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { X, CheckCircle2, ShieldCheck, Search, Loader2, AlertTriangle } from 'lucide-react';
 import { Certificate } from '../../types';
 import { SondhaniLogo } from '../common/SondhaniLogo';
+import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 interface VerifyCertificateModalProps {
   isOpen: boolean;
@@ -16,6 +17,8 @@ export const VerifyCertificateModal: React.FC<VerifyCertificateModalProps> = ({
   certificateId,
   certificates,
 }) => {
+  useModalScrollLock(isOpen);
+
   const [searchId, setSearchId] = useState(certificateId || 'SDN-CERT-2026-000142');
   const [verifiedCert, setVerifiedCert] = useState<Certificate | null>(null);
   const [institution, setInstitution] = useState<string>(

@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
+import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 export interface ModalProps {
   isOpen: boolean;
@@ -23,6 +24,8 @@ export const Modal: React.FC<ModalProps> = ({
   footer,
 }) => {
   const titleId = React.useId();
+
+  useModalScrollLock(isOpen);
 
   useEffect(() => {
     if (!isOpen) return;

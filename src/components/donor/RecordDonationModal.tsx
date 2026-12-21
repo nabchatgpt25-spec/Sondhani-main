@@ -3,6 +3,7 @@ import { X, Droplet, Calendar, MapPin, Info, Loader2, AlertCircle, Upload, FileC
 import { BloodGroup, DonationRecord } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
 import { uploadMediaFile } from '../../utils/uploadImage';
+import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 interface RecordDonationModalProps {
   isOpen: boolean;
@@ -25,6 +26,8 @@ export const RecordDonationModal: React.FC<RecordDonationModalProps> = ({
   accessToken,
   onSubmit,
 }) => {
+  useModalScrollLock(isOpen);
+
   const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
   const [location, setLocation] = useState('SZMC Blood Center, 1st Floor Hospital Building');
   const [bloodGroup, setBloodGroup] = useState<BloodGroup>(donorBloodGroup);

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { BloodGroup, BloodRequest, UrgencyLevel } from '../../types';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
+import { useModalScrollLock } from '../../hooks/useModalScrollLock';
 
 export type BloodRequestDraft = Omit<
   BloodRequest,
@@ -42,6 +43,8 @@ export const RequestBloodModal: React.FC<RequestBloodModalProps> = ({
   const [additionalInfo, setAdditionalInfo] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
+  useModalScrollLock(isOpen);
 
   useEffect(() => {
     if (isOpen) {

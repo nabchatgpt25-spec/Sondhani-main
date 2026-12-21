@@ -25,13 +25,16 @@ import {
   Donor,
   InternalNotification,
   Notice,
+  SiteContent,
   SiteSettings,
   UserActivityLog,
   UserRole,
 } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
+import { SuperAdminCmsStudio } from './SuperAdminCmsStudio';
 
 export type SuperAdminSection =
+  | 'website_cms'
   | 'data_explorer'
   | 'roles_access'
   | 'appearance'
@@ -60,11 +63,16 @@ interface SuperAdminStudioPanelsProps {
   notices: Notice[];
   notifications: InternalNotification[];
   siteSettings: SiteSettings;
+  siteContent: SiteContent;
+  accessToken?: string | null;
   userActivityLogs: UserActivityLog[];
   adminAuditLogs: AdminAuditLog[];
   onPreviewSettings: (settings: SiteSettings) => void;
   onSaveSiteSettings: (settings: SiteSettings) => Promise<void>;
   onResetSiteSettings: () => Promise<void>;
+  onPreviewSiteContent: (content: SiteContent) => void;
+  onSaveSiteContent: (content: SiteContent) => Promise<boolean>;
+  onResetSiteContent: () => Promise<void>;
   onChangeUserRole: (donorId: string, role: UserRole) => Promise<void>;
   onChangeUserStatus: (donorId: string, accountStatus: AccountStatus) => Promise<void>;
   onBroadcastNotification: (payload: {
@@ -164,11 +172,16 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
   notices,
   notifications,
   siteSettings,
+  siteContent,
+  accessToken,
   userActivityLogs,
   adminAuditLogs,
   onPreviewSettings,
   onSaveSiteSettings,
   onResetSiteSettings,
+  onPreviewSiteContent,
+  onSaveSiteContent,
+  onResetSiteContent,
   onChangeUserRole,
   onChangeUserStatus,
   onBroadcastNotification,
@@ -225,6 +238,24 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
       return next;
     });
   };
+
+  // =====================================
+  // 0. FULL-WEBSITE CONTENT MANAGER (CMS)
+  // =====================================
+  if (section === 'website_cms') {
+    return (
+      <SuperAdminCmsStudio
+        siteContent={siteContent}
+        siteSettings={siteSettings}
+        accessToken={accessToken}
+        onPreviewContent={onPreviewSiteContent}
+        onSaveSiteContent={onSaveSiteContent}
+        onResetSiteContent={onResetSiteContent}
+        onSaveSiteSettings={onSaveSiteSettings}
+        onPreviewSettings={onPreviewSettings}
+      />
+    );
+  }
 
   // =====================================
   // 1. FULL DATA EXPLORER (CRUD)
@@ -628,7 +659,7 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
               <span>Roles &amp; Account Governance</span>
             </h2>
             <p className="text-xs opacity-70">
-              Promote donors to Admin, revoke Admin privileges, or suspend accounts immediately.
+              Assign 3-tier access roles (President, General Secretary, Verification Admin, or Donor) or suspend accounts immediately.
             </p>
           </div>
           <div className="relative w-full sm:w-64">
@@ -694,7 +725,9 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
                           }}
                         >
                           <option value="donor">Donor</option>
-                          <option value="admin">Admin</option>
+                          <option value="admin">Admin (Verification Desk)</option>
+                          <option value="secretary">General Secretary (Executive)</option>
+                          <option value="president">President (Executive)</option>
                         </select>
                       )}
                     </td>
