@@ -113,6 +113,8 @@ import {
 } from './components/pages/PublicInfoViews';
 import { OurWorksView } from './components/pages/OurWorksView';
 import { CommitteeDirectoryView } from './components/pages/CommitteeDirectoryView';
+import { PastLeadershipView } from './components/pages/PastLeadershipView';
+import { OurFoundersView } from './components/pages/OurFoundersView';
 import { EventsNewsArchiveView } from './components/pages/EventsNewsArchiveView';
 import type { WorkPillarId } from './data/sondhaniWorks';
 import type { CommitteeType } from './data/leadershipData';
@@ -130,6 +132,8 @@ const VALID_TABS = new Set([
   'admin',
   'our_works',
   'leadership',
+  'past_leadership',
+  'founders',
   'events_news',
   'about',
   'contact',
@@ -1939,6 +1943,133 @@ export default function App() {
     }
   };
 
+  const handleCreateVideoStory = async (payload: {
+    videoUrl: string;
+    videoTitle: string;
+    videoDonorName: string;
+    videoDonorBatch: string;
+    videoCategory: string;
+    content: string;
+    imageUrl?: string;
+    isFeaturedStory: boolean;
+    isPublished: boolean;
+    showInFeed: boolean;
+  }): Promise<{ ok: boolean; error?: string }> => {
+    if (!authUser) {
+      setIsAuthModalOpen(true);
+      return { ok: false, error: 'Please sign in first.' };
+    }
+    try {
+      const res = await fetch('/api/video-stories', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.story) {
+        const error = data?.error || 'Failed to save video story.';
+        showToast(error);
+        return { ok: false, error };
+      }
+      const created: CommunityPost = data.story;
+      setPosts((prev) => [
+        created,
+        ...prev.map((p) =>
+          created.isFeaturedStory && p.postType === 'video_story'
+            ? { ...p, isFeaturedStory: false }
+            : p
+        ),
+      ]);
+      showToast(created.isPublished === false ? 'Video story saved as draft.' : 'Donor video story published!');
+      return { ok: true };
+    } catch {
+      const error = 'Network error while saving video story.';
+      showToast(error);
+      return { ok: false, error };
+    }
+  };
+
+  const handleUpdateVideoStory = async (
+    storyId: string,
+    payload: Partial<{
+      videoUrl: string;
+      videoTitle: string;
+      videoDonorName: string;
+      videoDonorBatch: string;
+      videoCategory: string;
+      content: string;
+      imageUrl?: string;
+      isFeaturedStory: boolean;
+      isPublished: boolean;
+      showInFeed: boolean;
+    }>
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!authUser) {
+      setIsAuthModalOpen(true);
+      return { ok: false, error: 'Please sign in first.' };
+    }
+    try {
+      const res = await fetch(`/api/video-stories/${encodeURIComponent(storyId)}`, {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.story) {
+        const error = data?.error || 'Failed to update video story.';
+        showToast(error);
+        return { ok: false, error };
+      }
+      const updated: CommunityPost = data.story;
+      setPosts((prev) =>
+        prev.map((p) => {
+          if (p.id === storyId) return updated;
+          if (updated.isFeaturedStory && p.postType === 'video_story') {
+            return { ...p, isFeaturedStory: false };
+          }
+          return p;
+        })
+      );
+      showToast('Video story updated.');
+      return { ok: true };
+    } catch {
+      const error = 'Network error while updating video story.';
+      showToast(error);
+      return { ok: false, error };
+    }
+  };
+
+  const handleDeleteVideoStory = async (
+    storyId: string
+  ): Promise<{ ok: boolean; error?: string }> => {
+    if (!authUser) {
+      setIsAuthModalOpen(true);
+      return { ok: false, error: 'Please sign in first.' };
+    }
+    try {
+      const res = await fetch(`/api/video-stories/${encodeURIComponent(storyId)}`, {
+        method: 'DELETE',
+        credentials: 'same-origin',
+        headers: authHeaders(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const error = data?.error || 'Failed to delete video story.';
+        showToast(error);
+        return { ok: false, error };
+      }
+      setPosts((prev) => prev.filter((p) => p.id !== storyId));
+      showToast('Video story deleted.');
+      return { ok: true };
+    } catch {
+      const error = 'Network error while deleting video story.';
+      showToast(error);
+      return { ok: false, error };
+    }
+  };
+
   const handleFollowToggle = async (targetDonorId: string) => {
     if (!authUser || !currentDonor) {
       setIsAuthModalOpen(true);
@@ -2774,6 +2905,8 @@ export default function App() {
                         window.history.replaceState({}, '', `${url.pathname}${url.search}`);
                       }
                     }}
+                    onOpenPastLeadership={() => navigateTab('past_leadership')}
+                    onOpenFounders={() => navigateTab('founders')}
                   />
                 );
               case 'events_news':
@@ -2984,6 +3117,10 @@ export default function App() {
             onReportPost={handleReportPost}
             onResolveReport={handleResolveReport}
             onSharePost={handleSharePost}
+            onOpenAdminStories={() => {
+              navigateTab('admin');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
             onRequireAuth={() => {
               setIsAuthModalOpen(true);
               showToast('Please sign in to connect, react, or share in Sondhani Community.');
@@ -3040,6 +3177,9 @@ export default function App() {
             onIssueCertificate={handleIssueCertificate}
             onDeletePost={handleDeletePost}
             onPinPost={handlePinPost}
+            onCreateVideoStory={handleCreateVideoStory}
+            onUpdateVideoStory={handleUpdateVideoStory}
+            onDeleteVideoStory={handleDeleteVideoStory}
             onResolveReport={handleResolveReport}
             onManageNormalAdminRole={handleManageNormalAdminRole}
             onPreviewSettings={setSiteSettings}
@@ -3098,6 +3238,7 @@ export default function App() {
           <OurWorksView
             initialPillar={selectedWorkPillar}
             focusedWorkId={focusedWorkId}
+            statsSummary={statsSummary}
             onClearFocus={() => setFocusedWorkId(null)}
             onNavigate={(tab) => navigateTab(tab)}
             onOpenEmergencyModal={() => setIsRequestModalOpen(true)}
@@ -3109,6 +3250,7 @@ export default function App() {
             initialCommittee={selectedCommittee}
             executiveMembers={siteContent.executiveCommittee}
             advisoryMembers={siteContent.advisoryCommittee}
+            pastPresidents={siteContent.pastPresidents}
             onCommitteeChange={(committee) => {
               setSelectedCommittee(committee);
               if (typeof window !== 'undefined') {
@@ -3122,6 +3264,23 @@ export default function App() {
           />
         )}
 
+        {!isBlockedByFeatureFlag && activeTab === 'past_leadership' && (
+          <PastLeadershipView
+            statsSummary={statsSummary}
+            pastPresidents={siteContent.pastPresidents}
+            isSuperAdmin={authUser?.role === 'super_admin'}
+            accessToken={accessToken}
+            onSavePastPresidents={(nextList) =>
+              handleSaveSiteContent({ ...siteContent, pastPresidents: nextList })
+            }
+            onNavigate={(tab) => navigateTab(tab)}
+          />
+        )}
+
+        {!isBlockedByFeatureFlag && activeTab === 'founders' && (
+          <OurFoundersView onNavigate={(tab) => navigateTab(tab)} />
+        )}
+
         {!isBlockedByFeatureFlag && activeTab === 'events_news' && (
           <EventsNewsArchiveView
             events={siteContent.eventsAndNews}
@@ -3133,6 +3292,7 @@ export default function App() {
           <AboutView
             siteSettings={siteSettings}
             siteContent={siteContent}
+            statsSummary={statsSummary}
             focusSection={focusedAboutSection}
             onClearFocusSection={() => setFocusedAboutSection(null)}
             onNavigate={(tab) => navigateTab(tab)}

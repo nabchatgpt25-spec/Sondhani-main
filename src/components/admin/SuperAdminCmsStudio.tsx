@@ -8,6 +8,7 @@ import {
   FolderKanban,
   Globe,
   HeartHandshake,
+  History,
   Image as ImageIcon,
   Loader2,
   Newspaper,
@@ -28,6 +29,7 @@ import type {
   EventNewsItem,
   LeadershipMember,
   OnGoingProjectItem,
+  PastPresidentRecord,
   SiteContent,
   SiteSettings,
 } from '../../types';
@@ -37,6 +39,7 @@ import { DEFAULT_UNIT_NAME_BN, DEFAULT_UNIT_NAME_EN } from '../../data/defaultSi
 type CmsSubTab =
   | 'executive'
   | 'advisory'
+  | 'past_leadership'
   | 'mission_about'
   | 'projects'
   | 'events_news'
@@ -277,6 +280,8 @@ export const SuperAdminCmsStudio: React.FC<SuperAdminCmsStudioProps> = ({
     const fieldKey = committee === 'executive' ? 'executiveCommittee' : 'advisoryCommittee';
     const members = draft[fieldKey];
     const heading = committee === 'executive' ? 'Executive Committee' : 'Advisory Committee';
+    const EXECUTIVE_MAX = 35;
+    const isAtExecutiveCap = committee === 'executive' && members.length >= EXECUTIVE_MAX;
 
     const updateMember = (index: number, patch: Partial<LeadershipMember>) => {
       updateDraft((prev) => {
@@ -287,17 +292,25 @@ export const SuperAdminCmsStudio: React.FC<SuperAdminCmsStudioProps> = ({
     };
 
     const addMember = () => {
+      if (committee === 'executive' && members.length >= EXECUTIVE_MAX) {
+        setStatusMessage(`Executive Committee limit reached (${EXECUTIVE_MAX} cards maximum).`);
+        return;
+      }
+      const nextSlotNumber = members.length + 1;
       const newMember: LeadershipMember = {
         id: `${committee}-${Date.now()}`,
         committee,
         featured: members.filter((m) => m.featured).length < 3,
-        name: committee === 'executive' ? 'New Executive Member' : 'New Advisory Member',
-        designation: committee === 'executive' ? 'Committee Member' : 'Advisor',
+        name:
+          committee === 'executive'
+            ? `Executive Member Slot ${nextSlotNumber}`
+            : 'New Advisory Member',
+        designation: committee === 'executive' ? 'Executive Member' : 'Advisor',
         affiliation: 'Sondhani SZMC Unit · Bogura',
         tenure: committee === 'executive' ? '2025–2026 Session' : 'Advisory Board',
-        officeDesk: 'Unit Desk',
+        officeDesk: committee === 'executive' ? 'Open Executive Seat' : 'Unit Desk',
         photoUrl: '',
-        initials: 'SZ',
+        initials: committee === 'executive' ? String(nextSlotNumber) : 'SZ',
         speech: '',
         bio: '',
         responsibilities: ['Supports voluntary blood donation and humanitarian programs'],
@@ -323,18 +336,40 @@ export const SuperAdminCmsStudio: React.FC<SuperAdminCmsStudioProps> = ({
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h3 className="font-display text-base font-bold">{heading} ({members.length} Members)</h3>
+            <h3 className="font-display text-base font-bold">
+              {heading} (
+              {committee === 'executive'
+                ? `${members.length} / ${EXECUTIVE_MAX} Cards`
+                : `${members.length} Members`}
+              )
+            </h3>
             <p className="text-xs opacity-70">
-              Upload portraits, edit names, designations, official speeches (&ldquo;Speaks&rdquo;), biographies, and toggle who appears on the homepage.
+              {committee === 'executive'
+                ? `Manage up to ${EXECUTIVE_MAX} executive member cards. Empty seats can be edited with photos, names, roles, and speeches anytime.`
+                : 'Upload portraits, edit names, designations, official speeches (“Speaks”), biographies, and toggle who appears on the homepage.'}
             </p>
           </div>
           <button
             type="button"
             onClick={addMember}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#761D32] hover:bg-[#5E1628] text-white text-xs font-semibold transition-colors"
+            disabled={isAtExecutiveCap}
+            title={
+              isAtExecutiveCap
+                ? `Maximum ${EXECUTIVE_MAX} executive cards reached`
+                : undefined
+            }
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-white text-xs font-semibold transition-colors ${
+              isAtExecutiveCap
+                ? 'bg-[#761D32]/40 cursor-not-allowed'
+                : 'bg-[#761D32] hover:bg-[#5E1628]'
+            }`}
           >
             <Plus className="w-4 h-4" />
-            <span>Add {committee === 'executive' ? 'Executive' : 'Advisor'}</span>
+            <span>
+              {isAtExecutiveCap
+                ? `Max ${EXECUTIVE_MAX} Reached`
+                : `Add ${committee === 'executive' ? 'Executive' : 'Advisor'}`}
+            </span>
           </button>
         </div>
 
@@ -581,9 +616,244 @@ export const SuperAdminCmsStudio: React.FC<SuperAdminCmsStudioProps> = ({
     );
   };
 
+  const renderPastPresidentsEditor = () => {
+    const members = draft.pastPresidents ?? [];
+
+    const updatePast = (index: number, patch: Partial<PastPresidentRecord>) => {
+      updateDraft((prev) => {
+        const list = [...(prev.pastPresidents ?? [])];
+        list[index] = { ...list[index], ...patch };
+        return { ...prev, pastPresidents: list };
+      });
+    };
+
+    const addPast = () => {
+      const nextNum = members.length + 1;
+      const newRecord: PastPresidentRecord = {
+        id: `past-${Date.now()}`,
+        eraLabel: '2025 – 2026',
+        fromDate: '01/01/2025',
+        toDate: 'Present',
+        name: `New Past President ${nextNum}`,
+        roleTitle: 'President',
+        spotlightRole: 'President (2025–2026)',
+        photoUrl: '',
+        initials: 'PP',
+        quote: 'Serving humanity through voluntary blood donation.',
+        bio: 'Led Sondhani SZMC Unit blood donation drives, emergency ward support, and humanitarian initiatives.',
+        contributions: [
+          'Guided voluntary blood donation camps',
+          'Strengthened emergency donor dispatch',
+        ],
+        batchLabel: 'MBBS Alumni · SZMC',
+        officeDesk: 'Unit Leadership',
+      };
+      updateDraft((prev) => ({
+        ...prev,
+        pastPresidents: [...(prev.pastPresidents ?? []), newRecord],
+      }));
+    };
+
+    const deletePast = (index: number) => {
+      updateDraft((prev) => ({
+        ...prev,
+        pastPresidents: (prev.pastPresidents ?? []).filter((_, i) => i !== index),
+      }));
+    };
+
+    const movePast = (from: number, to: number) => {
+      updateDraft((prev) => ({
+        ...prev,
+        pastPresidents: moveItem(prev.pastPresidents ?? [], from, to),
+      }));
+    };
+
+    return (
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display text-base font-bold">
+              Past Leadership / Past Presidents ({members.length} Cards)
+            </h3>
+            <p className="text-xs opacity-70">
+              Every record automatically generates a portrait card (7 per row on desktop) and adds a row to the Official Honor Board.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={addPast}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#761D32] hover:bg-[#5E1628] text-white text-xs font-semibold transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            <span>Add Past President</span>
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          {members.map((item, idx) => (
+            <div
+              key={item.id}
+              className="p-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-3"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[var(--border-subtle)]">
+                <div className="flex items-center gap-2 text-xs font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-[#FCE6ED] text-[#761D32] dark:bg-[#6E1A32]/50 dark:text-[#F8BAC8]">
+                    #{idx + 1}
+                  </span>
+                  <span>{item.name}</span>
+                  <span className="opacity-60 font-medium">({item.eraLabel})</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => movePast(idx, idx - 1)}
+                    disabled={idx === 0}
+                    aria-label="Move up"
+                    className="p-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-inset)] disabled:opacity-40"
+                  >
+                    <ArrowUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => movePast(idx, idx + 1)}
+                    disabled={idx === members.length - 1}
+                    aria-label="Move down"
+                    className="p-1.5 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-inset)] disabled:opacity-40"
+                  >
+                    <ArrowDown className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => deletePast(idx)}
+                    aria-label={`Delete ${item.name}`}
+                    className="p-1.5 rounded-lg border border-red-200 text-red-600 hover:bg-red-50 dark:border-red-900/40 dark:hover:bg-red-950/40"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+                <div className="lg:col-span-2">
+                  <CmsImageField
+                    label="Portrait"
+                    value={item.photoUrl}
+                    aspectClass="w-full h-32"
+                    accessToken={accessToken}
+                    onChange={(url) => updatePast(idx, { photoUrl: url })}
+                  />
+                </div>
+                <div className="lg:col-span-10 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold opacity-75">Full Name</span>
+                    <input
+                      type="text"
+                      value={item.name}
+                      onChange={(e) => updatePast(idx, { name: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold opacity-75">Era Label</span>
+                    <input
+                      type="text"
+                      value={item.eraLabel}
+                      onChange={(e) => updatePast(idx, { eraLabel: e.target.value })}
+                      placeholder="e.g. 2024 – 2026"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold opacity-75">Card Role Title</span>
+                    <input
+                      type="text"
+                      value={item.roleTitle}
+                      onChange={(e) => updatePast(idx, { roleTitle: e.target.value })}
+                      placeholder="President"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold opacity-75">From Date</span>
+                    <input
+                      type="text"
+                      value={item.fromDate}
+                      onChange={(e) => updatePast(idx, { fromDate: e.target.value })}
+                      placeholder="01/01/2024"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold opacity-75">To Date</span>
+                    <input
+                      type="text"
+                      value={item.toDate}
+                      onChange={(e) => updatePast(idx, { toDate: e.target.value })}
+                      placeholder="31/12/2025 or Present"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold opacity-75">Optional Badge</span>
+                    <input
+                      type="text"
+                      value={item.badgeLabel ?? ''}
+                      onChange={(e) =>
+                        updatePast(idx, { badgeLabel: e.target.value || undefined })
+                      }
+                      placeholder="Founding Era / Present Era"
+                      className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs"
+                    />
+                  </label>
+                  <label className="block space-y-1 sm:col-span-2 lg:col-span-3">
+                    <span className="text-[11px] font-semibold opacity-75">Spotlight Quote</span>
+                    <input
+                      type="text"
+                      value={item.quote}
+                      onChange={(e) => updatePast(idx, { quote: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs"
+                    />
+                  </label>
+                  <label className="block space-y-1 sm:col-span-2">
+                    <span className="text-[11px] font-semibold opacity-75">Biography</span>
+                    <textarea
+                      rows={2}
+                      value={item.bio}
+                      onChange={(e) => updatePast(idx, { bio: e.target.value })}
+                      className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs"
+                    />
+                  </label>
+                  <label className="block space-y-1">
+                    <span className="text-[11px] font-semibold opacity-75">
+                      Key Contributions (one per line)
+                    </span>
+                    <textarea
+                      rows={2}
+                      value={item.contributions.join('\n')}
+                      onChange={(e) =>
+                        updatePast(idx, {
+                          contributions: e.target.value
+                            .split('\n')
+                            .map((line) => line.trim())
+                            .filter(Boolean),
+                        })
+                      }
+                      className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-xs"
+                    />
+                  </label>
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
   const navButtons: Array<{ id: CmsSubTab; label: string; icon: React.ReactNode }> = [
     { id: 'executive', label: 'Executive Committee', icon: <Users className="w-3.5 h-3.5" /> },
     { id: 'advisory', label: 'Advisory Committee', icon: <Award className="w-3.5 h-3.5" /> },
+    { id: 'past_leadership', label: 'Past Leadership', icon: <History className="w-3.5 h-3.5" /> },
     { id: 'mission_about', label: 'Mission, Vision & About', icon: <BookOpen className="w-3.5 h-3.5" /> },
     { id: 'projects', label: 'On-Going Projects', icon: <FolderKanban className="w-3.5 h-3.5" /> },
     { id: 'events_news', label: 'Events & News', icon: <Newspaper className="w-3.5 h-3.5" /> },
@@ -713,6 +983,9 @@ export const SuperAdminCmsStudio: React.FC<SuperAdminCmsStudioProps> = ({
 
       {/* TAB 2: ADVISORY COMMITTEE */}
       {subTab === 'advisory' && renderCommitteeEditor('advisory')}
+
+      {/* TAB 2B: PAST LEADERSHIP */}
+      {subTab === 'past_leadership' && renderPastPresidentsEditor()}
 
       {/* TAB 3: MISSION, VISION, BACKGROUND, OBJECTIVES, PRINCIPLES & FAQS */}
       {subTab === 'mission_about' && (

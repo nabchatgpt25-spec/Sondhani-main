@@ -8,6 +8,10 @@ import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { WebSocketServer, WebSocket } from 'ws';
+import {
+  parseYouTubeUrl,
+  VIDEO_STORY_CATEGORIES,
+} from './src/utils/youtubeUtils.ts';
 import type {
   AboutPageContent,
   AboutPillarItem,
@@ -40,6 +44,7 @@ import type {
   Notice,
   NoticeSeverity,
   OnGoingProjectItem,
+  PastPresidentRecord,
   PostVisibility,
   PrivacyLevel,
   ReactionType,
@@ -180,7 +185,7 @@ function classifyRealtimeScope(pathname: string): string | null {
   }
   if (pathname.startsWith('/api/requests')) return 'requests';
   if (pathname.startsWith('/api/donors') || pathname.startsWith('/api/auth/signup')) return 'donors';
-  if (pathname.startsWith('/api/community')) return 'community';
+  if (pathname.startsWith('/api/community') || pathname.startsWith('/api/video-stories')) return 'community';
   if (pathname.startsWith('/api/donations')) return 'donations';
   if (pathname.startsWith('/api/camps')) return 'camps';
   if (pathname.startsWith('/api/notifications')) return 'notifications';
@@ -217,8 +222,10 @@ const VALID_POST_TYPES = new Set<CommunityPostType>([
   'discussion',
   'announcement',
   'certificate',
+  'video_story',
   'general',
 ]);
+const VALID_VIDEO_CATEGORIES = new Set<string>(VIDEO_STORY_CATEGORIES);
 const VALID_REACTION_TYPES = new Set<ReactionType>(['like', 'salute', 'inspire', 'support']);
 const VALID_POST_VISIBILITIES = new Set<PostVisibility>(['community', 'followers']);
 const VALID_REPORT_REASONS = new Set<ReportReason>([
@@ -554,7 +561,8 @@ function sanitizeLeadershipList(
 ): LeadershipMember[] | undefined {
   if (!Array.isArray(rawList)) return undefined;
   const result: LeadershipMember[] = [];
-  for (const item of rawList.slice(0, 60)) {
+  const maxItems = committee === 'executive' ? 35 : 60;
+  for (const item of rawList.slice(0, maxItems)) {
     if (!item || typeof item !== 'object') continue;
     const rec = item as Record<string, unknown>;
     const name = cleanString(rec.name, 120);
@@ -582,6 +590,49 @@ function sanitizeLeadershipList(
       speech: cleanString(rec.speech, 1200) || undefined,
       bio: cleanString(rec.bio, 1200),
       responsibilities,
+    });
+  }
+  return result.length > 0 ? result : undefined;
+}
+
+function sanitizePastPresidentsList(rawList: unknown): PastPresidentRecord[] | undefined {
+  if (!Array.isArray(rawList)) return undefined;
+  const result: PastPresidentRecord[] = [];
+  for (const item of rawList.slice(0, 120)) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const name = cleanString(rec.name, 120);
+    if (!name) continue;
+    const id = cleanString(rec.id, 80) || `past-${crypto.randomBytes(4).toString('hex')}`;
+    const eraLabel = cleanString(rec.eraLabel, 60) || 'Tenure';
+    const roleTitle = cleanString(rec.roleTitle, 80) || 'President';
+    const spotlightRole = cleanString(rec.spotlightRole, 120) || `${roleTitle} (${eraLabel})`;
+    const badgeLabel = cleanString(rec.badgeLabel, 40) || undefined;
+    const photoUrl = sanitizeCmsImageUrl(rec.photoUrl);
+    const initialsInput = cleanString(rec.initials, 4).toUpperCase();
+    const contributions = (Array.isArray(rec.contributions) ? rec.contributions : [])
+      .map((c) => cleanString(c, 220))
+      .filter(Boolean)
+      .slice(0, 12);
+    result.push({
+      id,
+      eraLabel,
+      fromDate: cleanString(rec.fromDate, 24) || '01/01/2025',
+      toDate: cleanString(rec.toDate, 24) || 'Present',
+      name,
+      roleTitle,
+      spotlightRole,
+      badgeLabel,
+      photoUrl,
+      initials: initialsInput || deriveInitialsFromName(name),
+      quote: cleanString(rec.quote, 600),
+      bio: cleanString(rec.bio, 1200),
+      contributions:
+        contributions.length > 0
+          ? contributions
+          : ['Led voluntary blood donation and campus humanitarian service'],
+      batchLabel: cleanString(rec.batchLabel, 120) || 'MBBS Alumni · SZMC',
+      officeDesk: cleanString(rec.officeDesk, 120) || 'Unit Leadership',
     });
   }
   return result.length > 0 ? result : undefined;
@@ -820,6 +871,7 @@ function sanitizeSiteContentInput(body: unknown, actorEmail: string): SiteConten
   return {
     executiveCommittee: sanitizeLeadershipList(rec.executiveCommittee, 'executive') ?? existing.executiveCommittee,
     advisoryCommittee: sanitizeLeadershipList(rec.advisoryCommittee, 'advisory') ?? existing.advisoryCommittee,
+    pastPresidents: sanitizePastPresidentsList(rec.pastPresidents) ?? existing.pastPresidents,
     about: sanitizeAboutContent(rec.about) ?? existing.about,
     ongoingProjects: sanitizeProjectsList(rec.ongoingProjects) ?? existing.ongoingProjects,
     eventsAndNews: sanitizeEventsList(rec.eventsAndNews) ?? existing.eventsAndNews,
@@ -1355,6 +1407,15 @@ function mapPostRow(row: Record<string, any>): CommunityPost {
     comments: Array.isArray(row.comments) ? row.comments : [],
     timestamp: String(row.timestamp),
     createdAt: row.created_at ? String(row.created_at) : undefined,
+    videoUrl: row.video_url ? String(row.video_url) : undefined,
+    videoId: row.video_id ? String(row.video_id) : undefined,
+    videoTitle: row.video_title ? String(row.video_title) : undefined,
+    videoCategory: row.video_category ? String(row.video_category) : undefined,
+    videoDonorName: row.video_donor_name ? String(row.video_donor_name) : undefined,
+    videoDonorBatch: row.video_donor_batch ? String(row.video_donor_batch) : undefined,
+    isFeaturedStory: Boolean(row.is_featured_story),
+    isPublished: row.is_published !== false,
+    showInFeed: row.show_in_feed !== false,
   };
 }
 
@@ -1379,6 +1440,15 @@ function toPostRow(post: CommunityPost) {
     has_liked: false,
     comments: post.comments,
     timestamp: post.timestamp,
+    video_url: post.videoUrl ?? null,
+    video_id: post.videoId ?? null,
+    video_title: post.videoTitle ?? null,
+    video_category: post.videoCategory ?? null,
+    video_donor_name: post.videoDonorName ?? null,
+    video_donor_batch: post.videoDonorBatch ?? null,
+    is_featured_story: Boolean(post.isFeaturedStory),
+    is_published: post.isPublished !== false,
+    show_in_feed: post.showInFeed !== false,
   };
 }
 
@@ -1508,6 +1578,9 @@ function enrichAndFilterPostsForViewer(
 
   return rawPosts
     .filter((post) => {
+      if (post.postType === 'video_story' && post.isPublished === false && !isExecutiveRole(viewer?.role)) {
+        return false;
+      }
       if (viewerId && !isStaff && isBlockedBetween(viewerId, post.authorId, blocksByBlocker)) {
         return false;
       }
@@ -5169,6 +5242,9 @@ async function createServer() {
     const donor = req.donorRecord!;
     const isExecutive = isExecutiveRole(req.authUser!.role);
     const requestedType = VALID_POST_TYPES.has(body.postType) ? (body.postType as CommunityPostType) : 'story';
+    if (requestedType === 'video_story') {
+      return res.status(403).json({ error: 'Use the Admin Donor Stories manager to publish video stories.' });
+    }
     if (requestedType === 'announcement' && !isExecutive) {
       return res.status(403).json({ error: 'Only President, Secretary, or Super Admin can publish official announcements.' });
     }
@@ -5266,6 +5342,258 @@ async function createServer() {
       await recordAdminAudit(supabase, req.authUser!, 'delete_community_post', 'community_posts', id, {});
     }
 
+    memoryStore.postLikes.delete(id);
+    memoryStore.postReactions.delete(id);
+    for (const bSet of memoryStore.postBookmarks.values()) bSet.delete(id);
+
+    return res.json({ ok: true });
+  });
+
+  // Admin-only Sondhani Originals YouTube Video Stories (link-only storage, zero video binaries)
+  app.post('/api/video-stories', requireAuth, async (req: AuthedRequest, res: Response) => {
+    if (!isExecutiveRole(req.authUser!.role)) {
+      return res.status(403).json({ error: 'Only Executive Admins or Super Admin can publish Donor Video Stories.' });
+    }
+
+    const body = req.body ?? {};
+    const parsedVideo = parseYouTubeUrl(String(body.videoUrl ?? ''));
+    if (!parsedVideo) {
+      return res.status(400).json({ error: 'Please provide a valid YouTube video URL (youtube.com or youtu.be).' });
+    }
+
+    const videoTitle = cleanString(body.videoTitle, 140);
+    if (!videoTitle) {
+      return res.status(400).json({ error: 'Video title is required.' });
+    }
+
+    const videoDonorName = cleanString(body.videoDonorName, 100);
+    if (!videoDonorName) {
+      return res.status(400).json({ error: 'Featured donor name is required.' });
+    }
+
+    const videoDonorBatch = cleanString(body.videoDonorBatch, 40) || 'SZMC Donor';
+    const rawCategory = cleanString(body.videoCategory, 60);
+    const videoCategory = VALID_VIDEO_CATEGORIES.has(rawCategory) ? rawCategory : VIDEO_STORY_CATEGORIES[0];
+    const description = cleanString(body.content, 1200) || `Watch ${videoDonorName} (${videoDonorBatch}) share their story on Sondhani Originals.`;
+    const customThumbnail = body.imageUrl ? sanitizeCmsImageUrl(body.imageUrl) : undefined;
+    const isFeaturedStory = Boolean(body.isFeaturedStory);
+    const isPublished = body.isPublished !== false;
+    const showInFeed = body.showInFeed !== false;
+
+    const donor = req.donorRecord!;
+    const supabase = await getOperationalSupabase();
+
+    const post: CommunityPost = {
+      id: makeId('vstory'),
+      authorId: donor.id,
+      authorName: donor.fullName,
+      authorBatch: donor.batch,
+      authorBloodGroup: donor.bloodGroup,
+      authorAvatar: donor.avatarUrl || DEFAULT_AVATAR_URL,
+      authorRole: donor.role,
+      authorVerified: donor.isVerifiedDonor,
+      authorDonationCount: donor.donationCount,
+      postType: 'video_story',
+      visibility: 'community',
+      isPinned: false,
+      content: description,
+      imageUrl: customThumbnail,
+      mentions: [],
+      likesCount: 0,
+      hasLiked: false,
+      reactions: emptyReactionCounts(),
+      userReaction: null,
+      isBookmarked: false,
+      bookmarksCount: 0,
+      comments: [],
+      timestamp: 'Just now',
+      createdAt: new Date().toISOString(),
+      videoUrl: parsedVideo.canonicalUrl,
+      videoId: parsedVideo.videoId,
+      videoTitle,
+      videoCategory,
+      videoDonorName,
+      videoDonorBatch,
+      isFeaturedStory,
+      isPublished,
+      showInFeed,
+    };
+
+    if (supabase) {
+      if (isFeaturedStory) {
+        await supabase
+          .from('community_posts')
+          .update({ is_featured_story: false })
+          .eq('post_type', 'video_story');
+      }
+      const { error } = await supabase.from('community_posts').insert(toPostRow(post));
+      if (error) {
+        return res.status(500).json({ error: 'Failed to save video story. Ensure latest schema.sql columns exist.' });
+      }
+    } else {
+      if (isFeaturedStory) {
+        memoryStore.posts = memoryStore.posts.map((p) =>
+          p.postType === 'video_story' ? { ...p, isFeaturedStory: false } : p
+        );
+      }
+      memoryStore.posts = [post, ...memoryStore.posts];
+    }
+
+    await recordAdminAudit(supabase, req.authUser!, 'create_video_story', 'community_posts', post.id, {
+      videoId: parsedVideo.videoId,
+      isPublished,
+      isFeaturedStory,
+      showInFeed,
+    });
+
+    return res.status(201).json({ story: post });
+  });
+
+  app.patch('/api/video-stories/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
+    if (!isExecutiveRole(req.authUser!.role)) {
+      return res.status(403).json({ error: 'Only Executive Admins or Super Admin can modify Donor Video Stories.' });
+    }
+
+    const id = cleanString(req.params.id, 80);
+    if (!id) return res.status(400).json({ error: 'Missing story ID.' });
+
+    const body = req.body ?? {};
+    const supabase = await getOperationalSupabase();
+
+    let existing: CommunityPost | undefined;
+    if (supabase) {
+      const { data, error } = await supabase.from('community_posts').select('*').eq('id', id).single();
+      if (error || !data || data.post_type !== 'video_story') {
+        return res.status(404).json({ error: 'Video story not found.' });
+      }
+      existing = mapPostRow(data);
+    } else {
+      existing = memoryStore.posts.find((p) => p.id === id && p.postType === 'video_story');
+      if (!existing) return res.status(404).json({ error: 'Video story not found.' });
+    }
+
+    let videoUrl = existing.videoUrl;
+    let videoId = existing.videoId;
+    if (body.videoUrl !== undefined) {
+      const parsedVideo = parseYouTubeUrl(String(body.videoUrl ?? ''));
+      if (!parsedVideo) {
+        return res.status(400).json({ error: 'Please provide a valid YouTube video URL (youtube.com or youtu.be).' });
+      }
+      videoUrl = parsedVideo.canonicalUrl;
+      videoId = parsedVideo.videoId;
+    }
+
+    const nextTitle =
+      body.videoTitle !== undefined ? cleanString(body.videoTitle, 140) || existing.videoTitle : existing.videoTitle;
+    const nextDonorName =
+      body.videoDonorName !== undefined
+        ? cleanString(body.videoDonorName, 100) || existing.videoDonorName
+        : existing.videoDonorName;
+    const nextDonorBatch =
+      body.videoDonorBatch !== undefined
+        ? cleanString(body.videoDonorBatch, 40) || existing.videoDonorBatch
+        : existing.videoDonorBatch;
+    const rawCat = body.videoCategory !== undefined ? cleanString(body.videoCategory, 60) : existing.videoCategory;
+    const nextCategory = rawCat && VALID_VIDEO_CATEGORIES.has(rawCat) ? rawCat : existing.videoCategory || VIDEO_STORY_CATEGORIES[0];
+    const nextContent =
+      body.content !== undefined ? cleanString(body.content, 1200) || existing.content : existing.content;
+    const nextImageUrl =
+      body.imageUrl === null || body.imageUrl === ''
+        ? undefined
+        : body.imageUrl !== undefined
+        ? sanitizeCmsImageUrl(body.imageUrl)
+        : existing.imageUrl;
+    const nextFeatured =
+      body.isFeaturedStory !== undefined ? Boolean(body.isFeaturedStory) : Boolean(existing.isFeaturedStory);
+    const nextPublished =
+      body.isPublished !== undefined ? Boolean(body.isPublished) : existing.isPublished !== false;
+    const nextShowInFeed =
+      body.showInFeed !== undefined ? Boolean(body.showInFeed) : existing.showInFeed !== false;
+
+    const updated: CommunityPost = {
+      ...existing,
+      videoUrl,
+      videoId,
+      videoTitle: nextTitle,
+      videoDonorName: nextDonorName,
+      videoDonorBatch: nextDonorBatch,
+      videoCategory: nextCategory,
+      content: nextContent,
+      imageUrl: nextImageUrl,
+      isFeaturedStory: nextFeatured,
+      isPublished: nextPublished,
+      showInFeed: nextShowInFeed,
+    };
+
+    if (supabase) {
+      if (nextFeatured) {
+        await supabase
+          .from('community_posts')
+          .update({ is_featured_story: false })
+          .eq('post_type', 'video_story')
+          .neq('id', id);
+      }
+      const { error } = await supabase
+        .from('community_posts')
+        .update({
+          video_url: updated.videoUrl ?? null,
+          video_id: updated.videoId ?? null,
+          video_title: updated.videoTitle ?? null,
+          video_category: updated.videoCategory ?? null,
+          video_donor_name: updated.videoDonorName ?? null,
+          video_donor_batch: updated.videoDonorBatch ?? null,
+          content: updated.content,
+          image_url: updated.imageUrl ?? null,
+          is_featured_story: Boolean(updated.isFeaturedStory),
+          is_published: updated.isPublished !== false,
+          show_in_feed: updated.showInFeed !== false,
+        })
+        .eq('id', id);
+      if (error) return res.status(500).json({ error: 'Failed to update video story.' });
+    } else {
+      memoryStore.posts = memoryStore.posts.map((p) => {
+        if (p.id === id) return updated;
+        if (nextFeatured && p.postType === 'video_story') return { ...p, isFeaturedStory: false };
+        return p;
+      });
+    }
+
+    await recordAdminAudit(supabase, req.authUser!, 'update_video_story', 'community_posts', id, {
+      isPublished: nextPublished,
+      isFeaturedStory: nextFeatured,
+      showInFeed: nextShowInFeed,
+    });
+
+    return res.json({ story: updated });
+  });
+
+  app.delete('/api/video-stories/:id', requireAuth, async (req: AuthedRequest, res: Response) => {
+    if (!isExecutiveRole(req.authUser!.role)) {
+      return res.status(403).json({ error: 'Only Executive Admins or Super Admin can delete Donor Video Stories.' });
+    }
+
+    const id = cleanString(req.params.id, 80);
+    if (!id) return res.status(400).json({ error: 'Missing story ID.' });
+
+    const supabase = await getOperationalSupabase();
+    if (supabase) {
+      const { data: row } = await supabase
+        .from('community_posts')
+        .select('id, post_type')
+        .eq('id', id)
+        .single();
+      if (!row || row.post_type !== 'video_story') {
+        return res.status(404).json({ error: 'Video story not found.' });
+      }
+      const { error } = await supabase.from('community_posts').delete().eq('id', id);
+      if (error) return res.status(500).json({ error: 'Failed to delete video story.' });
+    } else {
+      const existing = memoryStore.posts.find((p) => p.id === id && p.postType === 'video_story');
+      if (!existing) return res.status(404).json({ error: 'Video story not found.' });
+      memoryStore.posts = memoryStore.posts.filter((p) => p.id !== id);
+    }
+
+    await recordAdminAudit(supabase, req.authUser!, 'delete_video_story', 'community_posts', id, {});
     memoryStore.postLikes.delete(id);
     memoryStore.postReactions.delete(id);
     for (const bSet of memoryStore.postBookmarks.values()) bSet.delete(id);

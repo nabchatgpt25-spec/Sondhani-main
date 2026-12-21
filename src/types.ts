@@ -223,6 +223,7 @@ export type CommunityPostType =
   | 'discussion'
   | 'announcement'
   | 'certificate'
+  | 'video_story'
   | 'general';
 
 export type ReactionType = 'like' | 'salute' | 'inspire' | 'support';
@@ -278,6 +279,16 @@ export interface CommunityPost {
   comments: CommunityComment[];
   timestamp: string;
   createdAt?: string;
+  /** Optional YouTube Donor Story metadata (link-only; never hosts video files) */
+  videoUrl?: string;
+  videoId?: string;
+  videoTitle?: string;
+  videoCategory?: string;
+  videoDonorName?: string;
+  videoDonorBatch?: string;
+  isFeaturedStory?: boolean;
+  isPublished?: boolean;
+  showInFeed?: boolean;
 }
 
 export interface CommunityReport {
@@ -475,9 +486,28 @@ export interface HomepageCopyContent {
   campaignsSubtitle: string;
 }
 
+export interface PastPresidentRecord {
+  id: string;
+  eraLabel: string;
+  fromDate: string;
+  toDate: string;
+  name: string;
+  roleTitle: string;
+  spotlightRole: string;
+  badgeLabel?: string;
+  photoUrl?: string;
+  initials: string;
+  quote: string;
+  bio: string;
+  contributions: string[];
+  batchLabel: string;
+  officeDesk: string;
+}
+
 export interface SiteContent {
   executiveCommittee: LeadershipMember[];
   advisoryCommittee: LeadershipMember[];
+  pastPresidents?: PastPresidentRecord[];
   about: AboutPageContent;
   ongoingProjects: OnGoingProjectItem[];
   eventsAndNews: EventNewsItem[];

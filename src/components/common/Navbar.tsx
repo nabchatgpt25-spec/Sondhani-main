@@ -272,7 +272,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                 Notice <span className="opacity-80 font-normal">||</span>
               </span>
               <div className="sondhani-marquee-wrap relative flex-1 min-w-0 overflow-hidden [mask-image:linear-gradient(to_right,transparent,black_3%,black_97%,transparent)]">
-                <div className="sondhani-marquee-track text-[12.5px] sm:text-[14px] font-semibold text-[#FFE200] group-hover:text-white transition-colors">
+                <div
+                  className="sondhani-marquee-track text-[12.5px] sm:text-[14px] font-semibold text-[#FFE200] group-hover:text-white transition-colors"
+                  style={{
+                    animationDuration: `${Math.max(30, Math.round(tickerText.length * 0.12))}s`,
+                  }}
+                >
                   <span className="pr-14">{tickerText}</span>
                   <span className="pr-14" aria-hidden="true">
                     {tickerText}
@@ -852,12 +857,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                           desc: 'Voluntary blood, health camps & relief goals',
                           icon: Target,
                         },
-                        {
-                          section: 'committee' as const,
-                          label: 'Executive Committee',
-                          desc: 'SZMC unit leadership & executive desks',
-                          icon: Users,
-                        },
                       ].map((item) => {
                         const Icon = item.icon;
                         return (
@@ -897,18 +896,6 @@ export const Navbar: React.FC<NavbarProps> = ({
                           label: 'Executive & Advisory Directory',
                           desc: 'Full committee roster & faculty advisors',
                           icon: Users,
-                        },
-                        {
-                          id: 'events_news',
-                          label: 'Events & News Archive',
-                          desc: 'Bilingual campus dispatches & press updates',
-                          icon: Newspaper,
-                        },
-                        {
-                          id: 'about',
-                          label: 'About Sondhani SZMC',
-                          desc: 'Full institutional overview & charter',
-                          icon: Info,
                         },
                         {
                           id: 'contact',

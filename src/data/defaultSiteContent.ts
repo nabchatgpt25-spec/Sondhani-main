@@ -7,6 +7,7 @@ import {
   ADVISORY_COMMITTEE_MEMBERS,
   EXECUTIVE_COMMITTEE_MEMBERS,
 } from './leadershipData';
+import { PAST_PRESIDENTS } from './pastPresidentsData';
 import {
   DONATION_CAMPAIGNS,
   EVENTS_AND_NEWS,
@@ -97,6 +98,7 @@ export function getActiveUnitName(homepage?: {
 export const DEFAULT_SITE_CONTENT: SiteContent = {
   executiveCommittee: EXECUTIVE_COMMITTEE_MEMBERS,
   advisoryCommittee: ADVISORY_COMMITTEE_MEMBERS,
+  pastPresidents: PAST_PRESIDENTS,
   about: {
     pageSubtitle:
       'A student-led voluntary blood donation and humanitarian healthcare organization at Shaheed Ziaur Rahman Medical College, Bogura—connecting verified donors with patients in critical need.',
@@ -247,6 +249,10 @@ export function mergeSiteContent(override?: SiteContentOverride | null): SiteCon
       Array.isArray(override.advisoryCommittee) && override.advisoryCommittee.length > 0
         ? override.advisoryCommittee
         : DEFAULT_SITE_CONTENT.advisoryCommittee,
+    pastPresidents:
+      Array.isArray(override.pastPresidents) && override.pastPresidents.length > 0
+        ? override.pastPresidents
+        : PAST_PRESIDENTS,
     about: {
       ...DEFAULT_SITE_CONTENT.about,
       ...(override.about ?? {}),

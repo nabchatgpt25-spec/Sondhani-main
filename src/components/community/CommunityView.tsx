@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Award,
   Bookmark,
+  Clapperboard,
   Compass,
   Droplet,
   HandHeart,
@@ -30,6 +31,7 @@ import { CommunityComposerModal } from './CommunityComposerModal';
 import { CommunityDiscoverySidebar } from './CommunityDiscoverySidebar';
 import { CommunityPostCard } from './CommunityPostCard';
 import { BlockedMembersModal, ReportPostModal } from './CommunitySafetyModals';
+import { SondhaniOriginalsSection, VideoStoryModal } from './SondhaniOriginalsSection';
 import {
   classifyMemberCohort,
   getMutualConnections,
@@ -37,7 +39,7 @@ import {
   scorePostForFeed,
 } from './communityUtils';
 
-type FeedTab = 'for_you' | 'following' | 'stories' | 'discussions' | 'volunteer' | 'official' | 'saved';
+type FeedTab = 'for_you' | 'following' | 'stories' | 'video_stories' | 'discussions' | 'volunteer' | 'official' | 'saved';
 
 interface CommunityViewProps {
   posts: CommunityPost[];
@@ -73,6 +75,7 @@ interface CommunityViewProps {
   }) => Promise<boolean> | void;
   onResolveReport: (reportId: string, action: 'dismiss' | 'resolve' | 'remove_post') => void;
   onSharePost: (post: CommunityPost) => void;
+  onOpenAdminStories?: () => void;
   onRequireAuth: () => void;
 }
 
@@ -99,6 +102,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   onReportPost,
   onResolveReport,
   onSharePost,
+  onOpenAdminStories,
   onRequireAuth,
 }) => {
   const [feedTab, setFeedTab] = useState<FeedTab>('for_you');
@@ -109,6 +113,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   const [composerType, setComposerType] = useState<CommunityPostType>('story');
   const [reportTarget, setReportTarget] = useState<{ post: CommunityPost; commentId?: string } | null>(null);
   const [blockedModalOpen, setBlockedModalOpen] = useState(false);
+  const [activeVideoStory, setActiveVideoStory] = useState<CommunityPost | null>(null);
   const [highlightedPostId, setHighlightedPostId] = useState<string | null>(focusedPostId ?? null);
 
   const isStaff = isExecutiveRole(currentDonor?.role);
@@ -160,6 +165,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     setComposerOpen(true);
   };
 
+  const publishedVideoStories = useMemo(
+    () =>
+      posts.filter(
+        (p) => p.postType === 'video_story' && p.isPublished !== false && Boolean(p.videoId)
+      ),
+    [posts]
+  );
+
   // Filter + personalize posts
   const visiblePosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -167,11 +180,25 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
     const filtered = posts.filter((post) => {
       if (blockedSet.has(post.authorId)) return false;
 
+      // Never show unpublished video story drafts in the public Community feed
+      if (post.postType === 'video_story' && post.isPublished === false) return false;
+
+      // In standard feed tabs, honor admin's "Show in Community Feed" toggle
+      if (
+        feedTab !== 'video_stories' &&
+        post.postType === 'video_story' &&
+        post.showInFeed === false
+      ) {
+        return false;
+      }
+
       if (feedTab === 'following') {
         if (!currentDonor) return false;
         if (post.authorId !== currentDonor.id && !followingSet.has(post.authorId)) return false;
       } else if (feedTab === 'stories') {
         if (!['story', 'achievement', 'certificate'].includes(post.postType)) return false;
+      } else if (feedTab === 'video_stories') {
+        if (post.postType !== 'video_story') return false;
       } else if (feedTab === 'discussions') {
         if (post.postType !== 'discussion') return false;
       } else if (feedTab === 'volunteer') {
@@ -188,7 +215,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
       }
 
       if (q) {
-        const haystack = `${post.authorName} ${post.authorBatch} ${post.authorBloodGroup} ${post.content} ${post.achievementTitle ?? ''}`.toLowerCase();
+        const haystack = `${post.authorName} ${post.authorBatch} ${post.authorBloodGroup} ${post.content} ${post.achievementTitle ?? ''} ${post.videoTitle ?? ''} ${post.videoDonorName ?? ''} ${post.videoDonorBatch ?? ''} ${post.videoCategory ?? ''}`.toLowerCase();
         if (!haystack.includes(q)) return false;
       }
 
@@ -223,11 +250,21 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
   }, [donors, blockedSet]);
 
   const savedCount = useMemo(() => posts.filter((p) => p.isBookmarked).length, [posts]);
+  const publishedPostCount = useMemo(
+    () => posts.filter((p) => !(p.postType === 'video_story' && p.isPublished === false)).length,
+    [posts]
+  );
 
   const feedTabs: Array<{ id: FeedTab; label: string; icon: React.ReactNode; count?: number }> = [
     { id: 'for_you', label: 'For You', icon: <Sparkles className="w-3.5 h-3.5" /> },
     { id: 'following', label: 'Following', icon: <Users className="w-3.5 h-3.5" /> },
     { id: 'stories', label: 'Stories & Milestones', icon: <Award className="w-3.5 h-3.5" /> },
+    {
+      id: 'video_stories',
+      label: 'Video Stories',
+      icon: <Clapperboard className="w-3.5 h-3.5" />,
+      count: publishedVideoStories.length,
+    },
     { id: 'discussions', label: 'Discussions', icon: <MessageSquare className="w-3.5 h-3.5" /> },
     { id: 'volunteer', label: 'Volunteer', icon: <HandHeart className="w-3.5 h-3.5" /> },
     { id: 'official', label: 'Official', icon: <Megaphone className="w-3.5 h-3.5" /> },
@@ -246,7 +283,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             <span aria-hidden="true">·</span>
             <span>{donors.length} Members</span>
             <span aria-hidden="true">·</span>
-            <span>{posts.length} Posts</span>
+            <span>{publishedPostCount} Posts</span>
             {currentDonor && (
               <>
                 <span aria-hidden="true">·</span>
@@ -429,6 +466,14 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
             </div>
           )}
 
+          {/* Sondhani Originals — Donor Video Stories Shelf */}
+          <SondhaniOriginalsSection
+            stories={publishedVideoStories}
+            isAdmin={isStaff}
+            onPlayStory={setActiveVideoStory}
+            onOpenAdminStories={onOpenAdminStories}
+          />
+
           {/* Feed Navigation Tabs + Cohort & Search Controls */}
           <div className="space-y-2.5">
             <div className="flex items-center gap-1 overflow-x-auto pb-1 no-scrollbar">
@@ -520,6 +565,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   ? 'Your Following feed is quiet right now'
                   : feedTab === 'saved'
                   ? 'No saved posts yet'
+                  : feedTab === 'video_stories'
+                  ? 'No donor video stories published yet'
                   : 'No community posts match this filter'}
               </p>
               <p className="text-xs text-[var(--text-muted)] max-w-md mx-auto leading-relaxed">
@@ -527,6 +574,8 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                   ? 'Follow SZMC donors, interns, and alumni in the Discover panel to see their stories and milestones here.'
                   : feedTab === 'saved'
                   ? 'Bookmark helpful discussions, donation stories, or official announcements to return to them anytime.'
+                  : feedTab === 'video_stories'
+                  ? 'Executive admins can publish YouTube donor interviews from the Admin Dashboard under Donor Stories.'
                   : 'Try switching tabs, clearing your search, or be the first to start a meaningful conversation.'}
               </p>
               <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
@@ -590,6 +639,7 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
                     onPinPost={onPinPost}
                     onOpenReport={(p, commentId) => setReportTarget({ post: p, commentId })}
                     onBlockAuthor={onBlockToggle}
+                    onPlayVideoStory={setActiveVideoStory}
                     onRequireAuth={onRequireAuth}
                   />
                 );
@@ -647,6 +697,20 @@ export const CommunityView: React.FC<CommunityViewProps> = ({
         blockedDonorIds={social.blockedDonorIds}
         donors={donors}
         onUnblock={onBlockToggle}
+      />
+
+      {/* YouTube Video Story Modal (lazy iframe, zero autoplay) */}
+      <VideoStoryModal
+        story={activeVideoStory}
+        onClose={() => setActiveVideoStory(null)}
+        onJumpToFeedPost={
+          activeVideoStory && activeVideoStory.showInFeed !== false
+            ? (postId) => {
+                setActiveVideoStory(null);
+                handleJumpToPost(postId);
+              }
+            : undefined
+        }
       />
     </div>
   );

@@ -177,6 +177,26 @@ export const EXECUTIVE_COMMITTEE_MEMBERS: LeadershipMember[] = [
       'Coordinates community public health and voluntary donation rallies',
     ],
   },
+  ...Array.from({ length: 19 }, (_, idx): LeadershipMember => {
+    const slotNumber = idx + 10;
+    return {
+      id: `exec-slot-${slotNumber}`,
+      committee: 'executive',
+      featured: false,
+      name: `Executive Member Slot ${slotNumber}`,
+      designation: 'Executive Member',
+      affiliation: 'Sondhani SZMC Unit · Bogura',
+      tenure: '2025–2026 Session',
+      officeDesk: 'Open Executive Seat',
+      photoUrl: '',
+      initials: String(slotNumber),
+      speech: '',
+      bio: 'Empty executive committee slot ready to be filled by the Super Admin from the dashboard.',
+      responsibilities: [
+        'Supports voluntary blood donation and humanitarian programs',
+      ],
+    };
+  }),
 ];
 
 export const ADVISORY_COMMITTEE_MEMBERS: LeadershipMember[] = [

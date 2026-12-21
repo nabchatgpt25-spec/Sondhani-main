@@ -26,6 +26,7 @@ import {
   UserPlus,
   Crown,
   ShieldCheck,
+  Clapperboard,
 } from 'lucide-react';
 import { SondhaniLogo } from '../common/SondhaniLogo';
 import { BLOOD_GROUPS } from '../../utils/bloodUtils';
@@ -67,6 +68,7 @@ import { Modal } from '../ui';
 import { SuperAdminSection, SuperAdminStudioPanels } from './SuperAdminStudioPanels';
 import { PremiumAnalyticsOverview, type OverviewTargetTab } from './PremiumAnalyticsOverview';
 import { ExecutiveAdminPanels, type ExecutiveSection } from './ExecutiveAdminPanels';
+import { DonorStoriesPanel, type VideoStoryPayload } from './DonorStoriesPanel';
 import { SuperAdminStudioHub } from '../studio/SuperAdminStudioHub';
 import type {
   CrudTableName,
@@ -83,6 +85,7 @@ type AdminTab =
   | 'notices'
   | 'camps'
   | 'donors'
+  | 'donor_stories'
   | 'studio_hub'
   | ExecutiveSection
   | SuperAdminSection;
@@ -142,6 +145,12 @@ interface AdminDashboardViewProps {
   }) => Promise<{ ok: boolean; certificate?: Certificate; error?: string }>;
   onDeletePost: (postId: string) => Promise<void>;
   onPinPost: (postId: string) => Promise<void>;
+  onCreateVideoStory?: (payload: VideoStoryPayload) => Promise<{ ok: boolean; error?: string }>;
+  onUpdateVideoStory?: (
+    id: string,
+    payload: Partial<VideoStoryPayload>
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onDeleteVideoStory?: (id: string) => Promise<{ ok: boolean; error?: string }>;
   onResolveReport: (
     reportId: string,
     action: 'dismiss' | 'resolve' | 'remove_post'
@@ -235,6 +244,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onIssueCertificate,
   onDeletePost,
   onPinPost,
+  onCreateVideoStory,
+  onUpdateVideoStory,
+  onDeleteVideoStory,
   onResolveReport,
   onManageNormalAdminRole,
   onPreviewSettings,
@@ -399,6 +411,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   const executiveNavItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = isExecutive
     ? [
         { id: 'notices', label: 'Official Notices', icon: <Megaphone className="w-4 h-4" /> },
+        { id: 'donor_stories', label: 'Donor Stories', icon: <Clapperboard className="w-4 h-4" /> },
         { id: 'certificates_issue', label: 'Issue Certificates', icon: <Award className="w-4 h-4" /> },
         {
           id: 'community_mod',
@@ -1815,6 +1828,17 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           )}
 
           {/* 6B. EXECUTIVE PANELS (PRESIDENT, GENERAL SECRETARY, SUPER ADMIN) */}
+          {isExecutive && activeTab === 'donor_stories' && onCreateVideoStory && onUpdateVideoStory && onDeleteVideoStory && (
+            <DonorStoriesPanel
+              posts={posts}
+              accessToken={accessToken}
+              onCreateVideoStory={onCreateVideoStory}
+              onUpdateVideoStory={onUpdateVideoStory}
+              onDeleteVideoStory={onDeleteVideoStory}
+              onNotify={onNotify}
+            />
+          )}
+
           {isExecutive && isExecutiveSection(activeTab) && (
             <ExecutiveAdminPanels
               section={activeTab}

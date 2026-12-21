@@ -6,6 +6,7 @@ import {
   Ban,
   Bookmark,
   Check,
+  Clapperboard,
   CornerDownRight,
   Flag,
   Flame,
@@ -16,6 +17,7 @@ import {
   MessageCircle,
   MoreHorizontal,
   Pin,
+  Play,
   Send,
   Share2,
   ShieldCheck,
@@ -36,6 +38,8 @@ import {
   tokenizeMentions,
 } from './communityUtils';
 
+import { VideoThumbnail } from './SondhaniOriginalsSection';
+
 interface CommunityPostCardProps {
   post: CommunityPost;
   currentDonor: Donor | null;
@@ -54,6 +58,7 @@ interface CommunityPostCardProps {
   onPinPost: (postId: string) => void;
   onOpenReport: (post: CommunityPost, commentId?: string) => void;
   onBlockAuthor: (donorId: string, donorName: string) => void;
+  onPlayVideoStory?: (post: CommunityPost) => void;
   onRequireAuth: () => void;
 }
 
@@ -75,6 +80,7 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
   onPinPost,
   onOpenReport,
   onBlockAuthor,
+  onPlayVideoStory,
   onRequireAuth,
 }) => {
   const [showComments, setShowComments] = useState(post.comments.length > 0 && post.comments.length <= 2);
@@ -215,6 +221,7 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
               {post.postType === 'announcement' && <Megaphone className="w-3.5 h-3.5 text-[#761D32]" />}
               {post.postType === 'achievement' && <Award className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />}
               {post.postType === 'volunteer' && <HandHeart className="w-3.5 h-3.5 text-[#4B7564] dark:text-[#8CA69A]" />}
+              {post.postType === 'video_story' && <Clapperboard className="w-3.5 h-3.5 text-[#B92F45]" />}
               {ALL_POST_TYPE_LABELS[post.postType] ?? 'Community Update'}
             </span>
             {post.visibility === 'followers' && (
@@ -448,8 +455,43 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
           )}
         </p>
 
-        {/* Media Attachment */}
-        {post.imageUrl && (
+        {/* Media Attachment / Video Story Card */}
+        {post.postType === 'video_story' && post.videoId ? (
+          <button
+            type="button"
+            onClick={() => onPlayVideoStory?.(post)}
+            className="group relative block w-full text-left rounded-xl overflow-hidden border border-[#EBC9D5] dark:border-white/10 bg-[#240B13] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#A31434] cursor-pointer"
+          >
+            <div className="relative aspect-video w-full">
+              <VideoThumbnail
+                customThumbnailUrl={post.imageUrl}
+                videoId={post.videoId}
+                title={post.videoTitle || 'Sondhani Donor Story'}
+                className="w-full h-full"
+                imgClassName="transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/25 to-black/10" />
+              <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">
+                <span className="w-14 h-14 rounded-full bg-[#B92F45]/95 group-hover:bg-[#A31434] text-white flex items-center justify-center shadow-[0_10px_28px_rgba(185,47,69,0.5)] ring-4 ring-white/25 transition-transform duration-200 group-hover:scale-110">
+                  <Play className="w-6 h-6 fill-white ml-1" />
+                </span>
+              </span>
+              <div className="absolute inset-x-0 bottom-0 p-3.5 sm:p-4 text-white space-y-0.5">
+                <p className="text-[11px] font-medium text-rose-100/95">
+                  Sondhani Originals · {post.videoCategory || 'Donor Journey'}
+                </p>
+                <h4 className="font-jakarta text-sm sm:text-base font-extrabold leading-snug text-white line-clamp-2">
+                  {post.videoTitle || 'Donor Story'}
+                </h4>
+                <p className="text-[11px] text-white/85">
+                  {post.videoDonorName || post.authorName}
+                  <span aria-hidden="true" className="mx-1.5 opacity-60">·</span>
+                  <span className="tabular-nums">{post.videoDonorBatch || post.authorBatch}</span>
+                </p>
+              </div>
+            </div>
+          </button>
+        ) : post.imageUrl ? (
           <div className="rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-inset)]">
             <img
               src={post.imageUrl}
@@ -458,7 +500,7 @@ export const CommunityPostCard: React.FC<CommunityPostCardProps> = ({
               className="w-full max-h-[420px] object-cover"
             />
           </div>
-        )}
+        ) : null}
 
         {/* Quiet Engagement Summary Line */}
         {(post.likesCount > 0 || post.comments.length > 0) && (

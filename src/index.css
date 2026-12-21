@@ -1234,7 +1234,7 @@ h1, h2, h3, .font-display {
   align-items: center;
   width: max-content;
   will-change: transform;
-  animation: sondhani-notice-marquee 34s linear infinite;
+  animation: sondhani-notice-marquee 65s linear infinite;
 }
 
 .sondhani-marquee-wrap:hover .sondhani-marquee-track {

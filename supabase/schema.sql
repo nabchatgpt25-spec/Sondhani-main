@@ -148,6 +148,15 @@ alter table public.community_posts add column if not exists is_pinned boolean no
 alter table public.community_posts add column if not exists reactions jsonb not null default '{}'::jsonb;
 alter table public.community_posts add column if not exists mentions jsonb not null default '[]'::jsonb;
 alter table public.community_posts add column if not exists created_at timestamptz not null default now();
+alter table public.community_posts add column if not exists video_url text;
+alter table public.community_posts add column if not exists video_id text;
+alter table public.community_posts add column if not exists video_title text;
+alter table public.community_posts add column if not exists video_category text;
+alter table public.community_posts add column if not exists video_donor_name text;
+alter table public.community_posts add column if not exists video_donor_batch text;
+alter table public.community_posts add column if not exists is_featured_story boolean not null default false;
+alter table public.community_posts add column if not exists is_published boolean not null default true;
+alter table public.community_posts add column if not exists show_in_feed boolean not null default true;
 
 create table if not exists public.donation_camps (
   id text primary key,
@@ -543,7 +552,7 @@ do $$
 begin
   alter table public.community_posts drop constraint if exists chk_posts_type;
   alter table public.community_posts add constraint chk_posts_type
-    check (post_type in ('story','achievement','volunteer','discussion','announcement','certificate','general')) not valid;
+    check (post_type in ('story','achievement','volunteer','discussion','announcement','certificate','video_story','general')) not valid;
 exception when duplicate_object or check_violation then null;
 end $$;
 
@@ -758,6 +767,9 @@ create index if not exists idx_certs_donor
 
 create index if not exists idx_posts_author
   on public.community_posts (author_id, post_type);
+
+create index if not exists idx_posts_video_stories
+  on public.community_posts (post_type, is_published, is_featured_story, created_at desc);
 
 create index if not exists idx_post_comments_post
   on public.post_comments (post_id, created_at asc);

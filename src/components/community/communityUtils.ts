@@ -70,6 +70,7 @@ export const ALL_POST_TYPE_LABELS: Record<CommunityPostType, string> = {
   discussion: 'Community Discussion',
   announcement: 'Official Announcement',
   certificate: 'Verified Certificate',
+  video_story: 'Video Story',
   general: 'Community Update',
 };
 
