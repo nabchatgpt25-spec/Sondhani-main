@@ -24,6 +24,7 @@ export interface DonorCardProps {
   contactSent?: boolean;
   layout?: 'grid' | 'list';
   index?: number;
+  disableEntranceAnimation?: boolean;
 }
 
 function formatShortDate(dateStr?: string): string {
@@ -51,6 +52,7 @@ export const DonorCard: React.FC<DonorCardProps> = ({
   contactSent = false,
   layout = 'grid',
   index = 0,
+  disableEntranceAnimation = false,
 }) => {
   const uid = useId().replace(/:/g, '');
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -223,17 +225,23 @@ export const DonorCard: React.FC<DonorCardProps> = ({
   }, [donor.fullName, layout]);
   const staggerDelay = Math.min(index, 8) * 0.045;
 
+  const entranceProps = disableEntranceAnimation
+    ? {}
+    : {
+        initial: { opacity: 0, y: 14 },
+        whileInView: { opacity: 1, y: 0 },
+        viewport: { once: true, amount: 0.15 },
+        transition: {
+          duration: 0.4,
+          delay: staggerDelay,
+          ease: [0.16, 1, 0.3, 1] as const,
+        },
+      };
+
   return (
     <motion.div
       ref={cardRef}
-      initial={{ opacity: 0, y: 14 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.15 }}
-      transition={{
-        duration: 0.4,
-        delay: staggerDelay,
-        ease: [0.16, 1, 0.3, 1],
-      }}
+      {...entranceProps}
       onPointerMove={handlePointerMove}
       onPointerEnter={() => setHovered(true)}
       onPointerLeave={() => setHovered(false)}

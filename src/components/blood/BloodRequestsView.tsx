@@ -264,6 +264,39 @@ export const BloodRequestsView: React.FC<BloodRequestsViewProps> = ({
     };
   }, [requests]);
 
+  const urgencyCounts = useMemo(() => {
+    const counts: Record<UrgencyLevel | 'ALL', number> = {
+      ALL: 0,
+      critical: 0,
+      urgent: 0,
+      normal: 0,
+    };
+    const q = query.trim().toLowerCase();
+    for (const req of requests || []) {
+      if (selectedGroup !== 'ALL' && req.bloodGroup !== selectedGroup) continue;
+      if (onlyMyPledges && !req.hasPledged) continue;
+      if (
+        showOpenOnly &&
+        (req.status === 'fulfilled' || req.status === 'rejected' || req.status === 'expired')
+      ) {
+        continue;
+      }
+      if (q) {
+        const hay = `${req.bloodGroup} ${req.hospitalLocation} ${req.requesterName} ${req.additionalInfo || ''}`.toLowerCase();
+        if (!hay.includes(q)) continue;
+      }
+      counts.ALL += 1;
+      if (req.urgency === 'critical' || req.urgency === 'urgent' || req.urgency === 'normal') {
+        counts[req.urgency] += 1;
+      }
+    }
+    return counts;
+  }, [requests, selectedGroup, showOpenOnly, onlyMyPledges, query]);
+
+  const handleToggleUrgency = (level: UrgencyLevel | 'ALL') => {
+    setSelectedUrgency((prev) => (level !== 'ALL' && prev === level ? 'ALL' : level));
+  };
+
   const statsReady = !isLoading || (requests && requests.length > 0);
   const animatedOpen = useStaggeredCountUp(summary.openCount, statsReady, 0);
   const animatedCritical = useStaggeredCountUp(summary.criticalCount, statsReady, 140);
@@ -1028,13 +1061,52 @@ export const BloodRequestsView: React.FC<BloodRequestsViewProps> = ({
           </div>
 
           {/* Horizontal Swipeable Quick-Filter Chips (Urgency + Open Only + Reset) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3">
+          <div
+            role="group"
+            aria-label="Filter requests by urgency status"
+            className="flex items-center gap-1.5 overflow-x-auto no-scrollbar -mx-3 px-3"
+          >
             {(
               [
-                { id: 'ALL', label: 'All' },
-                { id: 'critical', label: 'Emergency' },
-                { id: 'urgent', label: 'Urgent' },
-                { id: 'normal', label: 'Normal' },
+                {
+                  id: 'ALL',
+                  label: 'All',
+                  activeClass: 'bg-[#2A1E24] dark:bg-white text-white dark:text-[#12171E] shadow-xs',
+                  idleClass:
+                    'bg-white/80 dark:bg-white/8 text-[#3A2E34] dark:text-[#D4D8D5] border border-white/95 dark:border-white/12',
+                  countActiveClass: 'bg-white/20 dark:bg-[#12171E]/15 text-current',
+                  countIdleClass: 'bg-[#EFECE5] dark:bg-white/10 text-[#52434A] dark:text-[#CBD2D0]',
+                },
+                {
+                  id: 'critical',
+                  label: 'Critical',
+                  activeClass:
+                    'bg-[#B91C32] dark:bg-rose-600 text-white shadow-[0_4px_12px_-4px_rgba(185,28,50,0.45)]',
+                  idleClass:
+                    'bg-white/85 dark:bg-white/8 text-[#8E1128] dark:text-rose-200 border border-[#F3C9D4] dark:border-rose-500/25',
+                  countActiveClass: 'bg-white/20 text-white',
+                  countIdleClass: 'bg-[#FAD4DC]/80 dark:bg-rose-950/70 text-[#8E1128] dark:text-rose-200',
+                },
+                {
+                  id: 'urgent',
+                  label: 'Urgent',
+                  activeClass:
+                    'bg-[#B45309] dark:bg-amber-600 text-white shadow-[0_4px_12px_-4px_rgba(180,83,9,0.4)]',
+                  idleClass:
+                    'bg-white/85 dark:bg-white/8 text-[#9A4A0D] dark:text-amber-200 border border-[#F5D8A8] dark:border-amber-500/25',
+                  countActiveClass: 'bg-white/20 text-white',
+                  countIdleClass: 'bg-[#FDE4BA]/85 dark:bg-amber-950/70 text-[#9A4A0D] dark:text-amber-200',
+                },
+                {
+                  id: 'normal',
+                  label: 'Normal',
+                  activeClass:
+                    'bg-[#1E4A8A] dark:bg-sky-600 text-white shadow-[0_4px_12px_-4px_rgba(30,74,138,0.4)]',
+                  idleClass:
+                    'bg-white/85 dark:bg-white/8 text-[#1E4A8A] dark:text-sky-200 border border-[#C6DCF7] dark:border-sky-500/25',
+                  countActiveClass: 'bg-white/20 text-white',
+                  countIdleClass: 'bg-[#D8E8FC]/85 dark:bg-sky-950/70 text-[#1E4A8A] dark:text-sky-200',
+                },
               ] as const
             ).map((opt) => {
               const active = selectedUrgency === opt.id;
@@ -1042,17 +1114,34 @@ export const BloodRequestsView: React.FC<BloodRequestsViewProps> = ({
                 <button
                   key={opt.id}
                   type="button"
-                  onClick={() => setSelectedUrgency(opt.id)}
-                  className={`h-[30px] px-3 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1 transition-all whitespace-nowrap shrink-0 active:scale-95 ${
-                    active
-                      ? 'bg-[#2A1E24] dark:bg-white text-white dark:text-[#12171E] shadow-xs'
-                      : 'bg-white/80 dark:bg-white/8 text-[#3A2E34] dark:text-[#D4D8D5] border border-white/95 dark:border-white/12'
+                  aria-pressed={active}
+                  onClick={() => handleToggleUrgency(opt.id)}
+                  className={`h-[30px] pl-2.5 pr-1.5 rounded-full text-[11.5px] font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 active:scale-95 ${
+                    active ? opt.activeClass : opt.idleClass
                   }`}
                 >
                   {opt.id === 'critical' && (
-                    <Zap className={`w-3 h-3 ${active ? 'text-[#FF758F]' : 'text-[#C81E37]'}`} />
+                    <Zap className="w-3 h-3 fill-current shrink-0" />
+                  )}
+                  {opt.id === 'urgent' && (
+                    <AlertTriangle className="w-3 h-3 shrink-0" />
+                  )}
+                  {opt.id === 'normal' && (
+                    <span
+                      aria-hidden="true"
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        active ? 'bg-white' : 'bg-[#1E4A8A] dark:bg-sky-300'
+                      }`}
+                    />
                   )}
                   <span>{opt.label}</span>
+                  <span
+                    className={`min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-bold inline-flex items-center justify-center tabular-nums ${
+                      active ? opt.countActiveClass : opt.countIdleClass
+                    }`}
+                  >
+                    {urgencyCounts[opt.id]}
+                  </span>
                 </button>
               );
             })}
@@ -1147,6 +1236,113 @@ export const BloodRequestsView: React.FC<BloodRequestsViewProps> = ({
                 </option>
               </select>
               <ChevronDown className="w-4 h-4 text-[#3F3139] dark:text-[#9BA6A3] absolute right-3.5 pointer-events-none" />
+            </div>
+          </div>
+
+          {/* Quick-Filter Toggle Bar (Urgency Status) */}
+          <div className="flex items-center justify-between gap-3">
+            <div
+              role="group"
+              aria-label="Filter requests by urgency status"
+              className="inline-flex items-center gap-1 p-1 rounded-full bg-white/78 dark:bg-[#12171E]/85 backdrop-blur-xl border border-white/95 dark:border-white/12 shadow-[0_8px_20px_-10px_rgba(145,42,68,0.14),inset_0_1px_0_rgba(255,255,255,0.96)]"
+            >
+              {(
+                [
+                  {
+                    id: 'ALL',
+                    label: 'All Statuses',
+                    activeClass:
+                      'bg-[#2A1E24] dark:bg-white text-white dark:text-[#12171E] shadow-xs',
+                    idleClass:
+                      'text-[#3A2E34] dark:text-[#D4D8D5] hover:bg-[#F7EEF1] dark:hover:bg-white/8',
+                    badgeActive: 'bg-white/20 dark:bg-[#12171E]/15 text-current',
+                    badgeIdle: 'bg-[#EFECE5] dark:bg-white/10 text-[#52434A] dark:text-[#CBD2D0]',
+                  },
+                  {
+                    id: 'critical',
+                    label: 'Critical',
+                    activeClass:
+                      'bg-[linear-gradient(180deg,#C81E37_0%,#9E1329_100%)] text-white shadow-[0_6px_14px_-4px_rgba(185,28,50,0.48)]',
+                    idleClass:
+                      'text-[#8E1128] dark:text-rose-200 hover:bg-[#FAD4DC]/55 dark:hover:bg-rose-950/50',
+                    badgeActive: 'bg-white/22 text-white',
+                    badgeIdle: 'bg-[#FAD4DC]/80 dark:bg-rose-950/70 text-[#8E1128] dark:text-rose-200',
+                  },
+                  {
+                    id: 'urgent',
+                    label: 'Urgent',
+                    activeClass:
+                      'bg-[linear-gradient(180deg,#D97706_0%,#B45309_100%)] text-white shadow-[0_6px_14px_-4px_rgba(180,83,9,0.42)]',
+                    idleClass:
+                      'text-[#9A4A0D] dark:text-amber-200 hover:bg-[#FDE4BA]/60 dark:hover:bg-amber-950/50',
+                    badgeActive: 'bg-white/22 text-white',
+                    badgeIdle: 'bg-[#FDE4BA]/85 dark:bg-amber-950/70 text-[#9A4A0D] dark:text-amber-200',
+                  },
+                  {
+                    id: 'normal',
+                    label: 'Normal',
+                    activeClass:
+                      'bg-[linear-gradient(180deg,#2563EB_0%,#1E4A8A_100%)] text-white shadow-[0_6px_14px_-4px_rgba(30,74,138,0.42)]',
+                    idleClass:
+                      'text-[#1E4A8A] dark:text-sky-200 hover:bg-[#D8E8FC]/60 dark:hover:bg-sky-950/50',
+                    badgeActive: 'bg-white/22 text-white',
+                    badgeIdle: 'bg-[#D8E8FC]/85 dark:bg-sky-950/70 text-[#1E4A8A] dark:text-sky-200',
+                  },
+                ] as const
+              ).map((opt) => {
+                const active = selectedUrgency === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleToggleUrgency(opt.id)}
+                    className={`h-[30px] pl-3 pr-2 rounded-full text-[12px] font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap shrink-0 cursor-pointer active:scale-[0.98] ${
+                      active ? opt.activeClass : opt.idleClass
+                    }`}
+                  >
+                    {opt.id === 'critical' && (
+                      <Zap className="w-3.5 h-3.5 fill-current shrink-0" />
+                    )}
+                    {opt.id === 'urgent' && (
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                    )}
+                    {opt.id === 'normal' && (
+                      <span
+                        aria-hidden="true"
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          active ? 'bg-white' : 'bg-[#2563EB] dark:bg-sky-300'
+                        }`}
+                      />
+                    )}
+                    <span>{opt.label}</span>
+                    <span
+                      className={`min-w-[20px] h-[18px] px-1.5 rounded-full text-[10.5px] font-bold inline-flex items-center justify-center tabular-nums ${
+                        active ? opt.badgeActive : opt.badgeIdle
+                      }`}
+                    >
+                      {urgencyCounts[opt.id]}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-3 text-[12px] text-[#5B4D54] dark:text-[#9BA6A3] font-medium">
+              <span className="tabular-nums">
+                Showing <strong className="text-[#221921] dark:text-white">{filtered.length}</strong>{' '}
+                {filtered.length === 1 ? 'request' : 'requests'}
+              </span>
+              {selectedUrgency !== 'ALL' && (
+                <button
+                  type="button"
+                  onClick={() => setSelectedUrgency('ALL')}
+                  className="inline-flex items-center gap-1 text-[#9E162B] dark:text-[#FF758F] hover:underline font-semibold cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                  <span>Clear</span>
+                </button>
+              )}
             </div>
           </div>
 

@@ -32,6 +32,7 @@ import type {
   SiteSettings,
 } from '../../types';
 import { uploadMediaFile } from '../../utils/uploadImage';
+import { DEFAULT_UNIT_NAME_BN, DEFAULT_UNIT_NAME_EN } from '../../data/defaultSiteContent';
 
 type CmsSubTab =
   | 'executive'
@@ -1531,6 +1532,128 @@ export const SuperAdminCmsStudio: React.FC<SuperAdminCmsStudioProps> = ({
           {/* Hero, Brand & Helpline */}
           <div className="p-5 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] space-y-4">
             <h3 className="font-display text-base font-bold">Hero Banner, Brand &amp; Unit Office Coordinates</h3>
+
+            <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-bold text-[var(--text-primary)]">Hero Section Layout View</p>
+                <p className="text-[11px] text-[var(--text-muted)]">
+                  Switch live between the Present centered spotlight design and the Previous editorial split photo layout.
+                </p>
+              </div>
+              <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateDraft((prev) => ({
+                      ...prev,
+                      homepage: { ...prev.homepage, heroViewVariant: 'centered' },
+                    }))
+                  }
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    (draft.homepage.heroViewVariant ?? 'centered') === 'centered'
+                      ? 'bg-[#D31D22] text-white'
+                      : 'text-[var(--text-muted)] hover:bg-[var(--bg-inset)]'
+                  }`}
+                >
+                  Present (Centered)
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    updateDraft((prev) => ({
+                      ...prev,
+                      homepage: { ...prev.homepage, heroViewVariant: 'editorial_split' },
+                    }))
+                  }
+                  className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    draft.homepage.heroViewVariant === 'editorial_split'
+                      ? 'bg-[#761D32] text-white'
+                      : 'text-[var(--text-muted)] hover:bg-[var(--bg-inset)]'
+                  }`}
+                >
+                  Previous (Split Photo)
+                </button>
+              </div>
+            </div>
+
+            <div className="p-3.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs font-bold text-[var(--text-primary)]">Official Unit Name &amp; Language</p>
+                  <p className="text-[11px] text-[var(--text-muted)]">
+                    Choose whether Bangla or English is displayed across the Hero and Footer, and edit either official name.
+                  </p>
+                </div>
+                <div className="inline-flex items-center gap-1 p-1 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] shrink-0">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateDraft((prev) => ({
+                        ...prev,
+                        homepage: { ...prev.homepage, unitNameLanguage: 'bn' },
+                      }))
+                    }
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      (draft.homepage.unitNameLanguage ?? 'bn') === 'bn'
+                        ? 'bg-[#D31D22] text-white'
+                        : 'text-[var(--text-muted)] hover:bg-[var(--bg-inset)]'
+                    }`}
+                    style={{ fontFamily: "'Noto Sans Bengali', 'Inter', sans-serif" }}
+                  >
+                    বাংলা
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      updateDraft((prev) => ({
+                        ...prev,
+                        homepage: { ...prev.homepage, unitNameLanguage: 'en' },
+                      }))
+                    }
+                    className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      draft.homepage.unitNameLanguage === 'en'
+                        ? 'bg-[#761D32] text-white'
+                        : 'text-[var(--text-muted)] hover:bg-[var(--bg-inset)]'
+                    }`}
+                  >
+                    English
+                  </button>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold opacity-75">Unit Name (Bangla)</span>
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={draft.homepage.unitNameBn ?? DEFAULT_UNIT_NAME_BN}
+                    onChange={(e) =>
+                      updateDraft((prev) => ({
+                        ...prev,
+                        homepage: { ...prev.homepage, unitNameBn: e.target.value },
+                      }))
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
+                    style={{ fontFamily: "'Noto Sans Bengali', 'Inter', sans-serif" }}
+                  />
+                </label>
+                <label className="block space-y-1">
+                  <span className="text-[11px] font-semibold opacity-75">Unit Name (English)</span>
+                  <input
+                    type="text"
+                    maxLength={160}
+                    value={draft.homepage.unitNameEn ?? DEFAULT_UNIT_NAME_EN}
+                    onChange={(e) =>
+                      updateDraft((prev) => ({
+                        ...prev,
+                        homepage: { ...prev.homepage, unitNameEn: e.target.value },
+                      }))
+                    }
+                    className="w-full px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-xs"
+                  />
+                </label>
+              </div>
+            </div>
 
             <CmsImageField
               label="Homepage Hero Featured Photo"

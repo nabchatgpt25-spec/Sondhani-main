@@ -8,6 +8,7 @@ import {
   AvailabilityStatus,
   BloodGroup,
   BloodRequest,
+  BrandNameLanguage,
   Certificate,
   CommunityPost,
   CommunityPostType,
@@ -20,6 +21,7 @@ import {
   NoticeSeverity,
   PostVisibility,
   ReactionType,
+  HeroViewVariant,
   ReportReason,
   RequestStatus,
   SiteContent,
@@ -29,12 +31,12 @@ import {
   UserRole,
 } from './types';
 import { DEFAULT_SITE_SETTINGS } from './data/mockData';
-import { DEFAULT_SITE_CONTENT, mergeSiteContent } from './data/defaultSiteContent';
+import { DEFAULT_SITE_CONTENT, getActiveUnitName, mergeSiteContent } from './data/defaultSiteContent';
 import { parseAuthCallbackFromUrl, stripAuthCallbackParams } from './utils/authUrl';
 import { cacheBootstrap, getCachedBootstrap } from './utils/offlineCache';
 import { clearSavedAuthSession, loadSavedAuthToken, saveAuthSession } from './utils/authSession';
 import { buildFontFamilyStack } from './utils/designSystem';
-import { isStaffRole } from './utils/rolePermissions';
+import { canSwitchHeroView, isStaffRole } from './utils/rolePermissions';
 
 // Layout & Auth components
 import { Navbar } from './components/common/Navbar';
@@ -82,6 +84,20 @@ import { CommunityView } from './components/community/CommunityView';
 import { LeaderboardView } from './components/leaderboard/LeaderboardView';
 import { CampsView } from './components/camps/CampsView';
 import { AdminDashboardView } from './components/admin/AdminDashboardView';
+import { InlineLiveEditor } from './components/studio/InlineLiveEditor';
+import {
+  ModuleMaintenanceNotice,
+  PageBlockRenderer,
+  ScheduledCampaignOverlays,
+} from './components/studio/StudioPublicRenderers';
+import type {
+  CrudTableName,
+  PermissionActions,
+  PermissionModuleKey,
+  StudioContentBundle,
+  StudioFullState,
+  StudioPublicPayload,
+} from './types/studio';
 import {
   AboutView,
   ContactHelpView,
@@ -122,6 +138,7 @@ function normalizeTab(raw: string | null): string {
   const cleaned = raw.trim();
   if (cleaned === 'find-blood') return 'find_blood';
   if (cleaned === 'emergency_requests') return 'blood_requests';
+  if (cleaned.startsWith('page:') && cleaned.length > 5) return cleaned;
   return VALID_TABS.has(cleaned) ? cleaned : 'not_found';
 }
 
@@ -216,9 +233,20 @@ export default function App() {
   const [notices, setNotices] = useState<Notice[]>([]);
   const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
   const [siteContent, setSiteContent] = useState<SiteContent>(DEFAULT_SITE_CONTENT);
+  const [isSwitchingHeroView, setIsSwitchingHeroView] = useState(false);
+  const [isUpdatingUnitName, setIsUpdatingUnitName] = useState(false);
   const [statsSummary, setStatsSummary] = useState<StatsSummary | undefined>(undefined);
   const [userActivityLogs, setUserActivityLogs] = useState<UserActivityLog[]>([]);
   const [adminAuditLogs, setAdminAuditLogs] = useState<AdminAuditLog[]>([]);
+  const [studioPublic, setStudioPublic] = useState<StudioPublicPayload | null>(null);
+  const [studioState, setStudioState] = useState<StudioFullState | null>(null);
+  const [myStudioPermissions, setMyStudioPermissions] = useState<
+    Partial<Record<PermissionModuleKey, PermissionActions>>
+  >({});
+  const [studioUndoStack, setStudioUndoStack] = useState<StudioContentBundle[]>([]);
+  const [studioRedoStack, setStudioRedoStack] = useState<StudioContentBundle[]>([]);
+  const [inlineEditorOpen, setInlineEditorOpen] = useState(false);
+  const [inlineEditorSlug, setInlineEditorSlug] = useState<string | undefined>(undefined);
 
   // Modals state
   const [isRequestModalOpen, setIsRequestModalOpen] = useState(false);
@@ -1281,6 +1309,92 @@ export default function App() {
     loadSuperAdminOverview();
   };
 
+  // Super Admin & General Secretary: Toggle Hero Section between Present and Previous views
+  const handleSwitchHeroView = async (variant: HeroViewVariant) => {
+    setIsSwitchingHeroView(true);
+    try {
+      const res = await fetch('/api/admin/hero-view', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify({ variant }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Unable to switch homepage hero view.');
+        return;
+      }
+      setSiteContent((prev) =>
+        mergeSiteContent(
+          data.siteContent ?? {
+            ...prev,
+            homepage: {
+              ...prev.homepage,
+              heroViewVariant: variant,
+            },
+          }
+        )
+      );
+      showToast(
+        variant === 'editorial_split'
+          ? 'Hero view switched to Previous (Editorial Split Photo).'
+          : 'Hero view switched to Present (Centered Spotlight).'
+      );
+    } catch {
+      showToast('Network error while switching homepage hero view.');
+    } finally {
+      setIsSwitchingHeroView(false);
+    }
+  };
+
+  // Super Admin & General Secretary: Update Official Unit Name (Bangla/English) & Active Language
+  const handleUpdateUnitName = async (payload: {
+    language?: BrandNameLanguage;
+    unitNameBn?: string;
+    unitNameEn?: string;
+  }): Promise<boolean> => {
+    setIsUpdatingUnitName(true);
+    try {
+      const res = await fetch('/api/admin/unit-name', {
+        method: 'PATCH',
+        credentials: 'same-origin',
+        headers: authHeaders({ 'Content-Type': 'application/json' }),
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        showToast(data?.error || 'Unable to update official unit name.');
+        return false;
+      }
+      setSiteContent((prev) =>
+        mergeSiteContent(
+          data.siteContent ?? {
+            ...prev,
+            homepage: {
+              ...prev.homepage,
+              ...(payload.language ? { unitNameLanguage: payload.language } : {}),
+              ...(payload.unitNameBn !== undefined ? { unitNameBn: payload.unitNameBn } : {}),
+              ...(payload.unitNameEn !== undefined ? { unitNameEn: payload.unitNameEn } : {}),
+            },
+          }
+        )
+      );
+      if (payload.unitNameBn !== undefined || payload.unitNameEn !== undefined) {
+        showToast('Official unit names saved.');
+      } else if (payload.language === 'bn') {
+        showToast('Unit name language switched to Bangla.');
+      } else if (payload.language === 'en') {
+        showToast('Unit name language switched to English.');
+      }
+      return true;
+    } catch {
+      showToast('Network error while updating official unit name.');
+      return false;
+    } finally {
+      setIsUpdatingUnitName(false);
+    }
+  };
+
   // Super Admin: Role & Account Status
   const handleChangeUserRole = async (donorId: string, role: UserRole) => {
     const res = await fetch(`/api/super-admin/users/${encodeURIComponent(donorId)}/role`, {
@@ -1367,7 +1481,43 @@ export default function App() {
     loadSuperAdminOverview();
   };
 
+  const handleCreateRecord = async (
+    table: CrudTableName,
+    payload: Record<string, unknown>
+  ): Promise<boolean> => {
+    const res = await fetch(`/api/super-admin/records/${encodeURIComponent(table)}`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify(payload),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      showToast(data?.error || 'Failed to create record.');
+      return false;
+    }
+    showToast(`Created new record in ${table}.`);
+    refreshStats();
+    loadSuperAdminOverview();
+    return true;
+  };
+
   const handleDeleteRecord = async (table: string, id: string) => {
+    // Prefer soft-delete into Recycle Bin so deletions remain recoverable for 30 days
+    const softRes = await fetch('/api/studio/recycle-bin/soft-delete', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ table, id }),
+    });
+    if (softRes.ok) {
+      const softData = await softRes.json().catch(() => ({}));
+      if (softData?.studio) setStudioState(softData.studio);
+      showToast(`Moved record ${id} to Recycle Bin (recoverable for 30 days).`);
+      refreshStats();
+      loadSuperAdminOverview();
+      return;
+    }
     const res = await fetch(`/api/super-admin/records/${encodeURIComponent(table)}/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       credentials: 'same-origin',
@@ -1382,6 +1532,129 @@ export default function App() {
     refreshStats();
     loadSuperAdminOverview();
   };
+
+  // Load Zero-Code Studio public config & full state for staff
+  const refreshStudioPublic = useCallback(async () => {
+    try {
+      const res = await fetch('/api/studio/public', { credentials: 'same-origin' });
+      if (res.ok) {
+        const data = await res.json();
+        setStudioPublic(data);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
+  const refreshStudioState = useCallback(async () => {
+    if (!authUser || !isStaffRole(authUser.role)) return;
+    try {
+      const res = await fetch('/api/studio/state', {
+        credentials: 'same-origin',
+        headers: authHeaders(),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.studio) setStudioState(data.studio);
+        if (data.myPermissions) setMyStudioPermissions(data.myPermissions);
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, [authUser, accessToken]);
+
+  useEffect(() => {
+    void refreshStudioPublic();
+  }, [refreshStudioPublic]);
+
+  useEffect(() => {
+    if (authUser && isStaffRole(authUser.role)) {
+      void refreshStudioState();
+    } else {
+      setStudioState(null);
+      setMyStudioPermissions({});
+    }
+  }, [authUser, refreshStudioState]);
+
+  const handleUpdateStudioDraft = (updater: (prev: StudioContentBundle) => StudioContentBundle) => {
+    setStudioState((prev) => {
+      if (!prev) return prev;
+      const nextDraft = updater(prev.draft);
+      setStudioUndoStack((stk) => [...stk.slice(-24), prev.draft]);
+      setStudioRedoStack([]);
+      return {
+        ...prev,
+        draft: nextDraft,
+        hasUnpublishedChanges: true,
+      };
+    });
+  };
+
+  const handleStudioUndo = () => {
+    setStudioUndoStack((stk) => {
+      if (stk.length === 0 || !studioState) return stk;
+      const previous = stk[stk.length - 1];
+      setStudioRedoStack((r) => [...r, studioState.draft]);
+      setStudioState((cur) => (cur ? { ...cur, draft: previous, hasUnpublishedChanges: true } : cur));
+      return stk.slice(0, -1);
+    });
+  };
+
+  const handleStudioRedo = () => {
+    setStudioRedoStack((stk) => {
+      if (stk.length === 0 || !studioState) return stk;
+      const next = stk[stk.length - 1];
+      setStudioUndoStack((u) => [...u, studioState.draft]);
+      setStudioState((cur) => (cur ? { ...cur, draft: next, hasUnpublishedChanges: true } : cur));
+      return stk.slice(0, -1);
+    });
+  };
+
+  const handleSaveStudioDraft = async () => {
+    if (!studioState) return;
+    const res = await fetch('/api/studio/draft', {
+      method: 'PUT',
+      credentials: 'same-origin',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ draft: studioState.draft }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.studio) {
+      setStudioState(data.studio);
+      showToast('Draft saved safely.');
+    } else {
+      showToast(data?.error || 'Could not save draft.');
+    }
+  };
+
+  const handlePublishStudio = async (note?: string) => {
+    if (!studioState) return;
+    const res = await fetch('/api/studio/publish', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: authHeaders({ 'Content-Type': 'application/json' }),
+      body: JSON.stringify({ draft: studioState.draft, note }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.studio) {
+      setStudioState(data.studio);
+      void refreshStudioPublic();
+      showToast(`Published live v${data.studio.publishedVersionNumber}.`);
+    } else {
+      showToast(data?.error || 'Publish failed.');
+    }
+  };
+
+  const activeFeatureFlag = studioPublic?.published.featureFlags.find((f) => f.key === activeTab);
+  const isBlockedByFeatureFlag =
+    Boolean(activeFeatureFlag) &&
+    authUser?.role !== 'super_admin' &&
+    (activeFeatureFlag!.mode === 'maintenance' ||
+      activeFeatureFlag!.mode === 'hidden' ||
+      (activeFeatureFlag!.mode === 'staff_only' && !isStaffRole(authUser?.role)));
+  const activeCustomPage = activeTab.startsWith('page:')
+    ? studioPublic?.published.customPages.find((p) => p.slug === activeTab.slice(5)) || null
+    : null;
 
   // Community Social Network (server-authoritative & authenticated)
   const handleReactPost = async (postId: string, reactionType: ReactionType) => {
@@ -2082,14 +2355,67 @@ export default function App() {
         )
       )}
 
+      {/* Scheduled Studio Banners / Slide-Ins / Modals */}
+      {studioPublic?.published.scheduledCampaigns && activeTab !== 'admin' && (
+        <ScheduledCampaignOverlays
+          campaigns={studioPublic.published.scheduledCampaigns}
+          currentTab={activeTab}
+          isSignedIn={Boolean(authUser)}
+          onNavigate={(tab) => navigateTab(tab)}
+        />
+      )}
+
       {/* Main View Area */}
       <main className={`relative z-10 flex-1 flex flex-col ${isFindBloodPage || isBloodRequestsPage ? 'pb-0' : activeTab === 'home' ? 'pb-16 md:pb-0' : 'pb-20 md:pb-8'}`}>
-        {activeTab === 'home' && (
-          <div>
+        {isBlockedByFeatureFlag && activeFeatureFlag && (
+          <ModuleMaintenanceNotice
+            title={activeFeatureFlag.label}
+            message={
+              activeFeatureFlag.mode === 'staff_only'
+                ? 'This module is currently restricted to authorized Sondhani staff.'
+                : activeFeatureFlag.mode === 'hidden'
+                  ? 'This section is currently hidden.'
+                  : activeFeatureFlag.maintenanceMessage || 'This module is temporarily under maintenance.'
+            }
+            mode={activeFeatureFlag.mode as 'maintenance' | 'staff_only' | 'hidden'}
+            onGoHome={() => navigateTab('home')}
+          />
+        )}
+
+        {activeTab.startsWith('page:') && (
+          activeCustomPage ? (
+            <PageBlockRenderer
+              page={activeCustomPage}
+              forms={studioPublic?.published.customForms || []}
+              collections={studioPublic?.published.customCollections || []}
+              collectionItems={studioPublic?.collectionItems || []}
+              accessToken={accessToken}
+              isSignedIn={Boolean(authUser)}
+              onNavigate={(tab) => navigateTab(tab)}
+              onRequireAuth={() => setIsAuthModalOpen(true)}
+            />
+          ) : (
+            <NotFoundView
+              requestedPath={`?tab=${activeTab}`}
+              onNavigate={(tab) => navigateTab(tab)}
+            />
+          )
+        )}
+
+        {!isBlockedByFeatureFlag && activeTab === 'home' && (
+          <div className="overflow-x-clip">
             <HeroSection
               siteSettings={siteSettings}
               homepageContent={siteContent.homepage}
               statsSummary={statsSummary}
+              canSwitchView={canSwitchHeroView(authUser?.role)}
+              isSwitchingView={isSwitchingHeroView}
+              onSwitchView={(variant) => {
+                void handleSwitchHeroView(variant);
+              }}
+              onSwitchLanguage={(lang) => {
+                void handleUpdateUnitName({ language: lang });
+              }}
               onFindBlood={() => {
                 setFindBloodInitialGroup('ALL');
                 navigateTab('find_blood');
@@ -2195,7 +2521,7 @@ export default function App() {
           </div>
         )}
 
-        {(activeTab === 'find-blood' || activeTab === 'find_blood') && (
+        {!isBlockedByFeatureFlag && (activeTab === 'find-blood' || activeTab === 'find_blood') && (
           <FindBloodView
             donors={donors}
             isLoading={isBootstrapping}
@@ -2210,7 +2536,7 @@ export default function App() {
           />
         )}
 
-        {(activeTab === 'blood_requests' || activeTab === 'emergency_requests') && (
+        {!isBlockedByFeatureFlag && (activeTab === 'blood_requests' || activeTab === 'emergency_requests') && (
           <BloodRequestsView
             requests={requests}
             isLoading={isBootstrapping}
@@ -2307,7 +2633,7 @@ export default function App() {
             </div>
           ))}
 
-        {activeTab === 'community' && (
+        {!isBlockedByFeatureFlag && activeTab === 'community' && (
           <CommunityView
             posts={posts}
             donors={donors}
@@ -2341,7 +2667,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'leaderboard' && (
+        {!isBlockedByFeatureFlag && activeTab === 'leaderboard' && (
           <LeaderboardView
             donors={donors}
             statsSummary={statsSummary}
@@ -2350,7 +2676,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'camps' && (
+        {!isBlockedByFeatureFlag && activeTab === 'camps' && (
           <CampsView
             camps={camps}
             currentDonor={currentDonor}
@@ -2398,15 +2724,53 @@ export default function App() {
             onPreviewSiteContent={setSiteContent}
             onSaveSiteContent={handleSaveSiteContent}
             onResetSiteContent={handleResetSiteContent}
+            onSwitchHeroView={handleSwitchHeroView}
+            isSwitchingHeroView={isSwitchingHeroView}
+            onUpdateUnitName={handleUpdateUnitName}
+            isUpdatingUnitName={isUpdatingUnitName}
             onChangeUserRole={handleChangeUserRole}
             onChangeUserStatus={handleChangeUserStatus}
             onBroadcastNotification={handleBroadcastNotification}
             onEditRecord={handleEditRecord}
             onDeleteRecord={handleDeleteRecord}
+            onCreateRecord={handleCreateRecord}
+            studioState={studioState}
+            myStudioPermissions={myStudioPermissions}
+            onUpdateStudioDraft={handleUpdateStudioDraft}
+            onSaveStudioDraft={handleSaveStudioDraft}
+            onPublishStudio={handlePublishStudio}
+            onOpenInlineEditor={(slug) => {
+              setInlineEditorSlug(slug);
+              setInlineEditorOpen(true);
+            }}
+            onStudioReplaced={(next) => {
+              setStudioState(next);
+              void refreshStudioPublic();
+            }}
+            onNotify={showToast}
           />
         )}
 
-        {activeTab === 'our_works' && (
+        {inlineEditorOpen && studioState && (
+          <InlineLiveEditor
+            draft={studioState.draft}
+            collectionItems={studioState.collectionItems}
+            initialPageSlug={inlineEditorSlug}
+            hasUnsavedChanges={studioState.hasUnpublishedChanges}
+            publishedVersionNumber={studioState.publishedVersionNumber}
+            canUndo={studioUndoStack.length > 0}
+            canRedo={studioRedoStack.length > 0}
+            onUndo={handleStudioUndo}
+            onRedo={handleStudioRedo}
+            onUpdateDraft={handleUpdateStudioDraft}
+            onSaveDraft={handleSaveStudioDraft}
+            onPublish={handlePublishStudio}
+            onExit={() => setInlineEditorOpen(false)}
+            accessToken={accessToken}
+          />
+        )}
+
+        {!isBlockedByFeatureFlag && activeTab === 'our_works' && (
           <OurWorksView
             initialPillar={selectedWorkPillar}
             focusedWorkId={focusedWorkId}
@@ -2416,7 +2780,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'leadership' && (
+        {!isBlockedByFeatureFlag && activeTab === 'leadership' && (
           <CommitteeDirectoryView
             initialCommittee={selectedCommittee}
             executiveMembers={siteContent.executiveCommittee}
@@ -2434,14 +2798,14 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'events_news' && (
+        {!isBlockedByFeatureFlag && activeTab === 'events_news' && (
           <EventsNewsArchiveView
             events={siteContent.eventsAndNews}
             onNavigate={(tab) => navigateTab(tab)}
           />
         )}
 
-        {activeTab === 'about' && (
+        {!isBlockedByFeatureFlag && activeTab === 'about' && (
           <AboutView
             siteSettings={siteSettings}
             siteContent={siteContent}
@@ -2461,7 +2825,7 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'contact' && (
+        {!isBlockedByFeatureFlag && activeTab === 'contact' && (
           <ContactHelpView
             siteSettings={siteSettings}
             siteContent={siteContent}
@@ -2490,6 +2854,8 @@ export default function App() {
       {!isFindBloodPage && !isBloodRequestsPage && (
         <Footer
           siteSettings={siteSettings}
+          unitName={getActiveUnitName(siteContent.homepage)}
+          customFooterColumns={studioPublic?.published.navigation.footerColumns}
           setCurrentTab={(tab) => {
             navigateTab(tab);
             window.scrollTo({ top: 0, behavior: 'smooth' });

@@ -3,8 +3,10 @@ import {
   AnimatePresence,
   motion,
   useMotionValue,
+  useReducedMotion,
   useSpring,
   useTransform,
+  type Variants,
 } from 'motion/react';
 import {
   Search,
@@ -46,6 +48,57 @@ interface FindBloodViewProps {
   onNavigate?: (tab: string) => void;
 }
 
+const DONOR_ENTRANCE_EASE = [0.16, 1, 0.3, 1] as const;
+const MAX_STAGGER_INDEX = 10;
+
+interface CardStaggerMeta {
+  index: number;
+  viewMode: 'grid' | 'list';
+  reduced: boolean;
+}
+
+const donorGridContainerVariants: Variants = {
+  hidden: { opacity: 0 },
+  visible: {
+    opacity: 1,
+    transition: {
+      duration: 0.18,
+      ease: DONOR_ENTRANCE_EASE,
+    },
+  },
+};
+
+const donorCardItemVariants: Variants = {
+  hidden: ({ viewMode, reduced }: CardStaggerMeta) =>
+    reduced
+      ? { opacity: 0 }
+      : viewMode === 'list'
+        ? { opacity: 0, y: 16, x: -8, scale: 0.99 }
+        : { opacity: 0, y: 22, scale: 0.96 },
+  visible: ({ index, viewMode, reduced }: CardStaggerMeta) => {
+    if (reduced) {
+      return {
+        opacity: 1,
+        transition: { duration: 0.15, ease: 'easeOut' },
+      };
+    }
+    const cappedIndex = Math.min(index, MAX_STAGGER_INDEX);
+    const staggerStep = viewMode === 'list' ? 0.045 : 0.055;
+    const baseDelay = 0.04;
+    return {
+      opacity: 1,
+      y: 0,
+      x: 0,
+      scale: 1,
+      transition: {
+        duration: viewMode === 'list' ? 0.42 : 0.48,
+        delay: baseDelay + cappedIndex * staggerStep,
+        ease: DONOR_ENTRANCE_EASE,
+      },
+    };
+  },
+};
+
 export const FindBloodView: React.FC<FindBloodViewProps> = ({
   donors = [],
   isLoading = false,
@@ -59,6 +112,7 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
   onNavigate,
 }) => {
   const uid = useId().replace(/:/g, '');
+  const prefersReducedMotion = Boolean(useReducedMotion());
 
   const [selectedBloodGroup, setSelectedBloodGroup] = useState<BloodGroup | 'ALL'>(initialBloodGroup);
   const [recipientBloodGroup, setRecipientBloodGroup] = useState<BloodGroup | 'NONE'>('NONE');
@@ -1269,7 +1323,11 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
             className="max-w-lg mx-auto bg-white/82 dark:bg-[#141922]/85 backdrop-blur-xl rounded-[24px] border-white/90"
           />
         ) : (
-          <div
+          <motion.div
+            key={`${viewMode}-${selectedBloodGroup}-${recipientBloodGroup}-${selectedArea}-${selectedBatch}-${sortBy}-${onlyAvailable}-${quickStatusFilter}`}
+            variants={donorGridContainerVariants}
+            initial="hidden"
+            animate="visible"
             className={
               viewMode === 'grid'
                 ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 xl:gap-5'
@@ -1277,17 +1335,24 @@ export const FindBloodView: React.FC<FindBloodViewProps> = ({
             }
           >
             {filteredDonors.map((donor, idx) => (
-              <DonorCard
+              <motion.div
                 key={donor.id}
-                donor={donor}
-                layout={viewMode}
-                index={idx}
-                contactSent={contactedDonorIds.includes(donor.id)}
-                onSelect={onSelectDonor}
-                onContact={onOpenContactModal}
-              />
+                custom={{ index: idx, viewMode, reduced: prefersReducedMotion }}
+                variants={donorCardItemVariants}
+                className="grid h-full"
+              >
+                <DonorCard
+                  donor={donor}
+                  layout={viewMode}
+                  index={idx}
+                  disableEntranceAnimation
+                  contactSent={contactedDonorIds.includes(donor.id)}
+                  onSelect={onSelectDonor}
+                  onContact={onOpenContactModal}
+                />
+              </motion.div>
             ))}
-          </div>
+          </motion.div>
         )}
 
         {/* Desktop Floating Frosted Glass Bottom Dock (lg+ only so MobileNav owns < lg cleanly) */}

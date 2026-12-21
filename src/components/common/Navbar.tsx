@@ -376,8 +376,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                 className="w-9 h-9 sm:w-10 sm:h-10 shadow-[0_6px_16px_-4px_rgba(220,35,35,0.32)]"
                 rounded="rounded-full"
               />
-              <span className="font-display font-extrabold text-[15.5px] sm:text-[17px] tracking-[-0.01em] uppercase text-[#DC2323] dark:text-[#FF6B81] whitespace-nowrap shrink-0">
-                {siteSettings.brandName}
+              <span className="font-jakarta font-black text-[11px] sm:text-[12px] lg:text-[11.5px] xl:text-[13px] leading-[1.15] tracking-[-0.01em] text-[#C41224] dark:text-[#FF6B81] max-w-[180px] sm:max-w-[240px] lg:max-w-[215px] xl:max-w-[260px] whitespace-normal">
+                Sandhani,Shaheed Ziaur Rahman Medical College, Unit
               </span>
             </>
           )}

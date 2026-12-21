@@ -1,6 +1,8 @@
 import React from 'react';
 import { Phone, MapPin, Mail } from 'lucide-react';
 import { SiteSettings } from '../../types';
+import type { FooterColumn } from '../../types/studio';
+import { sanitizeSafeUrl } from '../../utils/studioSecurity';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
 import { SondhaniLogo } from './SondhaniLogo';
 import { Button } from '../ui';
@@ -11,6 +13,8 @@ interface FooterProps {
   onOpenVerifyCert?: () => void;
   onOpenQuickJump?: () => void;
   siteSettings?: SiteSettings;
+  unitName?: string;
+  customFooterColumns?: FooterColumn[];
 }
 
 export const Footer: React.FC<FooterProps> = ({
@@ -19,7 +23,10 @@ export const Footer: React.FC<FooterProps> = ({
   onOpenVerifyCert,
   onOpenQuickJump,
   siteSettings = DEFAULT_SITE_SETTINGS,
+  unitName,
+  customFooterColumns,
 }) => {
+  const displayUnitName = unitName?.trim() || siteSettings.brandName;
   return (
     <footer className="border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] text-sm">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
@@ -29,8 +36,8 @@ export const Footer: React.FC<FooterProps> = ({
             <div className="flex items-center gap-3">
               <SondhaniLogo className="w-11 h-11" rounded="rounded-xl" />
               <div>
-                <h3 className="font-display font-bold text-base tracking-tight text-[var(--text-primary)]">
-                  {siteSettings.brandName}
+                <h3 className="font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif] font-bold text-sm sm:text-[15px] tracking-tight text-[var(--text-primary)] leading-snug">
+                  {displayUnitName}
                 </h3>
                 <p className="text-xs text-[var(--accent-primary)] dark:text-[#F4A5B5] font-medium">
                   {siteSettings.brandSubtext}
@@ -126,6 +133,35 @@ export const Footer: React.FC<FooterProps> = ({
                   </button>
                 </li>
               )}
+              {customFooterColumns &&
+                customFooterColumns.flatMap((col) => col.links).slice(0, 6).map((lnk) => (
+                  <li key={lnk.id}>
+                    {lnk.targetType === 'external_url' ? (
+                      <a
+                        href={sanitizeSafeUrl(lnk.targetValue)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="hover:text-[var(--accent-primary)] dark:hover:text-[#F4A5B5] transition-colors"
+                      >
+                        {lnk.label}
+                      </a>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCurrentTab(
+                            lnk.targetType === 'custom_page'
+                              ? `page:${lnk.targetValue}`
+                              : lnk.targetValue
+                          )
+                        }
+                        className="hover:text-[var(--accent-primary)] dark:hover:text-[#F4A5B5] transition-colors"
+                      >
+                        {lnk.label}
+                      </button>
+                    )}
+                  </li>
+                ))}
               <li>
                 <button
                   type="button"
@@ -169,8 +205,8 @@ export const Footer: React.FC<FooterProps> = ({
         </div>
 
         <div className="pt-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs">
-          <p>
-            © {new Date().getFullYear()} {siteSettings.brandName} · Shaheed Ziaur Rahman Medical College, Bogura.
+          <p className="font-['Manrope','Noto_Sans_Bengali',system-ui,sans-serif]">
+            © {new Date().getFullYear()} {displayUnitName}
           </p>
           <p className="text-[11px] opacity-80">
             Clinical eligibility is always confirmed by physical screening at SZMC Blood Bank.

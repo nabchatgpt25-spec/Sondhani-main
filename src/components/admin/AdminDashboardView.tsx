@@ -34,6 +34,7 @@ import {
   AdminAuditLog,
   AuthUser,
   BloodRequest,
+  BrandNameLanguage,
   Certificate,
   CommunityPost,
   CommunityReport,
@@ -42,6 +43,7 @@ import {
   Donor,
   InternalNotification,
   Notice,
+  HeroViewVariant,
   NoticeSeverity,
   RequestStatus,
   SiteContent,
@@ -50,6 +52,8 @@ import {
   UserRole,
 } from '../../types';
 import {
+  canManageUnitName,
+  canSwitchHeroView,
   getRoleCapabilities,
   getRoleDeskTitle,
   getRoleLabel,
@@ -58,10 +62,19 @@ import {
   isStaffRole,
   isSuperAdminRole,
 } from '../../utils/rolePermissions';
+import { DEFAULT_UNIT_NAME_BN, DEFAULT_UNIT_NAME_EN } from '../../data/defaultSiteContent';
 import { Modal } from '../ui';
 import { SuperAdminSection, SuperAdminStudioPanels } from './SuperAdminStudioPanels';
 import { PremiumAnalyticsOverview, type OverviewTargetTab } from './PremiumAnalyticsOverview';
 import { ExecutiveAdminPanels, type ExecutiveSection } from './ExecutiveAdminPanels';
+import { SuperAdminStudioHub } from '../studio/SuperAdminStudioHub';
+import type {
+  CrudTableName,
+  PermissionActions,
+  PermissionModuleKey,
+  StudioContentBundle,
+  StudioFullState,
+} from '../../types/studio';
 
 type AdminTab =
   | 'overview'
@@ -70,6 +83,7 @@ type AdminTab =
   | 'notices'
   | 'camps'
   | 'donors'
+  | 'studio_hub'
   | ExecutiveSection
   | SuperAdminSection;
 
@@ -142,6 +156,14 @@ interface AdminDashboardViewProps {
   onPreviewSiteContent: (content: SiteContent) => void;
   onSaveSiteContent: (content: SiteContent) => Promise<boolean>;
   onResetSiteContent: () => Promise<void>;
+  onSwitchHeroView?: (variant: HeroViewVariant) => Promise<void>;
+  isSwitchingHeroView?: boolean;
+  onUpdateUnitName?: (payload: {
+    language?: BrandNameLanguage;
+    unitNameBn?: string;
+    unitNameEn?: string;
+  }) => Promise<boolean>;
+  isUpdatingUnitName?: boolean;
   onChangeUserRole: (donorId: string, role: UserRole) => Promise<void>;
   onChangeUserStatus: (donorId: string, accountStatus: AccountStatus) => Promise<void>;
   onBroadcastNotification: (payload: {
@@ -152,6 +174,15 @@ interface AdminDashboardViewProps {
   }) => Promise<void>;
   onEditRecord: (table: any, id: string, updates: Record<string, unknown>) => Promise<void>;
   onDeleteRecord: (table: any, id: string) => Promise<void>;
+  onCreateRecord?: (table: CrudTableName, payload: Record<string, unknown>) => Promise<boolean>;
+  studioState?: StudioFullState | null;
+  myStudioPermissions?: Partial<Record<PermissionModuleKey, PermissionActions>>;
+  onUpdateStudioDraft?: (updater: (prev: StudioContentBundle) => StudioContentBundle) => void;
+  onSaveStudioDraft?: () => Promise<void>;
+  onPublishStudio?: (note?: string) => Promise<void>;
+  onOpenInlineEditor?: (slug?: string) => void;
+  onStudioReplaced?: (next: StudioFullState) => void;
+  onNotify?: (msg: string) => void;
 }
 
 function escapeCsvCell(val: unknown): string {
@@ -212,11 +243,24 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   onPreviewSiteContent,
   onSaveSiteContent,
   onResetSiteContent,
+  onSwitchHeroView,
+  isSwitchingHeroView = false,
+  onUpdateUnitName,
+  isUpdatingUnitName = false,
   onChangeUserRole,
   onChangeUserStatus,
   onBroadcastNotification,
   onEditRecord,
   onDeleteRecord,
+  onCreateRecord,
+  studioState,
+  myStudioPermissions,
+  onUpdateStudioDraft,
+  onSaveStudioDraft,
+  onPublishStudio,
+  onOpenInlineEditor,
+  onStudioReplaced,
+  onNotify,
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [verificationNotes, setVerificationNotes] = useState<Record<string, string>>({});
@@ -253,6 +297,18 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     loading: boolean;
     error: string | null;
   } | null>(null);
+
+  const [unitNameBnDraft, setUnitNameBnDraft] = useState(
+    siteContent.homepage?.unitNameBn || DEFAULT_UNIT_NAME_BN
+  );
+  const [unitNameEnDraft, setUnitNameEnDraft] = useState(
+    siteContent.homepage?.unitNameEn || DEFAULT_UNIT_NAME_EN
+  );
+
+  useEffect(() => {
+    setUnitNameBnDraft(siteContent.homepage?.unitNameBn || DEFAULT_UNIT_NAME_BN);
+    setUnitNameEnDraft(siteContent.homepage?.unitNameEn || DEFAULT_UNIT_NAME_EN);
+  }, [siteContent.homepage?.unitNameBn, siteContent.homepage?.unitNameEn]);
 
   useEffect(() => {
     return () => {
@@ -357,15 +413,29 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
       ]
     : [];
 
-  const superAdminNavItems: Array<{ id: SuperAdminSection; label: string; icon: React.ReactNode }> = isSuperAdmin
-    ? [
-        { id: 'website_cms', label: 'Website CMS', icon: <Globe className="w-4 h-4" /> },
-        { id: 'roles_access', label: 'Roles & Access', icon: <UserCog className="w-4 h-4" /> },
-        { id: 'data_explorer', label: 'Full Data CRUD', icon: <Database className="w-4 h-4" /> },
-        { id: 'appearance', label: 'Colors & Fonts', icon: <Palette className="w-4 h-4" /> },
-        { id: 'tracking', label: 'Audits & Logs', icon: <Activity className="w-4 h-4" /> },
-      ]
-    : [];
+  const hasAnyStudioPerm =
+    isSuperAdmin ||
+    Boolean(
+      myStudioPermissions &&
+        (Object.values(myStudioPermissions) as Array<PermissionActions | undefined>).some(
+          (p) => Boolean(p?.view)
+        )
+    );
+
+  const superAdminNavItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode }> = [
+    ...(hasAnyStudioPerm && studioState
+      ? [{ id: 'studio_hub' as AdminTab, label: 'Zero-Code Studio', icon: <Globe className="w-4 h-4" /> }]
+      : []),
+    ...(isSuperAdmin
+      ? [
+          { id: 'website_cms' as AdminTab, label: 'Website CMS', icon: <Globe className="w-4 h-4" /> },
+          { id: 'roles_access' as AdminTab, label: 'Roles & Access', icon: <UserCog className="w-4 h-4" /> },
+          { id: 'data_explorer' as AdminTab, label: 'Full Data CRUD', icon: <Database className="w-4 h-4" /> },
+          { id: 'appearance' as AdminTab, label: 'Colors & Fonts', icon: <Palette className="w-4 h-4" /> },
+          { id: 'tracking' as AdminTab, label: 'Audits & Logs', icon: <Activity className="w-4 h-4" /> },
+        ]
+      : []),
+  ];
 
   const allAllowedTabs = new Set<AdminTab>([
     ...verificationNavItems.map((i) => i.id),
@@ -689,19 +759,203 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
           {/* 1. PREMIUM OBSIDIAN ANALYTICS OVERVIEW */}
           {activeTab === 'overview' && (
-            <PremiumAnalyticsOverview
-              authUser={authUser}
-              donors={donors}
-              allDonations={allDonations}
-              pendingDonations={pendingDonations}
-              requests={requests}
-              certificates={certificates}
-              camps={camps}
-              notices={notices}
-              posts={posts}
-              communityReports={communityReports}
-              onNavigateTab={(target: OverviewTargetTab) => setActiveTab(target)}
-            />
+            <div className="space-y-4">
+              {canSwitchHeroView(authUser?.role) && onSwitchHeroView && (
+                <div
+                  className="p-4 border flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    borderRadius: 'var(--radius-card)',
+                  }}
+                >
+                  <div>
+                    <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                      Homepage Hero View
+                    </p>
+                    <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                      Switch live between the Present centered blush-wave view and the Previous editorial split photo view.
+                    </p>
+                  </div>
+                  <div
+                    role="group"
+                    aria-label="Homepage hero view mode"
+                    className="inline-flex items-center gap-1 p-1 rounded-xl border shrink-0"
+                    style={{
+                      backgroundColor: 'var(--bg-canvas)',
+                      borderColor: 'var(--border-subtle)',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      disabled={isSwitchingHeroView}
+                      onClick={() => {
+                        if ((siteContent.homepage?.heroViewVariant ?? 'centered') !== 'centered') {
+                          void onSwitchHeroView('centered');
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                        (siteContent.homepage?.heroViewVariant ?? 'centered') === 'centered'
+                          ? 'bg-[#D31D22] text-white'
+                          : 'text-[var(--text-muted)] hover:bg-[var(--bg-inset)]'
+                      }`}
+                    >
+                      Present (Centered)
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isSwitchingHeroView}
+                      onClick={() => {
+                        if (siteContent.homepage?.heroViewVariant !== 'editorial_split') {
+                          void onSwitchHeroView('editorial_split');
+                        }
+                      }}
+                      className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                        siteContent.homepage?.heroViewVariant === 'editorial_split'
+                          ? 'bg-[#761D32] text-white'
+                          : 'text-[var(--text-muted)] hover:bg-[var(--bg-inset)]'
+                      }`}
+                    >
+                      Previous (Split Photo)
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {canManageUnitName(authUser?.role) && onUpdateUnitName && (
+                <div
+                  className="p-4 border space-y-3"
+                  style={{
+                    backgroundColor: 'var(--bg-surface)',
+                    borderColor: 'var(--border-subtle)',
+                    borderRadius: 'var(--radius-card)',
+                  }}
+                >
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold" style={{ color: 'var(--text-primary)' }}>
+                        Official Unit Name &amp; Language
+                      </p>
+                      <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                        Select Bangla or English display language and update either official unit name.
+                      </p>
+                    </div>
+                    <div
+                      role="group"
+                      aria-label="Official unit name language"
+                      className="inline-flex items-center gap-1 p-1 rounded-xl border shrink-0"
+                      style={{
+                        backgroundColor: 'var(--bg-canvas)',
+                        borderColor: 'var(--border-subtle)',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        disabled={isUpdatingUnitName}
+                        onClick={() => {
+                          if ((siteContent.homepage?.unitNameLanguage ?? 'bn') !== 'bn') {
+                            void onUpdateUnitName({ language: 'bn' });
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                          (siteContent.homepage?.unitNameLanguage ?? 'bn') === 'bn'
+                            ? 'bg-[#D31D22] text-white'
+                            : 'text-[var(--text-muted)] hover:bg-[var(--bg-inset)]'
+                        }`}
+                        style={{ fontFamily: "'Noto Sans Bengali', 'Inter', sans-serif" }}
+                      >
+                        বাংলা
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isUpdatingUnitName}
+                        onClick={() => {
+                          if (siteContent.homepage?.unitNameLanguage !== 'en') {
+                            void onUpdateUnitName({ language: 'en' });
+                          }
+                        }}
+                        className={`px-3 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap disabled:opacity-60 ${
+                          siteContent.homepage?.unitNameLanguage === 'en'
+                            ? 'bg-[#761D32] text-white'
+                            : 'text-[var(--text-muted)] hover:bg-[var(--bg-inset)]'
+                        }`}
+                      >
+                        English
+                      </button>
+                    </div>
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const bn = unitNameBnDraft.trim();
+                      const en = unitNameEnDraft.trim();
+                      if (!bn || !en) return;
+                      void onUpdateUnitName({ unitNameBn: bn, unitNameEn: en });
+                    }}
+                    className="grid grid-cols-1 md:grid-cols-[1fr_1fr_auto] gap-2.5 items-end"
+                  >
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                        Bangla Name
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        maxLength={160}
+                        value={unitNameBnDraft}
+                        onChange={(e) => setUnitNameBnDraft(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg border text-xs"
+                        style={{
+                          backgroundColor: 'var(--bg-canvas)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                          fontFamily: "'Noto Sans Bengali', 'Inter', sans-serif",
+                        }}
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="text-[11px] font-semibold" style={{ color: 'var(--text-muted)' }}>
+                        English Name
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        maxLength={160}
+                        value={unitNameEnDraft}
+                        onChange={(e) => setUnitNameEnDraft(e.target.value)}
+                        className="w-full px-3 py-1.5 rounded-lg border text-xs"
+                        style={{
+                          backgroundColor: 'var(--bg-canvas)',
+                          borderColor: 'var(--border-subtle)',
+                          color: 'var(--text-primary)',
+                        }}
+                      />
+                    </label>
+                    <button
+                      type="submit"
+                      disabled={isUpdatingUnitName || !unitNameBnDraft.trim() || !unitNameEnDraft.trim()}
+                      className="px-4 py-1.5 rounded-lg bg-[#D31D22] hover:bg-[#b8181d] text-white text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap h-[34px]"
+                    >
+                      {isUpdatingUnitName ? 'Saving...' : 'Save Names'}
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              <PremiumAnalyticsOverview
+                authUser={authUser}
+                donors={donors}
+                allDonations={allDonations}
+                pendingDonations={pendingDonations}
+                requests={requests}
+                certificates={certificates}
+                camps={camps}
+                notices={notices}
+                posts={posts}
+                communityReports={communityReports}
+                onNavigateTab={(target: OverviewTargetTab) => setActiveTab(target)}
+              />
+            </div>
           )}
 
           {/* 2. PENDING VERIFICATIONS (DONORS + DONATIONS) */}
@@ -1561,6 +1815,23 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
             />
           )}
 
+          {/* 6b. ZERO-CODE STUDIO HUB */}
+          {activeTab === 'studio_hub' && hasAnyStudioPerm && studioState && onUpdateStudioDraft && onSaveStudioDraft && onPublishStudio && onOpenInlineEditor && onStudioReplaced && (
+            <SuperAdminStudioHub
+              studio={studioState}
+              donors={donors}
+              isSuperAdmin={isSuperAdmin}
+              myPermissions={myStudioPermissions}
+              accessToken={accessToken}
+              onUpdateDraft={onUpdateStudioDraft}
+              onSaveDraft={onSaveStudioDraft}
+              onPublish={onPublishStudio}
+              onOpenInlineEditor={onOpenInlineEditor}
+              onStudioReplaced={onStudioReplaced}
+              onNotify={onNotify}
+            />
+          )}
+
           {/* 7. SUPER ADMIN & BROADCAST SECTIONS */}
           {((isSuperAdmin && isSuperSection(activeTab)) ||
             (isExecutive && activeTab === 'notifications')) && (
@@ -1591,6 +1862,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               onBroadcastNotification={onBroadcastNotification}
               onEditRecord={onEditRecord}
               onDeleteRecord={onDeleteRecord}
+              onCreateRecord={onCreateRecord}
             />
           )}
         </section>

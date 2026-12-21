@@ -8,7 +8,24 @@ import {
   EVENTS_AND_NEWS,
   ONGOING_PROJECTS,
 } from './homepageProgramsData';
-import type { SiteContent, SiteContentOverride } from '../types';
+import type { BrandNameLanguage, SiteContent, SiteContentOverride } from '../types';
+
+export const DEFAULT_UNIT_NAME_BN = 'সন্ধানী, শহীদ জিয়াউর রহমান মেডিকেল কলেজ ইউনিট';
+export const DEFAULT_UNIT_NAME_EN = 'Sandhani, Shaheed Ziaur Rahman Medical College, Unit';
+
+export function getActiveUnitName(homepage?: {
+  unitNameLanguage?: BrandNameLanguage;
+  unitNameBn?: string;
+  unitNameEn?: string;
+}): string {
+  const lang: BrandNameLanguage = homepage?.unitNameLanguage === 'en' ? 'en' : 'bn';
+  if (lang === 'en') {
+    const en = homepage?.unitNameEn?.trim();
+    return en && en.length > 0 ? en : DEFAULT_UNIT_NAME_EN;
+  }
+  const bn = homepage?.unitNameBn?.trim();
+  return bn && bn.length > 0 ? bn : DEFAULT_UNIT_NAME_BN;
+}
 
 export const DEFAULT_SITE_CONTENT: SiteContent = {
   executiveCommittee: EXECUTIVE_COMMITTEE_MEMBERS,
@@ -82,6 +99,10 @@ export const DEFAULT_SITE_CONTENT: SiteContent = {
   eventsAndNews: EVENTS_AND_NEWS,
   donationCampaigns: DONATION_CAMPAIGNS,
   homepage: {
+    heroViewVariant: 'centered',
+    unitNameLanguage: 'bn',
+    unitNameBn: DEFAULT_UNIT_NAME_BN,
+    unitNameEn: DEFAULT_UNIT_NAME_EN,
     heroImageUrl: heroDonationPhoto,
     heroTrustNote: 'A voluntary initiative of Shaheed Ziaur Rahman Medical College, Bogura.',
     journeyEyebrow: 'How Sondhani Works',
@@ -193,6 +214,19 @@ export function mergeSiteContent(override?: SiteContentOverride | null): SiteCon
     homepage: {
       ...DEFAULT_SITE_CONTENT.homepage,
       ...(override.homepage ?? {}),
+      heroViewVariant:
+        override.homepage?.heroViewVariant === 'editorial_split' ? 'editorial_split' : 'centered',
+      unitNameLanguage: override.homepage?.unitNameLanguage === 'en' ? 'en' : 'bn',
+      unitNameBn:
+        typeof override.homepage?.unitNameBn === 'string' &&
+        override.homepage.unitNameBn.trim().length > 0
+          ? override.homepage.unitNameBn
+          : DEFAULT_UNIT_NAME_BN,
+      unitNameEn:
+        typeof override.homepage?.unitNameEn === 'string' &&
+        override.homepage.unitNameEn.trim().length > 0
+          ? override.homepage.unitNameEn
+          : DEFAULT_UNIT_NAME_EN,
       heroImageUrl:
         typeof override.homepage?.heroImageUrl === 'string' &&
         override.homepage.heroImageUrl.trim().length > 0

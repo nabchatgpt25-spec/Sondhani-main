@@ -67,6 +67,7 @@ import {
   SYSTEM_ACHIEVEMENTS,
 } from './src/data/mockData.ts';
 import { BLOOD_GROUPS, getCompatibleDonorsFor } from './src/utils/bloodUtils.ts';
+import { registerStudioRoutes } from './server/studioRoutes.ts';
 import {
   escapeIlikeLiteral,
   maskPhone,
@@ -752,6 +753,14 @@ function sanitizeHomepageContent(rawHome: unknown): Partial<HomepageCopyContent>
       (hp as any)[key] = cleanString(rec[key], maxLen);
     }
   };
+  if (rec.heroViewVariant === 'editorial_split' || rec.heroViewVariant === 'centered') {
+    hp.heroViewVariant = rec.heroViewVariant;
+  }
+  if (rec.unitNameLanguage === 'bn' || rec.unitNameLanguage === 'en') {
+    hp.unitNameLanguage = rec.unitNameLanguage;
+  }
+  setStr('unitNameBn', 160);
+  setStr('unitNameEn', 160);
   if (typeof rec.heroImageUrl === 'string') {
     const cleanUrl = sanitizeCmsImageUrl(rec.heroImageUrl);
     if (cleanUrl) hp.heroImageUrl = cleanUrl;
@@ -7342,6 +7351,112 @@ async function createServer() {
     }
   );
 
+  // Strictly scoped Hero Section view switcher for Super Admin & General Secretary only
+  app.patch('/api/admin/hero-view', requireAuth, async (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const isAllowed =
+      (actor.role === 'super_admin' && isDesignatedSuperAdminEmail(actor.email)) ||
+      actor.role === 'secretary';
+    if (!isAllowed) {
+      return res.status(403).json({
+        error: 'Only Super Admin and General Secretary can switch the homepage hero view.',
+      });
+    }
+
+    const rawVariant = req.body?.variant;
+    if (rawVariant !== 'centered' && rawVariant !== 'editorial_split') {
+      return res.status(400).json({
+        error: "Invalid hero view variant. Must be 'centered' or 'editorial_split'.",
+      });
+    }
+
+    const existing = memoryStore.siteContent ?? {};
+    const updated: SiteContentOverride = {
+      ...existing,
+      homepage: {
+        ...(existing.homepage ?? {}),
+        heroViewVariant: rawVariant,
+      },
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor.email,
+    };
+
+    memoryStore.siteContent = updated;
+    persistSiteContentToDisk(updated);
+
+    const supabase = await getOperationalSupabase();
+    await recordAdminAudit(supabase, actor, 'switch_hero_view_variant', 'site_content', 'hero_view', {
+      variant: rawVariant,
+      actorRole: actor.role,
+    });
+
+    return res.json({ heroViewVariant: rawVariant, siteContent: updated });
+  });
+
+  // Strictly scoped official Bangla/English unit name & language switcher for Super Admin & General Secretary
+  app.patch('/api/admin/unit-name', requireAuth, async (req: AuthedRequest, res: Response) => {
+    const actor = req.authUser!;
+    const isAllowed =
+      (actor.role === 'super_admin' && isDesignatedSuperAdminEmail(actor.email)) ||
+      actor.role === 'secretary';
+    if (!isAllowed) {
+      return res.status(403).json({
+        error: 'Only Super Admin and General Secretary can update the official unit name or language.',
+      });
+    }
+
+    const body = req.body ?? {};
+    const existing = memoryStore.siteContent ?? {};
+    const prevHp = existing.homepage ?? {};
+    const nextHp = { ...prevHp };
+
+    if (body.language !== undefined) {
+      if (body.language !== 'bn' && body.language !== 'en') {
+        return res.status(400).json({ error: "Invalid language. Must be 'bn' or 'en'." });
+      }
+      nextHp.unitNameLanguage = body.language;
+    }
+
+    if (typeof body.unitNameBn === 'string') {
+      const cleaned = cleanString(body.unitNameBn, 160).trim();
+      if (!cleaned) {
+        return res.status(400).json({ error: 'Bangla unit name cannot be empty.' });
+      }
+      nextHp.unitNameBn = cleaned;
+    }
+
+    if (typeof body.unitNameEn === 'string') {
+      const cleaned = cleanString(body.unitNameEn, 160).trim();
+      if (!cleaned) {
+        return res.status(400).json({ error: 'English unit name cannot be empty.' });
+      }
+      nextHp.unitNameEn = cleaned;
+    }
+
+    const updated: SiteContentOverride = {
+      ...existing,
+      homepage: nextHp,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor.email,
+    };
+
+    memoryStore.siteContent = updated;
+    persistSiteContentToDisk(updated);
+
+    const supabase = await getOperationalSupabase();
+    await recordAdminAudit(supabase, actor, 'update_unit_name_and_language', 'site_content', 'unit_name', {
+      language: nextHp.unitNameLanguage ?? 'bn',
+      actorRole: actor.role,
+    });
+
+    return res.json({
+      unitNameLanguage: nextHp.unitNameLanguage ?? 'bn',
+      unitNameBn: nextHp.unitNameBn,
+      unitNameEn: nextHp.unitNameEn,
+      siteContent: updated,
+    });
+  });
+
   app.put('/api/super-admin/site-settings', requireAuth, requireSuperAdmin, async (req: AuthedRequest, res: Response) => {
     const actor = req.authUser!;
     const sanitized = sanitizeSiteSettingsInput(req.body ?? {}, actor.email);
@@ -7768,6 +7883,18 @@ async function createServer() {
 
     await recordAdminAudit(supabase, req.authUser!, 'delete_record', table, id, {});
     return res.json({ ok: true });
+  });
+
+  registerStudioRoutes({
+    app,
+    dataDir: CMS_DATA_DIR,
+    requireAuth,
+    publicActionLimiter,
+    getOperationalSupabase,
+    resolveSession,
+    recordAdminAudit,
+    getMemoryStore: () => memoryStore,
+    allowedCrudTables: ALLOWED_CRUD_TABLES,
   });
 
   app.use('/api', (_req: Request, res: Response) => {

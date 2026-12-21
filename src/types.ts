@@ -424,7 +424,14 @@ export interface JourneyStepItem {
   desc: string;
 }
 
+export type HeroViewVariant = 'centered' | 'editorial_split';
+export type BrandNameLanguage = 'bn' | 'en';
+
 export interface HomepageCopyContent {
+  heroViewVariant?: HeroViewVariant;
+  unitNameLanguage?: BrandNameLanguage;
+  unitNameBn?: string;
+  unitNameEn?: string;
   heroImageUrl: string;
   heroTrustNote: string;
   journeyEyebrow: string;

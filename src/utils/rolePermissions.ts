@@ -51,6 +51,22 @@ export function isSuperAdminRole(role?: UserRole | string | null): boolean {
   return role === 'super_admin';
 }
 
+/**
+ * Only Super Admin and General Secretary can switch the homepage Hero view
+ * between the Present (centered) and Previous (editorial split) layouts.
+ */
+export function canSwitchHeroView(role?: UserRole | string | null): boolean {
+  return role === 'super_admin' || role === 'secretary';
+}
+
+/**
+ * Only Super Admin and General Secretary can edit the official Bangla/English
+ * unit names and choose which language displays on the site.
+ */
+export function canManageUnitName(role?: UserRole | string | null): boolean {
+  return role === 'super_admin' || role === 'secretary';
+}
+
 export function getRoleLabel(role?: UserRole | string | null): string {
   switch (role) {
     case 'super_admin':

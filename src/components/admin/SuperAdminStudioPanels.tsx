@@ -32,6 +32,9 @@ import {
 } from '../../types';
 import { DEFAULT_SITE_SETTINGS } from '../../data/mockData';
 import { SuperAdminCmsStudio } from './SuperAdminCmsStudio';
+import { StudioCreateRecordModal } from '../studio/StudioCreateRecordModal';
+import { escapeCsvValue } from '../../utils/studioSecurity';
+import { Plus } from 'lucide-react';
 
 export type SuperAdminSection =
   | 'website_cms'
@@ -83,6 +86,7 @@ interface SuperAdminStudioPanelsProps {
   }) => Promise<void>;
   onEditRecord: (table: CrudTableName, id: string, updates: Record<string, unknown>) => Promise<void>;
   onDeleteRecord: (table: CrudTableName, id: string) => Promise<void>;
+  onCreateRecord?: (table: CrudTableName, payload: Record<string, unknown>) => Promise<boolean>;
 }
 
 const DISPLAY_FONTS = [
@@ -187,7 +191,9 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
   onBroadcastNotification,
   onEditRecord,
   onDeleteRecord,
+  onCreateRecord,
 }) => {
+  const [createModalOpen, setCreateModalOpen] = useState(false);
   // Data Explorer state
   const [selectedTable, setSelectedTable] = useState<CrudTableName>('donors');
   const [tableSearch, setTableSearch] = useState('');
@@ -400,21 +406,64 @@ export const SuperAdminStudioPanels: React.FC<SuperAdminStudioPanelsProps> = ({
               Inspect, edit, or delete any record across all 8 platform tables. Every mutation is audit logged.
             </p>
           </div>
-          <div className="relative w-full sm:w-64">
-            <Search className="w-3.5 h-3.5 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={tableSearch}
-              onChange={(e) => {
-                setTableSearch(e.target.value);
-                setTablePage(1);
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-56">
+              <Search className="w-3.5 h-3.5 opacity-50 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={tableSearch}
+                onChange={(e) => {
+                  setTableSearch(e.target.value);
+                  setTablePage(1);
+                }}
+                placeholder="Filter records..."
+                className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs focus:outline-none focus:border-[#761D32]"
+                style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
+              />
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const keys = rows[0] ? Object.keys(rows[0]) : ['id'];
+                const csv = [
+                  keys.join(','),
+                  ...rows.map((r) => keys.map((k) => escapeCsvValue((r as any)[k])).join(',')),
+                ].join('\n');
+                const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `${selectedTable}-${Date.now()}.csv`;
+                a.click();
+                URL.revokeObjectURL(url);
               }}
-              placeholder="Filter records..."
-              className="w-full pl-8 pr-3 py-2 rounded-lg border text-xs focus:outline-none focus:border-[#761D32]"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-medium hover:opacity-90 whitespace-nowrap"
               style={{ backgroundColor: 'var(--bg-canvas)', borderColor: 'var(--border-subtle)' }}
-            />
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Export CSV</span>
+            </button>
+            {onCreateRecord && (
+              <button
+                type="button"
+                onClick={() => setCreateModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg theme-accent-bg text-white text-xs font-semibold hover:opacity-90 whitespace-nowrap"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Record</span>
+              </button>
+            )}
           </div>
         </div>
+
+        {onCreateRecord && (
+          <StudioCreateRecordModal
+            isOpen={createModalOpen}
+            table={selectedTable}
+            onClose={() => setCreateModalOpen(false)}
+            onSubmit={onCreateRecord}
+          />
+        )}
 
         <div className="flex flex-wrap gap-1.5 pb-2 border-b" style={{ borderColor: 'var(--border-subtle)' }}>
           {(Object.keys(tableMap) as CrudTableName[]).map((tbl) => (
