@@ -10,32 +10,46 @@ import {
   MapPin,
   CheckCircle2,
 } from 'lucide-react';
-import { AvailabilityStatus, Certificate, DonationRecord, Donor } from '../../types';
+import { AvailabilityStatus, Certificate, CommunityPostType, DonationRecord, Donor, PostVisibility } from '../../types';
 import { evaluateDonorEligibility } from '../../utils/bloodUtils';
 import { Button, Card, EmptyState, StatusBadge } from '../ui';
 import { SmartEligibilityCountdownWidget } from './SmartEligibilityCountdownWidget';
+import { DonorPhotocardStudio } from './DonorPhotocardStudio';
 import { SondhaniLogo } from '../common/SondhaniLogo';
 
 interface DonorDashboardViewProps {
   currentDonor: Donor;
   donationHistory: DonationRecord[];
   certificates: Certificate[];
+  accessToken?: string | null;
   onOpenRecordDonation: () => void;
   onRequestBlood: () => void;
   onViewCertificates: () => void;
   onViewProfile: () => void;
   onStatusChange: (status: AvailabilityStatus) => void;
+  onUpdateProfile?: (updates: Partial<Donor>) => Promise<{ ok: boolean; error?: string }>;
+  onCreatePost?: (payload: {
+    postType: CommunityPostType;
+    content: string;
+    imageUrl?: string;
+    visibility: PostVisibility;
+  }) => Promise<boolean>;
+  onNotify?: (message: string) => void;
 }
 
 export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
   currentDonor,
   donationHistory,
   certificates,
+  accessToken,
   onOpenRecordDonation,
   onRequestBlood,
   onViewCertificates,
   onViewProfile,
   onStatusChange,
+  onUpdateProfile,
+  onCreatePost,
+  onNotify,
 }) => {
   const isAvailable = currentDonor.availabilityStatus === 'available';
   const eligibility = evaluateDonorEligibility(currentDonor);
@@ -267,6 +281,15 @@ export const DonorDashboardView: React.FC<DonorDashboardViewProps> = ({
           </button>
         </div>
       </div>
+
+      {/* Social Media Shareable Photocard */}
+      <DonorPhotocardStudio
+        donor={currentDonor}
+        accessToken={accessToken}
+        onUpdateProfile={onUpdateProfile}
+        onCreatePost={onCreatePost}
+        onNotify={onNotify}
+      />
 
       {/* Recent Donations Log */}
       <div className="space-y-3">

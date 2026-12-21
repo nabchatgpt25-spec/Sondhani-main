@@ -3488,11 +3488,15 @@ export default function App() {
               currentDonor={currentDonor}
               donationHistory={donationRecords.filter((d) => d.donorId === currentDonor.id)}
               certificates={certificates.filter((c) => c.donorId === currentDonor.id)}
+              accessToken={accessToken}
               onOpenRecordDonation={() => setIsRecordModalOpen(true)}
               onRequestBlood={() => setIsRequestModalOpen(true)}
               onViewCertificates={() => navigateTab('profile')}
               onViewProfile={() => navigateTab('profile')}
               onStatusChange={handleStatusChange}
+              onUpdateProfile={handleUpdateProfile}
+              onCreatePost={handleCreatePost}
+              onNotify={showToast}
             />
           ) : (
             <div className="max-w-md mx-auto my-16 p-8 rounded-2xl bg-[#FFFFFF] dark:bg-[#12171E] border border-[#E2DDD5] dark:border-[#232B33] text-center space-y-4 shadow-sm">
